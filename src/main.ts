@@ -19,6 +19,7 @@ import { installPostFx, renderPostFx, resizePostFx } from "./render/postFx";
 import { warmPortraits } from "./characters/portrait";
 
 import "./analytics";
+import { markGameReady } from "./ready";
 
 export const world = {
   renderer: null as THREE.WebGLRenderer | null,
@@ -99,28 +100,46 @@ function boot(): void {
   window.addEventListener("keydown", unlockOnce);
 
   // Register screens (lazy imports so every screen can be added independently).
-  // Wait for ALL registrations before the initial goto (avoids boot races).
-  const screenImports = [
-    import("./screens/titleScreen").then((m) => screens.register(m.titleScreen)),
-    import("./screens/showcaseScreen").then((m) => screens.register(m.showcaseScreen)),
-    import("./screens/boardScreenPlaceholder").then((m) => screens.register(m.boardScreenPlaceholder)),
-    import("./screens/minigameScreen").then((m) => screens.register(m.minigameScreen)),
-    import("./screens/characterSelect").then((m) => screens.register(m.characterSelect)),
-    import("./screens/friendsScreen").then((m) => screens.register(m.friendsScreen)),
-    import("./screens/howToPlay").then((m) => screens.register(m.howToPlay)),
-    import("./screens/matchFinale").then((m) => screens.register(m.matchFinale)),
-    import("./screens/minigameMenu").then((m) => screens.register(m.minigameMenuScreen)),
-    import("./screens/minigameReady").then((m) => screens.register(m.minigameReadyScreen)),
-    import("./screens/modeMenu").then((m) => screens.register(m.modeMenuScreen)),
-    import("./screens/boardMenu").then((m) => screens.register(m.boardMenuScreen)),
-    import("./screens/partyLineup").then((m) => screens.register(m.partyLineupScreen)),
+  // A normal start loads the title alone and shows it, then loads the rest behind it
+  // (idle, or at once on the first touch, or when a goto() needs one). A start on
+  // another screen (?screen=, ?shop=1, tests) waits for all of them, as before.
+  const screenLoaders: Array<() => Promise<unknown>> = [
+    () => import("./screens/titleScreen").then((m) => screens.register(m.titleScreen)),
+    () => import("./screens/showcaseScreen").then((m) => screens.register(m.showcaseScreen)),
+    () => import("./screens/boardScreenPlaceholder").then((m) => screens.register(m.boardScreenPlaceholder)),
+    () => import("./screens/minigameScreen").then((m) => screens.register(m.minigameScreen)),
+    () => import("./screens/characterSelect").then((m) => screens.register(m.characterSelect)),
+    () => import("./screens/friendsScreen").then((m) => screens.register(m.friendsScreen)),
+    () => import("./screens/howToPlay").then((m) => screens.register(m.howToPlay)),
+    () => import("./screens/matchFinale").then((m) => screens.register(m.matchFinale)),
+    () => import("./screens/minigameMenu").then((m) => screens.register(m.minigameMenuScreen)),
+    () => import("./screens/minigameReady").then((m) => screens.register(m.minigameReadyScreen)),
+    () => import("./screens/modeMenu").then((m) => screens.register(m.modeMenuScreen)),
+    () => import("./screens/boardMenu").then((m) => screens.register(m.boardMenuScreen)),
+    () => import("./screens/partyLineup").then((m) => screens.register(m.partyLineupScreen)),
   ];
-  void Promise.all(screenImports).then(() => {
+  const enterBootScreen = () => {
     // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
     // every screen chunk has loaded. That goto already took the wipe-free first
     // render; going to the boot screen now would wipe it away and cancel it.
     if (!screens.booted) screens.goto(screen);
-  });
+  };
+  if (screen === "title") {
+    const [loadTitle, ...loadRest] = screenLoaders;
+    screens.setDeferredLoader(() => Promise.all(loadRest.map((load) => load())));
+    void loadTitle().then(() => {
+      enterBootScreen();
+      const startRest = () => void screens.loadDeferred();
+      window.addEventListener("pointerdown", startRest, { once: true, passive: true });
+      window.addEventListener("keydown", startRest, { once: true });
+      requestAnimationFrame(() => {
+        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(startRest, { timeout: 1200 });
+        else setTimeout(startRest, 300);
+      });
+    });
+  } else {
+    void Promise.all(screenLoaders.map((load) => load())).then(enterBootScreen);
+  }
 
   // Resize to the visible phone viewport (Safari toolbar), not the layout viewport.
   const fit = () => {
@@ -144,8 +163,13 @@ function boot(): void {
     }, 600);
   }
 
+  let readySent = false;
   bus.on("screen:change", ({ to }) => {
     console.log(`[SSP] screen -> ${to}`);
+    // The first screen has been entered: two frames later it is drawn and usable.
+    if (readySent) return;
+    readySent = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => markGameReady("super-star-party")));
   });
 
   // Main loop.
