@@ -132,10 +132,11 @@ function boot(): void {
       const startRest = () => void screens.loadDeferred();
       window.addEventListener("pointerdown", startRest, { once: true, passive: true });
       window.addEventListener("keydown", startRest, { once: true });
-      requestAnimationFrame(() => {
-        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(startRest, { timeout: 1200 });
-        else setTimeout(startRest, 300);
-      });
+      // Give the title's first frames the main thread; the rest loads once it has settled.
+      setTimeout(() => {
+        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(startRest, { timeout: 2000 });
+        else startRest();
+      }, 1500);
     });
   } else {
     void Promise.all(screenLoaders.map((load) => load())).then(enterBootScreen);
