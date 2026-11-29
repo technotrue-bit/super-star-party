@@ -28,6 +28,30 @@ class ScreenManager {
   /** True only for the very first goto() — the boot render skips the wipe. */
   private _bootDone = false;
 
+  /** Loads the screens that arrive after the title (see main.ts). Null when everything loaded at boot. */
+  private _deferredLoader: (() => Promise<unknown>) | null = null;
+  private _deferredRun: Promise<unknown> | null = null;
+  private _deferredSettled = false;
+
+  /**
+   * The title shows first and the other screens load behind it. Hand the loader
+   * here so a goto() to a screen that has not arrived yet starts the load (once)
+   * and waits for it, instead of failing.
+   */
+  setDeferredLoader(load: () => Promise<unknown>): void {
+    this._deferredLoader = load;
+  }
+
+  /** Starts loading the deferred screens (once) and resolves when they are all registered. */
+  loadDeferred(): Promise<unknown> {
+    if (!this._deferredRun) {
+      this._deferredRun = (this._deferredLoader ? this._deferredLoader() : Promise.resolve()).finally(() => {
+        this._deferredSettled = true;
+      });
+    }
+    return this._deferredRun;
+  }
+
   register(screen: Screen): void {
     this.registry.set(screen.id, screen);
     if (!this._current && screen.id === "title") this._current = screen;
@@ -47,6 +71,10 @@ class ScreenManager {
   goto(id: string): void {
     const next = this.registry.get(id);
     if (!next) {
+      if (this._deferredLoader && !this._deferredSettled) {
+        void this.loadDeferred().then(() => this.goto(id));
+        return;
+      }
       console.warn(`[screens] unknown screen "${id}"`);
       return;
     }
@@ -119,6 +147,19 @@ class ScreenManager {
   /** True while a wipe is actively covering/uncovering. */
   get isWiping(): boolean {
     return this._wiping;
+  }
+
+  /** Test hook: empty the registry and boot/deferred state. */
+  resetForTest(): void {
+    this.registry.clear();
+    this._current = null;
+    this._entered = false;
+    this._wiping = false;
+    this._pendingGoto = null;
+    this._bootDone = false;
+    this._deferredLoader = null;
+    this._deferredRun = null;
+    this._deferredSettled = false;
   }
 
   // Only an entered screen is driven. The title is pre-registered as

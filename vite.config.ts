@@ -23,6 +23,53 @@ function bvhThreeFacade(): Plugin {
   };
 }
 
+/**
+ * Start-up preload. Without it the browser finds the title's chunks one hop at a
+ * time (index.html -> main chunk -> import("titleScreen") -> its imports). This
+ * lists them in index.html so they download in parallel with the main chunk:
+ * the title screen, everything it imports at load, and the post-FX chunk main
+ * loads at boot. The two Fredoka weights the title draws with are preloaded too.
+ * Everything else (the other screens, the board, minigames, rapier) stays lazy.
+ */
+function bootPreload(): Plugin {
+  const roots = ["/src/screens/titleScreen.ts", "/src/render/postFxLazy.ts"];
+  const fonts = [/fredoka-latin-600-normal-[\w-]+\.woff2$/, /fredoka-latin-700-normal-[\w-]+\.woff2$/];
+  return {
+    name: "ssp-boot-preload",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return html;
+        const chunks = Object.values(bundle).filter((o) => o.type === "chunk");
+        const byFile = new Map(chunks.map((c) => [c.fileName, c]));
+        const entry = chunks.find((c) => c.isEntry);
+        const wanted = new Set<string>();
+        const visit = (file: string) => {
+          if (wanted.has(file) || file === entry?.fileName) return;
+          const chunk = byFile.get(file);
+          if (!chunk) return;
+          wanted.add(file);
+          chunk.imports.forEach(visit);
+        };
+        for (const root of roots) {
+          const chunk = chunks.find((c) => c.facadeModuleId?.replaceAll("\\", "/").endsWith(root));
+          if (chunk) visit(chunk.fileName);
+        }
+        const tags: string[] = [];
+        for (const file of wanted) tags.push(`<link rel="modulepreload" crossorigin href="./${file}">`);
+        for (const re of fonts) {
+          const font = Object.keys(bundle).find((f) => re.test(f));
+          if (font) tags.push(`<link rel="preload" as="font" type="font/woff2" crossorigin href="./${font}">`);
+        }
+        if (tags.length === 0) return html;
+        return html.replace("</head>", `    ${tags.join("\n    ")}\n  </head>`);
+      },
+    },
+  };
+}
+
 /** Short commit id for the on-screen build tag (Vercel sets the env var; local builds ask git). */
 function buildId(): string {
   const fromEnv = process.env.VERCEL_GIT_COMMIT_SHA;
@@ -41,7 +88,7 @@ export default defineConfig({
   define: {
     __BUILD_ID__: JSON.stringify(buildId()),
   },
-  plugins: [bvhThreeFacade()],
+  plugins: [bvhThreeFacade(), bootPreload()],
   optimizeDeps: {
     // Serve the package as source so the facade alias applies in dev too.
     exclude: ["three-mesh-bvh", "@dimforge/rapier3d-compat"],

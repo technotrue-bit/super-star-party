@@ -50,13 +50,28 @@
         height: 100%;
       }
     </style>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-H74B002GRX"></script>
+    <!-- Google tag (gtag.js): queued now, downloaded once the title is up (or on first touch, or after 8 s) so it stays off the start-up path -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-H74B002GRX');
+      (function () {
+        var started = false;
+        var events = ['pointerdown', 'keydown', 'touchstart'];
+        function load() {
+          if (started) return;
+          started = true;
+          events.forEach(function (e) { removeEventListener(e, load, true); });
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id=G-H74B002GRX';
+          document.head.appendChild(s);
+        }
+        window.__sspLoadGtag = load;
+        events.forEach(function (e) { addEventListener(e, load, { capture: true, passive: true }); });
+        setTimeout(load, 8000);
+      })();
     </script>
   </head>
   <body>

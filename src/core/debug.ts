@@ -518,7 +518,7 @@ export function installDebugAPI(): void {
       };
     },
     goto(screen: string) {
-      screens.goto(screen);
+      void screens.loadDeferred().then(() => screens.goto(screen));
     },
     advance(n = 1) {
       for (let i = 0; i < n; i++) screens.update(1 / 60);
@@ -548,7 +548,7 @@ export function installDebugAPI(): void {
       match.seed = n;
     },
     reset() {
-      screens.goto("title");
+      void screens.loadDeferred().then(() => screens.goto("title"));
     },
     audioLevels() {
       return audio.levels();
@@ -608,7 +608,7 @@ export function installDebugAPI(): void {
       // replays are byte-identical; plain startMatch still reseeds randomly.
       setOnlineMatch(false);
       startMatch(kinds, names ?? [], 10, match.seed, controllers);
-      screens.goto("board");
+      void screens.loadDeferred().then(() => screens.goto("board"));
     },
     /** Debug-only: start a match with varied data and jump to finale. */
     endMatch() {
@@ -627,7 +627,7 @@ export function installDebugAPI(): void {
       match.turn = match.totalTurns;
       // Debug-only: decide the results the way the turn loop does at the end.
       decideFinalResults();
-      screens.goto("finale");
+      void screens.loadDeferred().then(() => screens.goto("finale"));
     },
     setTurns(n: number) {
       match.totalTurns = Math.max(1, Math.min(99, Math.floor(n)));
