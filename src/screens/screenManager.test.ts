@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { screens, type Screen } from "./screenManager";
 
 function fakeScreen(id: string) {
@@ -14,6 +14,8 @@ function fakeScreen(id: string) {
 }
 
 describe("screen manager", () => {
+  beforeEach(() => screens.resetForTest());
+
   it("drives no screen until the boot goto has entered one", () => {
     // The title is pre-registered as current while the other screen chunks
     // load. Ticking it then moved the shared camera's near plane out to its
@@ -31,5 +33,20 @@ describe("screen manager", () => {
     screens.render();
     expect(title.calls).toEqual([]);
     expect(select.calls).toEqual(["enter", "update", "render"]);
+  });
+
+  it("goes to a screen that is still loading, once it has registered", async () => {
+    const title = fakeScreen("title");
+    const later = fakeScreen("later");
+    screens.register(title.screen);
+    screens.setDeferredLoader(() => {
+      screens.register(later.screen);
+      return Promise.resolve();
+    });
+    screens.goto("later");
+    expect(later.calls).toEqual([]);
+    await screens.loadDeferred();
+    await Promise.resolve();
+    expect(later.calls).toEqual(["enter"]);
   });
 });

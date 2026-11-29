@@ -124,7 +124,15 @@ function boot(): void {
     // render; going to the boot screen now would wipe it away and cancel it.
     if (!screens.booted) screens.goto(screen);
   };
-  if (screen === "title") {
+  // Deep links used by the test probes (?screen=, ?minigame=, ?autoplay=, ?shop=)
+  // need every screen registered before the first goto, same as before this change.
+  // A normal visit still shows the title first, then loads the rest behind it.
+  const loadAllFirst =
+    screen !== "title" ||
+    params.get("minigame") != null ||
+    params.get("autoplay") === "1" ||
+    params.get("quickend") === "1";
+  if (!loadAllFirst) {
     const [loadTitle, ...loadRest] = screenLoaders;
     screens.setDeferredLoader(() => Promise.all(loadRest.map((load) => load())));
     void loadTitle().then(() => {
@@ -132,11 +140,10 @@ function boot(): void {
       const startRest = () => void screens.loadDeferred();
       window.addEventListener("pointerdown", startRest, { once: true, passive: true });
       window.addEventListener("keydown", startRest, { once: true });
-      // Give the title's first frames the main thread; the rest loads once it has settled.
-      setTimeout(() => {
-        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(startRest, { timeout: 2000 });
-        else startRest();
-      }, 1500);
+      requestAnimationFrame(() => {
+        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(startRest, { timeout: 800 });
+        else setTimeout(startRest, 200);
+      });
     });
   } else {
     void Promise.all(screenLoaders.map((load) => load())).then(enterBootScreen);

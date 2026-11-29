@@ -149,6 +149,19 @@ class ScreenManager {
     return this._wiping;
   }
 
+  /** Test hook: empty the registry and boot/deferred state. */
+  resetForTest(): void {
+    this.registry.clear();
+    this._current = null;
+    this._entered = false;
+    this._wiping = false;
+    this._pendingGoto = null;
+    this._bootDone = false;
+    this._deferredLoader = null;
+    this._deferredRun = null;
+    this._deferredSettled = false;
+  }
+
   // Only an entered screen is driven. The title is pre-registered as
   // _current before boot, and frames run while the other screen chunks are
   // still loading: ticking it then let its camera code move the shared
