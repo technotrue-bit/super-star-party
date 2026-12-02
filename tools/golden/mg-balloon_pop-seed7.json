@@ -1,0 +1,380 @@
+{
+  "id": "balloon_pop",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": null,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "99f6f007",
+      "scene": "2c1c9000"
+    },
+    {
+      "tick": 30,
+      "sim": "347da9e4",
+      "scene": "f752794e"
+    },
+    {
+      "tick": 60,
+      "sim": "f8cf0bf8",
+      "scene": "e52c2e97"
+    },
+    {
+      "tick": 90,
+      "sim": "66528a39",
+      "scene": "408b2bcd"
+    },
+    {
+      "tick": 120,
+      "sim": "d7067f73",
+      "scene": "e7e750e4"
+    },
+    {
+      "tick": 150,
+      "sim": "25c57b09",
+      "scene": "d152c6cd"
+    },
+    {
+      "tick": 180,
+      "sim": "5faf6668",
+      "scene": "773cd58a"
+    },
+    {
+      "tick": 210,
+      "sim": "c559db0c",
+      "scene": "78ea72d0"
+    },
+    {
+      "tick": 240,
+      "sim": "5e11793c",
+      "scene": "7dc70a96"
+    },
+    {
+      "tick": 270,
+      "sim": "8fd871b6",
+      "scene": "96d25d27"
+    },
+    {
+      "tick": 300,
+      "sim": "0c11cacc",
+      "scene": "64fb664f"
+    },
+    {
+      "tick": 330,
+      "sim": "6e79f06b",
+      "scene": "28a790b0"
+    },
+    {
+      "tick": 360,
+      "sim": "5ab6f38e",
+      "scene": "07689be8"
+    },
+    {
+      "tick": 390,
+      "sim": "eb908ca7",
+      "scene": "db23f605"
+    },
+    {
+      "tick": 420,
+      "sim": "2a8e362c",
+      "scene": "d8b6bc7c"
+    },
+    {
+      "tick": 450,
+      "sim": "28210ce8",
+      "scene": "bef4c277"
+    },
+    {
+      "tick": 480,
+      "sim": "232a2d38",
+      "scene": "069abc07"
+    },
+    {
+      "tick": 510,
+      "sim": "6c1d5d5a",
+      "scene": "cd70be87"
+    },
+    {
+      "tick": 540,
+      "sim": "a8ae7af6",
+      "scene": "30d2dce2"
+    },
+    {
+      "tick": 570,
+      "sim": "75a95033",
+      "scene": "e30f42b7"
+    },
+    {
+      "tick": 600,
+      "sim": "9e222082",
+      "scene": "3a2588c4"
+    },
+    {
+      "tick": 630,
+      "sim": "2e8f49f6",
+      "scene": "54d82bed"
+    },
+    {
+      "tick": 660,
+      "sim": "41dc74a8",
+      "scene": "a4ac44ca"
+    },
+    {
+      "tick": 690,
+      "sim": "0f5e972a",
+      "scene": "0a82a6de"
+    },
+    {
+      "tick": 720,
+      "sim": "23ed8af6",
+      "scene": "d2004df6"
+    },
+    {
+      "tick": 750,
+      "sim": "d527763e",
+      "scene": "8d20352a"
+    },
+    {
+      "tick": 780,
+      "sim": "efe051fa",
+      "scene": "d0d8006e"
+    },
+    {
+      "tick": 810,
+      "sim": "07bfc129",
+      "scene": "b60b17b1"
+    },
+    {
+      "tick": 840,
+      "sim": "ccda538d",
+      "scene": "3c70d206"
+    },
+    {
+      "tick": 870,
+      "sim": "eed015f3",
+      "scene": "44a7913b"
+    },
+    {
+      "tick": 900,
+      "sim": "df892bc3",
+      "scene": "ea7c2977"
+    },
+    {
+      "tick": 930,
+      "sim": "7c406abd",
+      "scene": "ad841690"
+    },
+    {
+      "tick": 960,
+      "sim": "c7dae34f",
+      "scene": "e4f5bf65"
+    },
+    {
+      "tick": 990,
+      "sim": "e167766c",
+      "scene": "c1fb3781"
+    },
+    {
+      "tick": 1020,
+      "sim": "5e9c2ab7",
+      "scene": "20e8fcd5"
+    },
+    {
+      "tick": 1050,
+      "sim": "7897d58d",
+      "scene": "3e9963cd"
+    },
+    {
+      "tick": 1080,
+      "sim": "fc864397",
+      "scene": "47f3146e"
+    },
+    {
+      "tick": 1110,
+      "sim": "38c110e5",
+      "scene": "9efb6ef5"
+    },
+    {
+      "tick": 1140,
+      "sim": "e063dc98",
+      "scene": "82625243"
+    },
+    {
+      "tick": 1170,
+      "sim": "b82540a6",
+      "scene": "ead62a12"
+    },
+    {
+      "tick": 1200,
+      "sim": "37671825",
+      "scene": "d6817ba1"
+    },
+    {
+      "tick": 1230,
+      "sim": "db8d76b9",
+      "scene": "4e60c2b2"
+    },
+    {
+      "tick": 1260,
+      "sim": "06797ba6",
+      "scene": "f755cf46"
+    },
+    {
+      "tick": 1290,
+      "sim": "0a4caee5",
+      "scene": "bea51aa0"
+    },
+    {
+      "tick": 1320,
+      "sim": "296a93ac",
+      "scene": "4abde55c"
+    },
+    {
+      "tick": 1350,
+      "sim": "db757386",
+      "scene": "2d8fc142"
+    },
+    {
+      "tick": 1380,
+      "sim": "c9f6ec5c",
+      "scene": "5362a69d"
+    },
+    {
+      "tick": 1410,
+      "sim": "bd1c5909",
+      "scene": "f96e3293"
+    },
+    {
+      "tick": 1440,
+      "sim": "d0d2ba64",
+      "scene": "da45387e"
+    },
+    {
+      "tick": 1470,
+      "sim": "adfb4c7d",
+      "scene": "eb0c755a"
+    },
+    {
+      "tick": 1500,
+      "sim": "78b9136d",
+      "scene": "1cbb5905"
+    },
+    {
+      "tick": 1530,
+      "sim": "acd71f59",
+      "scene": "5b99412f"
+    },
+    {
+      "tick": 1560,
+      "sim": "1c4eab8e",
+      "scene": "b3665ac9"
+    },
+    {
+      "tick": 1590,
+      "sim": "7bcd5c49",
+      "scene": "5046a496"
+    },
+    {
+      "tick": 1620,
+      "sim": "76b995b1",
+      "scene": "ac91e2a4"
+    },
+    {
+      "tick": 1650,
+      "sim": "1505664d",
+      "scene": "effa9cae"
+    },
+    {
+      "tick": 1680,
+      "sim": "f14bbc0c",
+      "scene": "f60b2d59"
+    },
+    {
+      "tick": 1681,
+      "sim": "80b7a77a",
+      "scene": "4134aeb4"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 1681,
+    "ranking": [
+      3,
+      1,
+      0,
+      2
+    ],
+    "coinWinners": null,
+    "scores": {
+      "0": 26,
+      "1": 31,
+      "2": 25,
+      "3": 33
+    },
+    "simHash": "80b7a77a",
+    "sceneHash": "4134aeb4",
+    "rngDraws": 8845
+  },
+  "events": {
+    "count": 116,
+    "hash": "13b44674",
+    "first": [
+      "0:unit pts",
+      "115:sfx pop",
+      "184:sfx pop",
+      "195:sfx pop",
+      "215:sfx pop",
+      "231:sfx pop",
+      "261:sfx pop",
+      "307:sfx pop",
+      "311:sfx pop",
+      "313:sfx pop",
+      "329:sfx pop",
+      "351:sfx pop"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 20096
+    },
+    "perfNow": {},
+    "dateNow": {
+      "vitest/console.CtFJOzRO.js": 2
+    },
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": []
+}

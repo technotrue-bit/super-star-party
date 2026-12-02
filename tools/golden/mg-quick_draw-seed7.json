@@ -1,0 +1,270 @@
+{
+  "id": "quick_draw",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": null,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "abc846bb",
+      "scene": "de817ce7"
+    },
+    {
+      "tick": 30,
+      "sim": "fcb08d18",
+      "scene": "075d5689"
+    },
+    {
+      "tick": 60,
+      "sim": "b6580e8c",
+      "scene": "cecd61ef"
+    },
+    {
+      "tick": 90,
+      "sim": "ad67891b",
+      "scene": "931aa9c0"
+    },
+    {
+      "tick": 120,
+      "sim": "eb0cacd0",
+      "scene": "0fb4049f"
+    },
+    {
+      "tick": 150,
+      "sim": "39be2c2c",
+      "scene": "cc6e25b7"
+    },
+    {
+      "tick": 180,
+      "sim": "422e697c",
+      "scene": "9e46de01"
+    },
+    {
+      "tick": 210,
+      "sim": "0df41708",
+      "scene": "272abb0a"
+    },
+    {
+      "tick": 240,
+      "sim": "0fafb9c9",
+      "scene": "a27d7abd"
+    },
+    {
+      "tick": 270,
+      "sim": "a882715b",
+      "scene": "58904c7f"
+    },
+    {
+      "tick": 300,
+      "sim": "7007485d",
+      "scene": "6a05ee96"
+    },
+    {
+      "tick": 330,
+      "sim": "f741406b",
+      "scene": "33119115"
+    },
+    {
+      "tick": 360,
+      "sim": "35ef13e0",
+      "scene": "38e16b93"
+    },
+    {
+      "tick": 390,
+      "sim": "20965388",
+      "scene": "75827a9e"
+    },
+    {
+      "tick": 420,
+      "sim": "715a3f8d",
+      "scene": "e7a0ad63"
+    },
+    {
+      "tick": 450,
+      "sim": "3541a08f",
+      "scene": "40d6d7ea"
+    },
+    {
+      "tick": 480,
+      "sim": "8d8ddb44",
+      "scene": "84182ea9"
+    },
+    {
+      "tick": 510,
+      "sim": "dbf91c90",
+      "scene": "49d58c19"
+    },
+    {
+      "tick": 540,
+      "sim": "a76e00dd",
+      "scene": "39a2ee65"
+    },
+    {
+      "tick": 570,
+      "sim": "327e260f",
+      "scene": "73f01732"
+    },
+    {
+      "tick": 600,
+      "sim": "01b526f5",
+      "scene": "e63af0d3"
+    },
+    {
+      "tick": 630,
+      "sim": "58e38bdc",
+      "scene": "0afbbd53"
+    },
+    {
+      "tick": 660,
+      "sim": "0f7d6bcc",
+      "scene": "8851a0e2"
+    },
+    {
+      "tick": 690,
+      "sim": "1afc7338",
+      "scene": "c7a276f1"
+    },
+    {
+      "tick": 720,
+      "sim": "c0c00710",
+      "scene": "486d2c0a"
+    },
+    {
+      "tick": 750,
+      "sim": "17db6ccb",
+      "scene": "30c8e440"
+    },
+    {
+      "tick": 780,
+      "sim": "1bd17207",
+      "scene": "bacfae5e"
+    },
+    {
+      "tick": 810,
+      "sim": "61fe2c63",
+      "scene": "21e1dc29"
+    },
+    {
+      "tick": 840,
+      "sim": "e281b242",
+      "scene": "1963f2e4"
+    },
+    {
+      "tick": 870,
+      "sim": "24dc0728",
+      "scene": "24f9c569"
+    },
+    {
+      "tick": 900,
+      "sim": "d7c28396",
+      "scene": "a0b6bc7d"
+    },
+    {
+      "tick": 930,
+      "sim": "97e1093a",
+      "scene": "ec65b153"
+    },
+    {
+      "tick": 960,
+      "sim": "5f6c9913",
+      "scene": "d6dcb01e"
+    },
+    {
+      "tick": 990,
+      "sim": "1718a9d9",
+      "scene": "eecce815"
+    },
+    {
+      "tick": 1020,
+      "sim": "09f6cb38",
+      "scene": "435d6410"
+    },
+    {
+      "tick": 1032,
+      "sim": "185e413c",
+      "scene": "ed1a89cd"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 1032,
+    "ranking": [
+      3,
+      0,
+      1,
+      2
+    ],
+    "coinWinners": [
+      3
+    ],
+    "scores": {
+      "0": 2,
+      "1": "—",
+      "2": "—",
+      "3": 3
+    },
+    "simHash": "185e413c",
+    "sceneHash": "ed1a89cd",
+    "rngDraws": 47
+  },
+  "events": {
+    "count": 24,
+    "hash": "2147502e",
+    "first": [
+      "0:unit pops",
+      "0:tag 0 DUEL",
+      "0:tag 1 WATCH",
+      "0:tag 2 WATCH",
+      "0:tag 3 DUEL",
+      "43:sfx whistle",
+      "140:sfx whistle",
+      "167:sfx pop",
+      "183:sfx pop",
+      "303:sfx whistle",
+      "322:sfx pop",
+      "338:sfx pop"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 6520
+    },
+    "perfNow": {},
+    "dateNow": {},
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": []
+}

@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && tsc -p party --noEmit && vite build",
     "typecheck": "tsc --noEmit && tsc -p party --noEmit && tsc -p packages/contract && tsc -p packages/mg-runtime",
     "preview": "vite preview --port 5177 --strictPort",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:parity": "vitest run tools/parity"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

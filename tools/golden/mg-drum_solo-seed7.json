@@ -1,0 +1,203 @@
+{
+  "id": "drum_solo",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": null,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "c55da070",
+      "scene": "9123069d"
+    },
+    {
+      "tick": 30,
+      "sim": "c128f39e",
+      "scene": "1b39b59e"
+    },
+    {
+      "tick": 60,
+      "sim": "4d78cb16",
+      "scene": "87b4ab36"
+    },
+    {
+      "tick": 90,
+      "sim": "7ac86b59",
+      "scene": "a6ed0f0f"
+    },
+    {
+      "tick": 120,
+      "sim": "2af40bfb",
+      "scene": "a1c6556c"
+    },
+    {
+      "tick": 150,
+      "sim": "e35346ec",
+      "scene": "2255cef6"
+    },
+    {
+      "tick": 180,
+      "sim": "f3b8eed6",
+      "scene": "be249021"
+    },
+    {
+      "tick": 210,
+      "sim": "2983753d",
+      "scene": "feca79a6"
+    },
+    {
+      "tick": 240,
+      "sim": "8a863269",
+      "scene": "81264b4c"
+    },
+    {
+      "tick": 270,
+      "sim": "670f34de",
+      "scene": "c227a09d"
+    },
+    {
+      "tick": 300,
+      "sim": "bb501aad",
+      "scene": "16c50b07"
+    },
+    {
+      "tick": 330,
+      "sim": "cab9fb31",
+      "scene": "22a6ef4c"
+    },
+    {
+      "tick": 360,
+      "sim": "07ecaca3",
+      "scene": "e19db7f0"
+    },
+    {
+      "tick": 390,
+      "sim": "1b5dda88",
+      "scene": "f1996ce7"
+    },
+    {
+      "tick": 420,
+      "sim": "9399845d",
+      "scene": "285869fa"
+    },
+    {
+      "tick": 450,
+      "sim": "1ceb0156",
+      "scene": "7173ccd8"
+    },
+    {
+      "tick": 480,
+      "sim": "72ca9247",
+      "scene": "fd2fa03d"
+    },
+    {
+      "tick": 510,
+      "sim": "0d509465",
+      "scene": "73c7b603"
+    },
+    {
+      "tick": 540,
+      "sim": "5c86bdf7",
+      "scene": "602ec979"
+    },
+    {
+      "tick": 570,
+      "sim": "de3556f6",
+      "scene": "c7e0c806"
+    },
+    {
+      "tick": 600,
+      "sim": "669cb83a",
+      "scene": "d2a02f7c"
+    },
+    {
+      "tick": 630,
+      "sim": "f0008cdd",
+      "scene": "1a8b58f7"
+    },
+    {
+      "tick": 660,
+      "sim": "eb7e39ab",
+      "scene": "a78fd26d"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 660,
+    "ranking": [
+      1,
+      0,
+      3,
+      2
+    ],
+    "coinWinners": null,
+    "scores": {
+      "0": 46,
+      "1": 48,
+      "2": 33,
+      "3": 45
+    },
+    "simHash": "eb7e39ab",
+    "sceneHash": "a78fd26d",
+    "rngDraws": 5093
+  },
+  "events": {
+    "count": 95,
+    "hash": "9d288bff",
+    "first": [
+      "0:unit pts",
+      "1:sfx minigame.count",
+      "31:sfx minigame.count",
+      "55:sfx pop",
+      "60:sfx minigame.count",
+      "62:sfx cheer",
+      "63:sfx cheer",
+      "64:sfx cheer",
+      "91:sfx minigame.count",
+      "117:sfx cheer",
+      "121:sfx minigame.count",
+      "121:sfx cheer"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 5244
+    },
+    "perfNow": {},
+    "dateNow": {},
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": []
+}

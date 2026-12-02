@@ -1,0 +1,564 @@
+{
+  "id": "chalk_trails",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": null,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "ec9e2fc6",
+      "scene": "b0ffbd4c"
+    },
+    {
+      "tick": 30,
+      "sim": "9636f7c2",
+      "scene": "0004e262"
+    },
+    {
+      "tick": 60,
+      "sim": "59051bb5",
+      "scene": "644afbf6"
+    },
+    {
+      "tick": 90,
+      "sim": "08716a42",
+      "scene": "f1852131"
+    },
+    {
+      "tick": 120,
+      "sim": "58de8625",
+      "scene": "810e4531"
+    },
+    {
+      "tick": 150,
+      "sim": "69cee6fd",
+      "scene": "08035fa5"
+    },
+    {
+      "tick": 180,
+      "sim": "0c24868e",
+      "scene": "cf2e3cc1"
+    },
+    {
+      "tick": 210,
+      "sim": "56495bbb",
+      "scene": "72dd0446"
+    },
+    {
+      "tick": 240,
+      "sim": "874d7e37",
+      "scene": "0e556dfc"
+    },
+    {
+      "tick": 270,
+      "sim": "810b4a08",
+      "scene": "028f43cb"
+    },
+    {
+      "tick": 300,
+      "sim": "3db19c84",
+      "scene": "8b78ad13"
+    },
+    {
+      "tick": 330,
+      "sim": "0be4ce2d",
+      "scene": "b3302485"
+    },
+    {
+      "tick": 360,
+      "sim": "3592bc6d",
+      "scene": "706a1048"
+    },
+    {
+      "tick": 390,
+      "sim": "e0c543e5",
+      "scene": "3b8ca4fc"
+    },
+    {
+      "tick": 420,
+      "sim": "91953b04",
+      "scene": "d4bd0f33"
+    },
+    {
+      "tick": 450,
+      "sim": "48ee34d5",
+      "scene": "3435d1cd"
+    },
+    {
+      "tick": 480,
+      "sim": "f3f3d310",
+      "scene": "59990afd"
+    },
+    {
+      "tick": 510,
+      "sim": "8cbfd3ac",
+      "scene": "597c1bdc"
+    },
+    {
+      "tick": 540,
+      "sim": "3b7a0d98",
+      "scene": "93b3c3ca"
+    },
+    {
+      "tick": 570,
+      "sim": "04e920f1",
+      "scene": "cd0c897e"
+    },
+    {
+      "tick": 600,
+      "sim": "05132ee4",
+      "scene": "2d4ce662"
+    },
+    {
+      "tick": 630,
+      "sim": "1c56ea2a",
+      "scene": "8d43ef62"
+    },
+    {
+      "tick": 660,
+      "sim": "3b8293cf",
+      "scene": "d97bfcd8"
+    },
+    {
+      "tick": 690,
+      "sim": "d13712c9",
+      "scene": "354b6a29"
+    },
+    {
+      "tick": 720,
+      "sim": "01503cdf",
+      "scene": "12af3dd0"
+    },
+    {
+      "tick": 750,
+      "sim": "b225e4d8",
+      "scene": "c5854f51"
+    },
+    {
+      "tick": 780,
+      "sim": "43a34274",
+      "scene": "8f74e44a"
+    },
+    {
+      "tick": 810,
+      "sim": "13a0e050",
+      "scene": "8620cd30"
+    },
+    {
+      "tick": 840,
+      "sim": "236d0e2b",
+      "scene": "fb3651e2"
+    },
+    {
+      "tick": 870,
+      "sim": "9e00758b",
+      "scene": "2aaae90d"
+    },
+    {
+      "tick": 900,
+      "sim": "ea22fe4c",
+      "scene": "1d171048"
+    },
+    {
+      "tick": 930,
+      "sim": "4b24b906",
+      "scene": "f7872d29"
+    },
+    {
+      "tick": 960,
+      "sim": "873285d2",
+      "scene": "95569bb5"
+    },
+    {
+      "tick": 990,
+      "sim": "6ccceec7",
+      "scene": "f5ed0320"
+    },
+    {
+      "tick": 1020,
+      "sim": "b090dad6",
+      "scene": "55e57ed9"
+    },
+    {
+      "tick": 1050,
+      "sim": "10df85f9",
+      "scene": "f6441a36"
+    },
+    {
+      "tick": 1080,
+      "sim": "fff922b3",
+      "scene": "0015aec6"
+    },
+    {
+      "tick": 1110,
+      "sim": "c0d29d2d",
+      "scene": "4e13d88e"
+    },
+    {
+      "tick": 1140,
+      "sim": "b01c476b",
+      "scene": "2acce004"
+    },
+    {
+      "tick": 1170,
+      "sim": "3523f3d8",
+      "scene": "0d0ae237"
+    },
+    {
+      "tick": 1200,
+      "sim": "4d8a9df7",
+      "scene": "43a69d17"
+    },
+    {
+      "tick": 1230,
+      "sim": "f37d5e81",
+      "scene": "8940f1ab"
+    },
+    {
+      "tick": 1260,
+      "sim": "e6dde79a",
+      "scene": "362a47a6"
+    },
+    {
+      "tick": 1290,
+      "sim": "a7c64f78",
+      "scene": "84f8c48e"
+    },
+    {
+      "tick": 1320,
+      "sim": "54655e12",
+      "scene": "fdd4802b"
+    },
+    {
+      "tick": 1350,
+      "sim": "884236d3",
+      "scene": "7683fcbe"
+    },
+    {
+      "tick": 1380,
+      "sim": "bcd2fa4d",
+      "scene": "db4e4f3d"
+    },
+    {
+      "tick": 1410,
+      "sim": "f0c2d206",
+      "scene": "b65ad4b9"
+    },
+    {
+      "tick": 1440,
+      "sim": "c90b808e",
+      "scene": "1c94a84d"
+    },
+    {
+      "tick": 1470,
+      "sim": "80b8ea25",
+      "scene": "74b89f38"
+    },
+    {
+      "tick": 1500,
+      "sim": "da16731f",
+      "scene": "bfa94419"
+    },
+    {
+      "tick": 1530,
+      "sim": "cd8ade12",
+      "scene": "41a49942"
+    },
+    {
+      "tick": 1560,
+      "sim": "78c08a2a",
+      "scene": "07983d21"
+    },
+    {
+      "tick": 1590,
+      "sim": "6a293f9d",
+      "scene": "58c77ad3"
+    },
+    {
+      "tick": 1620,
+      "sim": "06e55cac",
+      "scene": "9dfdbf6d"
+    },
+    {
+      "tick": 1650,
+      "sim": "a15a21e1",
+      "scene": "a3e907ed"
+    },
+    {
+      "tick": 1680,
+      "sim": "afdb4ee7",
+      "scene": "1a267455"
+    },
+    {
+      "tick": 1710,
+      "sim": "f3dbba01",
+      "scene": "9f84a3c5"
+    },
+    {
+      "tick": 1740,
+      "sim": "eae8f096",
+      "scene": "249f8b0b"
+    },
+    {
+      "tick": 1770,
+      "sim": "8517aff2",
+      "scene": "7718c2d7"
+    },
+    {
+      "tick": 1800,
+      "sim": "26f48c8f",
+      "scene": "5900fb98"
+    },
+    {
+      "tick": 1830,
+      "sim": "98f8c937",
+      "scene": "2322aa51"
+    },
+    {
+      "tick": 1860,
+      "sim": "bf91532a",
+      "scene": "fe886595"
+    },
+    {
+      "tick": 1890,
+      "sim": "97fa3dce",
+      "scene": "7a68acc3"
+    },
+    {
+      "tick": 1920,
+      "sim": "2d4f74a2",
+      "scene": "fb7e2f48"
+    },
+    {
+      "tick": 1950,
+      "sim": "32c61bb1",
+      "scene": "82801a0b"
+    },
+    {
+      "tick": 1980,
+      "sim": "df8ad1ad",
+      "scene": "0d0e0b22"
+    },
+    {
+      "tick": 2010,
+      "sim": "4f3b54de",
+      "scene": "f2b9f77a"
+    },
+    {
+      "tick": 2040,
+      "sim": "36c9fabe",
+      "scene": "05882ae7"
+    },
+    {
+      "tick": 2070,
+      "sim": "949c0c32",
+      "scene": "df257aff"
+    },
+    {
+      "tick": 2100,
+      "sim": "55cec033",
+      "scene": "12178c09"
+    },
+    {
+      "tick": 2130,
+      "sim": "c13256f1",
+      "scene": "5a47778d"
+    },
+    {
+      "tick": 2160,
+      "sim": "f0585c1a",
+      "scene": "198ba1d0"
+    },
+    {
+      "tick": 2190,
+      "sim": "860aa21c",
+      "scene": "c281e50c"
+    },
+    {
+      "tick": 2220,
+      "sim": "c5fc983b",
+      "scene": "3e532a85"
+    },
+    {
+      "tick": 2250,
+      "sim": "f992c122",
+      "scene": "37dcbeba"
+    },
+    {
+      "tick": 2280,
+      "sim": "e05ec5b8",
+      "scene": "c2d4c528"
+    },
+    {
+      "tick": 2310,
+      "sim": "a0ceb31d",
+      "scene": "cedd2085"
+    },
+    {
+      "tick": 2340,
+      "sim": "497d0b07",
+      "scene": "92c3db9d"
+    },
+    {
+      "tick": 2370,
+      "sim": "1cf7cd24",
+      "scene": "9c546d12"
+    },
+    {
+      "tick": 2400,
+      "sim": "6ab64989",
+      "scene": "dac4000e"
+    },
+    {
+      "tick": 2430,
+      "sim": "b93156fd",
+      "scene": "d0cf6044"
+    },
+    {
+      "tick": 2460,
+      "sim": "99091c40",
+      "scene": "31943de6"
+    },
+    {
+      "tick": 2490,
+      "sim": "3f89a318",
+      "scene": "6ce04b2c"
+    },
+    {
+      "tick": 2520,
+      "sim": "387c8324",
+      "scene": "455fa243"
+    },
+    {
+      "tick": 2550,
+      "sim": "9c9b3ff7",
+      "scene": "cdf52f00"
+    },
+    {
+      "tick": 2580,
+      "sim": "50389928",
+      "scene": "03a24b09"
+    },
+    {
+      "tick": 2610,
+      "sim": "0ab1240f",
+      "scene": "90f7c975"
+    },
+    {
+      "tick": 2640,
+      "sim": "fbeca600",
+      "scene": "09eec89a"
+    },
+    {
+      "tick": 2670,
+      "sim": "a3491e12",
+      "scene": "a9b127d9"
+    },
+    {
+      "tick": 2700,
+      "sim": "057d4191",
+      "scene": "9e69cd88"
+    },
+    {
+      "tick": 2730,
+      "sim": "2ff25387",
+      "scene": "52d4e15a"
+    },
+    {
+      "tick": 2760,
+      "sim": "e9179404",
+      "scene": "f8bcff86"
+    },
+    {
+      "tick": 2790,
+      "sim": "544b34ea",
+      "scene": "249eb27c"
+    },
+    {
+      "tick": 2820,
+      "sim": "48ce51b2",
+      "scene": "74bce9be"
+    },
+    {
+      "tick": 2844,
+      "sim": "2439b6f0",
+      "scene": "6873bfbe"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 2844,
+    "ranking": [
+      3,
+      0,
+      2,
+      1
+    ],
+    "coinWinners": null,
+    "scores": {
+      "0": 24,
+      "1": 20,
+      "2": 20,
+      "3": 24
+    },
+    "simHash": "2439b6f0",
+    "sceneHash": "6873bfbe",
+    "rngDraws": 1210
+  },
+  "events": {
+    "count": 8,
+    "hash": "21b40f8b",
+    "first": [
+      "0:unit gems",
+      "601:sfx whoosh",
+      "1201:sfx whoosh",
+      "1801:sfx whoosh",
+      "2401:sfx whoosh",
+      "2700:announce TUSK WINS THE CHALK!",
+      "2700:sfx crowd.cheer",
+      "2844:finish 3,0,2,1"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 2712
+    },
+    "perfNow": {},
+    "dateNow": {},
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": []
+}

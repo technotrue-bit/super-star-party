@@ -1,0 +1,363 @@
+{
+  "id": "pipe_puzzle",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": null,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "35413562",
+      "scene": "227be08c"
+    },
+    {
+      "tick": 30,
+      "sim": "6c09f502",
+      "scene": "2214ca66"
+    },
+    {
+      "tick": 60,
+      "sim": "9d443a87",
+      "scene": "33be7467"
+    },
+    {
+      "tick": 90,
+      "sim": "06010d2f",
+      "scene": "48e358f9"
+    },
+    {
+      "tick": 120,
+      "sim": "29362312",
+      "scene": "7bb2cfca"
+    },
+    {
+      "tick": 150,
+      "sim": "6d1353ae",
+      "scene": "8e67779c"
+    },
+    {
+      "tick": 180,
+      "sim": "3b996e60",
+      "scene": "8bfae35e"
+    },
+    {
+      "tick": 210,
+      "sim": "4d797a43",
+      "scene": "736c4cc2"
+    },
+    {
+      "tick": 240,
+      "sim": "239cbdf5",
+      "scene": "adc77d7c"
+    },
+    {
+      "tick": 270,
+      "sim": "4549576b",
+      "scene": "cf58c93b"
+    },
+    {
+      "tick": 300,
+      "sim": "5120afff",
+      "scene": "fe45fe83"
+    },
+    {
+      "tick": 330,
+      "sim": "47d36ef2",
+      "scene": "7305013c"
+    },
+    {
+      "tick": 360,
+      "sim": "7fd40bee",
+      "scene": "3cd38322"
+    },
+    {
+      "tick": 390,
+      "sim": "1fdde175",
+      "scene": "603120ae"
+    },
+    {
+      "tick": 420,
+      "sim": "632403d2",
+      "scene": "66176d94"
+    },
+    {
+      "tick": 450,
+      "sim": "92dc5f22",
+      "scene": "419ef082"
+    },
+    {
+      "tick": 480,
+      "sim": "deff5aab",
+      "scene": "b59adc30"
+    },
+    {
+      "tick": 510,
+      "sim": "cdfb6bfb",
+      "scene": "effe72e3"
+    },
+    {
+      "tick": 540,
+      "sim": "baef1c90",
+      "scene": "1e56e03d"
+    },
+    {
+      "tick": 570,
+      "sim": "29e2f25b",
+      "scene": "15b81a5b"
+    },
+    {
+      "tick": 600,
+      "sim": "6b3a21ae",
+      "scene": "25dcf84d"
+    },
+    {
+      "tick": 630,
+      "sim": "85238d67",
+      "scene": "8a74fe24"
+    },
+    {
+      "tick": 660,
+      "sim": "9025c2f6",
+      "scene": "ed3faa0c"
+    },
+    {
+      "tick": 690,
+      "sim": "c17d6356",
+      "scene": "f01c49ed"
+    },
+    {
+      "tick": 720,
+      "sim": "c785ef15",
+      "scene": "d90aa75b"
+    },
+    {
+      "tick": 750,
+      "sim": "545037a1",
+      "scene": "8c025bcd"
+    },
+    {
+      "tick": 780,
+      "sim": "d233f045",
+      "scene": "072eda3e"
+    },
+    {
+      "tick": 810,
+      "sim": "ff21358f",
+      "scene": "30845404"
+    },
+    {
+      "tick": 840,
+      "sim": "06085f1f",
+      "scene": "7277d82f"
+    },
+    {
+      "tick": 870,
+      "sim": "3356ee7c",
+      "scene": "360f1aca"
+    },
+    {
+      "tick": 900,
+      "sim": "edff681c",
+      "scene": "483c7d5a"
+    },
+    {
+      "tick": 930,
+      "sim": "6acde7b6",
+      "scene": "429c0619"
+    },
+    {
+      "tick": 960,
+      "sim": "bd402192",
+      "scene": "71e9d0ac"
+    },
+    {
+      "tick": 990,
+      "sim": "d108e0c2",
+      "scene": "e6759525"
+    },
+    {
+      "tick": 1020,
+      "sim": "4ae862cd",
+      "scene": "5b0110ce"
+    },
+    {
+      "tick": 1050,
+      "sim": "feaa958b",
+      "scene": "6f5e3410"
+    },
+    {
+      "tick": 1080,
+      "sim": "9354f064",
+      "scene": "6226dc3a"
+    },
+    {
+      "tick": 1110,
+      "sim": "1dd39bd0",
+      "scene": "32580615"
+    },
+    {
+      "tick": 1140,
+      "sim": "aa2dc02d",
+      "scene": "ecdd6223"
+    },
+    {
+      "tick": 1170,
+      "sim": "f1fdf842",
+      "scene": "6639cc7c"
+    },
+    {
+      "tick": 1200,
+      "sim": "c55c3c6e",
+      "scene": "c495b340"
+    },
+    {
+      "tick": 1230,
+      "sim": "7b9a581f",
+      "scene": "9a5f95ed"
+    },
+    {
+      "tick": 1260,
+      "sim": "36f51365",
+      "scene": "1ccc4900"
+    },
+    {
+      "tick": 1290,
+      "sim": "2ec6e50e",
+      "scene": "42c6a7fe"
+    },
+    {
+      "tick": 1320,
+      "sim": "6a128631",
+      "scene": "ef26f8e7"
+    },
+    {
+      "tick": 1350,
+      "sim": "4c2c5dbd",
+      "scene": "e8b29b07"
+    },
+    {
+      "tick": 1380,
+      "sim": "b302700d",
+      "scene": "0dd0f4c0"
+    },
+    {
+      "tick": 1410,
+      "sim": "fc45544c",
+      "scene": "e657de5f"
+    },
+    {
+      "tick": 1440,
+      "sim": "25b86d44",
+      "scene": "f02d475e"
+    },
+    {
+      "tick": 1470,
+      "sim": "cfa433d1",
+      "scene": "d6dc86f6"
+    },
+    {
+      "tick": 1500,
+      "sim": "011fad57",
+      "scene": "6eb4f79d"
+    },
+    {
+      "tick": 1530,
+      "sim": "91078266",
+      "scene": "04dad485"
+    },
+    {
+      "tick": 1560,
+      "sim": "ffcb6670",
+      "scene": "b63f3c04"
+    },
+    {
+      "tick": 1590,
+      "sim": "d5ebc0f9",
+      "scene": "56d327e2"
+    },
+    {
+      "tick": 1609,
+      "sim": "53401ed9",
+      "scene": "a2a2e5ee"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 1609,
+    "ranking": [
+      0,
+      3,
+      2,
+      1
+    ],
+    "coinWinners": null,
+    "scores": {
+      "0": 3,
+      "1": 1,
+      "2": 2,
+      "3": 3
+    },
+    "simHash": "53401ed9",
+    "sceneHash": "a2a2e5ee",
+    "rngDraws": 3055
+  },
+  "events": {
+    "count": 46,
+    "hash": "c5b55767",
+    "first": [
+      "0:unit solved",
+      "126:sfx pop",
+      "172:sfx pop",
+      "209:sfx pop",
+      "249:sfx pop",
+      "293:sfx pop",
+      "339:sfx pop",
+      "379:sfx pop",
+      "404:sfx pop",
+      "416:sfx pop",
+      "416:sfx coin.gain",
+      "416:sfx whoosh"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 2788
+    },
+    "perfNow": {},
+    "dateNow": {},
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": []
+}
