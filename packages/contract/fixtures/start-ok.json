@@ -1,0 +1,21 @@
+{
+  "type": "start",
+  "v": 1,
+  "roundId": "3:0",
+  "attempt": 1,
+  "minigameId": "pipe_puzzle",
+  "seed": 2654435769,
+  "seats": [
+    { "id": 0, "kind": "pip", "name": "YOU", "color": "#ff5a7a", "control": "local" },
+    { "id": 1, "kind": "bounce", "name": "Bounce", "color": "#3fb7ff", "control": "cpu" },
+    { "id": 2, "kind": "glimmer", "name": "Glimmer", "color": "#ffd23f", "control": "cpu" },
+    { "id": 3, "kind": "tusk", "name": "Tusk", "color": "#7ee081", "control": "cpu" }
+  ],
+  "format": "ffa",
+  "cpuSkill": 1,
+  "online": false,
+  "practice": true,
+  "timeLimitSec": 30,
+  "inputDelayTicks": 6,
+  "view": { "w": 430, "h": 775, "dpr": 3, "touch": true, "effects": "high" }
+}

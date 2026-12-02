@@ -1,0 +1,193 @@
+{
+  "id": "cake_dash",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": null,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "1ce8677e",
+      "scene": "5f55e16a"
+    },
+    {
+      "tick": 30,
+      "sim": "4661870e",
+      "scene": "3d6a6438"
+    },
+    {
+      "tick": 60,
+      "sim": "fc5872ef",
+      "scene": "3d5bcf72"
+    },
+    {
+      "tick": 90,
+      "sim": "a2c1bc8b",
+      "scene": "28faa211"
+    },
+    {
+      "tick": 120,
+      "sim": "afd34595",
+      "scene": "1b8ac07f"
+    },
+    {
+      "tick": 150,
+      "sim": "d1e509f8",
+      "scene": "77b6701f"
+    },
+    {
+      "tick": 180,
+      "sim": "80ed8158",
+      "scene": "a0b8df9c"
+    },
+    {
+      "tick": 210,
+      "sim": "900b92d2",
+      "scene": "6e84398b"
+    },
+    {
+      "tick": 240,
+      "sim": "adeea695",
+      "scene": "054a5471"
+    },
+    {
+      "tick": 270,
+      "sim": "48415418",
+      "scene": "99911950"
+    },
+    {
+      "tick": 300,
+      "sim": "ef605b24",
+      "scene": "5a8d1374"
+    },
+    {
+      "tick": 330,
+      "sim": "da543cc7",
+      "scene": "830126b1"
+    },
+    {
+      "tick": 360,
+      "sim": "82749738",
+      "scene": "31c9d9ae"
+    },
+    {
+      "tick": 390,
+      "sim": "75220563",
+      "scene": "c939b4f0"
+    },
+    {
+      "tick": 420,
+      "sim": "34beed7e",
+      "scene": "a8003504"
+    },
+    {
+      "tick": 450,
+      "sim": "1ec13ff3",
+      "scene": "9ce33c89"
+    },
+    {
+      "tick": 480,
+      "sim": "5f02c1d4",
+      "scene": "c87e974c"
+    },
+    {
+      "tick": 510,
+      "sim": "c9114d3d",
+      "scene": "e34e1bf1"
+    },
+    {
+      "tick": 540,
+      "sim": "21418573",
+      "scene": "356c88ba"
+    },
+    {
+      "tick": 570,
+      "sim": "21822356",
+      "scene": "c5b3cab9"
+    },
+    {
+      "tick": 592,
+      "sim": "1ea7c93b",
+      "scene": "50cde6b2"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 592,
+    "ranking": [
+      1,
+      2,
+      0,
+      3
+    ],
+    "coinWinners": null,
+    "scores": {
+      "0": 94,
+      "1": 100,
+      "2": 96,
+      "3": 91
+    },
+    "simHash": "1ea7c93b",
+    "sceneHash": "50cde6b2",
+    "rngDraws": 593
+  },
+  "events": {
+    "count": 55,
+    "hash": "f84057c0",
+    "first": [
+      "0:unit %",
+      "1:announce TAP / SPACE TO JUMP!",
+      "136:sfx jump",
+      "141:sfx jump",
+      "163:sfx whoosh",
+      "163:sfx pop",
+      "163:announce YOU slipped!",
+      "163:sfx whoosh",
+      "163:sfx pop",
+      "163:announce Glimmer slipped!",
+      "174:sfx land",
+      "179:sfx land"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 4624
+    },
+    "perfNow": {},
+    "dateNow": {},
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": []
+}

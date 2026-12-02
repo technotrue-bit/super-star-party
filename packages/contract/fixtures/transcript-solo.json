@@ -1,0 +1,15 @@
+{
+  "note": "One solo round as both sides see it. Board and runtime tests replay this file.",
+  "down": [
+    { "$ref": "start-ok.json" },
+    { "type": "view", "w": 775, "h": 430, "dpr": 3 }
+  ],
+  "up": [
+    { "type": "ready", "v": 1, "id": "pipe_puzzle" },
+    { "type": "hb", "tick": 0, "fps": 60 },
+    { "type": "sfx", "name": "minigame.count" },
+    { "type": "music", "intensity": 0.6 },
+    { "type": "hb", "tick": 30, "fps": 60 },
+    { "type": "result", "roundId": "3:0", "attempt": 1, "endTick": 1800, "ranking": [2, 0, 3, 1], "scores": { "0": 4, "1": 1, "2": 5, "3": 2 }, "simHash": "1a2b3c4d" }
+  ]
+}

@@ -1,0 +1,224 @@
+{
+  "id": "push_of_war",
+  "harness": 1,
+  "seed": {
+    "match": 7,
+    "turn": 1,
+    "round": 0,
+    "value": 3597638076
+  },
+  "seats": [
+    {
+      "id": 0,
+      "kind": "pip",
+      "controller": "local"
+    },
+    {
+      "id": 1,
+      "kind": "bounce",
+      "controller": "cpu"
+    },
+    {
+      "id": 2,
+      "kind": "glimmer",
+      "controller": "cpu"
+    },
+    {
+      "id": 3,
+      "kind": "tusk",
+      "controller": "cpu"
+    }
+  ],
+  "autoplay": true,
+  "rapier": true,
+  "dt": "1/60",
+  "hashEvery": 30,
+  "samples": [
+    {
+      "tick": 0,
+      "sim": "7e8c2065",
+      "scene": "2dfd617c"
+    },
+    {
+      "tick": 30,
+      "sim": "f4bc1283",
+      "scene": "46a2d88a"
+    },
+    {
+      "tick": 60,
+      "sim": "32542a56",
+      "scene": "20479611"
+    },
+    {
+      "tick": 90,
+      "sim": "444295f3",
+      "scene": "30d784a9"
+    },
+    {
+      "tick": 120,
+      "sim": "f34761e3",
+      "scene": "b2215729"
+    },
+    {
+      "tick": 150,
+      "sim": "0f5700ec",
+      "scene": "b040e687"
+    },
+    {
+      "tick": 180,
+      "sim": "34cd863d",
+      "scene": "dd101993"
+    },
+    {
+      "tick": 210,
+      "sim": "de79c666",
+      "scene": "11b8fb4d"
+    },
+    {
+      "tick": 240,
+      "sim": "ebff51c4",
+      "scene": "9b9e1430"
+    },
+    {
+      "tick": 270,
+      "sim": "76085546",
+      "scene": "656be213"
+    },
+    {
+      "tick": 300,
+      "sim": "c44e59cc",
+      "scene": "ba3a2075"
+    },
+    {
+      "tick": 330,
+      "sim": "a4ad88c7",
+      "scene": "abc78688"
+    },
+    {
+      "tick": 360,
+      "sim": "8ff12a7d",
+      "scene": "b4cb92de"
+    },
+    {
+      "tick": 390,
+      "sim": "add34559",
+      "scene": "ea7f50a2"
+    },
+    {
+      "tick": 420,
+      "sim": "fff982c6",
+      "scene": "f48fe2be"
+    },
+    {
+      "tick": 450,
+      "sim": "43f8f461",
+      "scene": "6e2b381c"
+    },
+    {
+      "tick": 480,
+      "sim": "3bea440b",
+      "scene": "1e23d497"
+    },
+    {
+      "tick": 510,
+      "sim": "1acffea8",
+      "scene": "af1984a5"
+    },
+    {
+      "tick": 540,
+      "sim": "c62e485d",
+      "scene": "47d9acab"
+    },
+    {
+      "tick": 570,
+      "sim": "e6afdc34",
+      "scene": "8d030f5b"
+    },
+    {
+      "tick": 600,
+      "sim": "b2dc8691",
+      "scene": "a7c72b17"
+    },
+    {
+      "tick": 630,
+      "sim": "9922addb",
+      "scene": "d18ea3f8"
+    },
+    {
+      "tick": 660,
+      "sim": "c6c7fc36",
+      "scene": "f0caea27"
+    },
+    {
+      "tick": 690,
+      "sim": "d240922c",
+      "scene": "599b3e01"
+    },
+    {
+      "tick": 720,
+      "sim": "fdebc21e",
+      "scene": "86a24e36"
+    },
+    {
+      "tick": 722,
+      "sim": "79b0374a",
+      "scene": "2afc074f"
+    }
+  ],
+  "result": {
+    "finished": true,
+    "forced": false,
+    "endTick": 722,
+    "ranking": [
+      3,
+      0,
+      2,
+      1
+    ],
+    "coinWinners": [
+      3
+    ],
+    "scores": {
+      "0": 64,
+      "1": 55,
+      "2": 63,
+      "3": 68
+    },
+    "simHash": "79b0374a",
+    "sceneHash": "2afc074f",
+    "rngDraws": 2
+  },
+  "events": {
+    "count": 55,
+    "hash": "a47e9673",
+    "first": [
+      "0:unit pushes",
+      "0:tag 0 TRIO",
+      "0:tag 1 TRIO",
+      "0:tag 2 TRIO",
+      "0:tag 3 SOLO",
+      "1:announce 1 VS 3! MASH PUSH!",
+      "21:sfx crowd.ooh",
+      "42:sfx crowd.ooh",
+      "63:sfx crowd.ooh",
+      "84:sfx crowd.ooh",
+      "105:sfx crowd.ooh",
+      "126:sfx crowd.ooh"
+    ]
+  },
+  "audit": {
+    "mathRandom": {
+      "three/three.core.js": 3808
+    },
+    "perfNow": {
+      "@dimforge/rapier3d-compat/rapier_wasm3d.js": 21840
+    },
+    "dateNow": {},
+    "setupError": null,
+    "updateError": null
+  },
+  "coverage": "full",
+  "notes": [
+    "contact game: Rapier wasm loaded before setup, as the live screen does"
+  ]
+}
