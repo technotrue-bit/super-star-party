@@ -1,0 +1,22 @@
+{
+  "name": "@ssp/minigame-control_lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CONTROL LAB, the hidden pad test rig, ported to the isolated minigame runtime (engine split S3). The board's in-page copy (src/minigames/control_lab) stays for the default path until S12.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest": "./src/manifest.ts"
+  },
+  "dependencies": {
+    "@ssp/contract": "1.0.0",
+    "@ssp/mg-runtime": "0.1.0",
+    "@ssp/shared": "1.0.0"
+  },
+  "peerDependencies": {
+    "three": "^0.182.0"
+  }
+}

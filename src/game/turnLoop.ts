@@ -77,6 +77,8 @@ import { restockShops } from "./shopStock";
 import { tryPickMinigame } from "../minigames/registry";
 import { setPendingMinigame } from "../minigames/framework";
 import { getMinigameDescription, showMinigamePreview, skipNextMinigamePreScreen } from "../screens/minigameScreen";
+import { isolatedFor } from "../minigameHost/flag";
+import { loadHost } from "../minigameHost/lazy";
 import { screens } from "../screens/screenManager";
 import { consumeTrap, resolveTrap, trapAt, payCircusToll, growTrees, ageCircuses, placeTrap } from "./traps";
 import { onlineMatch, partyAssist, setCpuPlayout } from "../net/mode";
@@ -2794,6 +2796,12 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     if (me >= 0) bus.emit("tip:moment", { id: "minigame", player: me });
     // A game with a new control teaches it once, the first time it comes up.
     if (me >= 0 && mg.pad) bus.emit("tip:moment", { id: `pad-${mg.pad}`, player: me });
+    // Engine split S3 (`?mgIsolate=1`, ported games only): load the sandboxed
+    // runtime behind the MINI GAME TIME card. A no-op on the default path.
+    if (isolatedFor(mg.id, false)) {
+      const id = mg.id;
+      void loadHost().then((h) => h.preloadIsolatedMinigame(id));
+    }
     showMinigamePreview(mg.name, desc, mg.rules, coins).then((started) => {
       console.log('[turnLoop] pre-screen resolved started=', started);
       if (!started) {

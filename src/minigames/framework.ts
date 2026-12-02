@@ -52,6 +52,8 @@
 import type * as THREE from "three";
 import type { Character } from "@ssp/shared/characters/characterFactory";
 import type {
+  Minigame,
+  MinigameContext,
   MinigameGenre,
   MinigameHud,
   MinigameInput,
@@ -66,7 +68,7 @@ import { MINIGAME_MODULES } from "./index";
 
 export type { MinigameEntry }; // pending-entry hand-off uses registry entries
 // Moved to @ssp/shared (S3) so the isolated runtime uses the same shapes.
-export type { MinigameGenre, MinigameHud, MinigameInput, MinigamePad, MinigamePlayerInfo, MinigameRules };
+export type { Minigame, MinigameContext, MinigameGenre, MinigameHud, MinigameInput, MinigamePad, MinigamePlayerInfo, MinigameRules };
 
 /**
  * How sharp the computer players are this match (1 = the tuned Normal game,
@@ -161,7 +163,7 @@ interface ContactProbeHook {
   placeLocal?: { x: number; z: number } | null;
 }
 
-export { mountSeatTags, type SeatTags, type SeatTagSeat } from "./seatTags";
+export { mountSeatTags, type SeatTags, type SeatTagSeat } from "@ssp/shared/minigame/seatTags";
 
 /** True when this build may honor the contact probe hook. */
 export function contactProbeLive(): boolean {
@@ -280,97 +282,6 @@ export function takeContactPlace(): { x: number; z: number } | null {
   if (!spot || typeof spot.x !== "number" || typeof spot.z !== "number") return null;
   hook.placeLocal = null;
   return { x: spot.x, z: spot.z };
-}
-
-export interface MinigameContext {
-  /** The 4 players. A local seat is this device's human; the rest are CPU or remote. */
-  players: MinigamePlayerInfo[];
-  /** The 4 live avatars, by player id — the framework spawned them. */
-  characters: Character[];
-  /** The live render scene — add your arena objects here. */
-  scene: THREE.Scene;
-  /** The live camera — reposition it freely for your arena. */
-  camera: THREE.PerspectiveCamera;
-  /** Gameplay RNG (deterministic) — the ONLY randomness you may use. */
-  rng: () => number;
-  /** Seconds since the minigame started (after GO). */
-  time: number;
-  /** Big center banner (defaults silent, ~1.8s). */
-  announce(text: string, opts?: { durationMs?: number; sound?: string | null }): void;
-  /**
-   * One-shot sound effect (names: coin.gain, pop, boing, whoosh, ...).
-   * `pitch` is in semitones (12 = octave up); `rate` is a frequency
-   * multiplier (2 = octave up, 0.8 = a little lower). They add up.
-   */
-  playSfx(name: string, opts?: { volume?: number; pitch?: number; rate?: number }): void;
-  /**
-   * Call ONCE when the minigame ends: player ids, best first.
-   * `coinWinners` is every player who earned the coin pot (a winning team).
-   * Omit it for a free-for-all so only ranking[0] is paid.
-   */
-  finish(ranking: number[], coinWinners?: number[]): void;
-  input: MinigameInput;
-  /** Shared scoreboard + countdown (see MinigameHud). */
-  hud: MinigameHud;
-}
-
-export interface Minigame {
-  id: string;
-  name: string;
-  genre: MinigameGenre;
-  /** The control pad this game uses. Unset means the classic TAP and MOVE. */
-  pad?: MinigamePad;
-  /** Button words for the `twin` pad. */
-  padLabels?: { a: string; b: string };
-  /** Longest useful hold for the `hold` pad, in seconds. Default 1.5. */
-  holdMax?: number;
-  /**
-   * Safety net: the screen force-finishes a round that is still running after
-   * this many seconds of play. Default `settings.minigameTimeLimit` (30 s).
-   * A game that runs longer sets it a little past its own clock.
-   */
-  timeLimit?: number;
-  /**
-   * Kept out of the MINIGAMES menu and the roulette. Reachable only by
-   * `?minigame=<id>` (test rigs such as control_lab).
-   */
-  hidden?: boolean;
-  /**
-   * Shown on the START MINI GAME card. One or two short sentences:
-   * how to touch, tap, or hold, and how to win. Required — a new game
-   * does not typecheck without it, and registration refuses a blank one.
-   */
-  howTo: string;
-  /**
-   * One line during the practice beat and the first seconds of play.
-   * The win condition, short enough to read while holding the phone.
-   */
-  goal: string;
-  /**
-   * Verb on the TAP button (DASH, PUSH, JUMP). Null hides the button
-   * because TAP does nothing in this game.
-   */
-  tap: string | null;
-  /** False hides the MOVE stick. The game never reads a direction. */
-  steer: boolean;
-  /** Seconds TAP must wait after a fire. 0 means mash. Omit for 0. */
-  tapCooldown?: number;
-  /** Sound for a practice TAP. A live round keeps the game's own sound. */
-  tapSfx?: string;
-  /**
-   * False hides the TAP button on phones (the game is played by tapping the
-   * world directly) while Space still does `tap` on a keyboard. Default true.
-   */
-  tapOnTouch?: boolean;
-  /** Holding TAP re-fires every 140ms. Off by default: one press, one action. */
-  tapRepeat?: boolean;
-  /** The MOVE stick steps a cursor (grid games) instead of steering analog. */
-  steerGrid?: boolean;
-  /** START card content: format, length, win line, controls. */
-  rules: MinigameRules;
-  setup(ctx: MinigameContext): void;
-  update(dt: number): void;
-  teardown(): void;
 }
 
 /* ------------------------------------------------------------------ */

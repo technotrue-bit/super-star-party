@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "packages/minigames/*"
   ],
   "description": "SUPER STAR PARTY — a bright, mischievous mobile party-board game in Three.js. Mario Party 7 quality bar. Procedural art and audio are the default; glTF/GLB (Blender, Mixamo exported and retargeted) is allowed. Raw Mixamo sources are not committed.",
   "scripts": {
     "dev": "vite --port 5177 --strictPort",
-    "build": "tsc --noEmit && tsc -p party --noEmit && vite build",
-    "typecheck": "tsc --noEmit && tsc -p party --noEmit && tsc -p packages/contract && tsc -p packages/shared && tsc -p packages/mg-runtime",
+    "build": "tsc --noEmit && tsc -p party --noEmit && vite build && vite build -c vite.mg.config.ts",
+    "typecheck": "tsc --noEmit && tsc -p party --noEmit && tsc -p packages/contract && tsc -p packages/shared && tsc -p packages/mg-runtime && tsc -p packages/minigames/control_lab",
     "preview": "vite preview --port 5177 --strictPort",
     "test": "vitest run",
     "check:boundaries": "node tools/check-boundaries.mjs",

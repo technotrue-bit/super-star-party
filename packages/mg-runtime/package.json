@@ -3,14 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Minigame runtime (S1 stub): speaks @ssp/contract, owns the fixed-step loop, heartbeat, crash reporting and result. No game or renderer wired in yet.",
+  "description": "Minigame runtime: speaks @ssp/contract, owns the fixed-step loop, heartbeat, crash reporting and result. S3 adds the iframe page (mg/index.html): renderer, arena, avatars, HUD, countdown, pads, and the legacy-shape adapter.",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/page/*.ts"
+  ],
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@ssp/contract": "1.0.0"
+    "@ssp/contract": "1.0.0",
+    "@ssp/shared": "1.0.0",
+    "@ssp/minigame-control_lab": "0.1.0"
+  },
+  "peerDependencies": {
+    "three": "^0.182.0"
   }
 }

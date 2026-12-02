@@ -48,7 +48,7 @@ import {
 } from "../minigames/packRules";
 import { effectsPassCount, getEffectsQuality, setEffectsQuality as applyEffectsQuality } from "../render/postFx";
 import { seatLabels, youGrammar, type SeatLabel } from "../ui/labels";
-import { readSeatTags, type SeatTagReading } from "../minigames/seatTags";
+import { readSeatTags, type SeatTagReading } from "@ssp/shared/minigame/seatTags";
 
 /** Same gate as framework.contactProbeLive (not imported: avoids a minigame-graph cycle). */
 function seatTagsLive(): boolean {

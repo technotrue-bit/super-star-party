@@ -26,7 +26,32 @@ export const world = {
   scene: null as THREE.Scene | null,
   camera: null as THREE.PerspectiveCamera | null,
   clock: new THREE.Clock(),
+  /**
+   * True while an isolated minigame (engine split S3, `?mgIsolate=1`) owns the
+   * screen: the board stops updating and drawing, its canvas shrinks to 1x1 and
+   * post-FX targets shrink with it. The WebGL context is kept (S0: keep returns
+   * in 26-29 ms on an iPhone 13 Pro Max). Timers, net and postMessage still run.
+   * Always false on the default path.
+   */
+  paused: false,
 };
+
+let refit: (() => void) | null = null;
+
+/** Isolated minigame up: stop the board's update/render and shrink its canvas. */
+export function pauseBoardRender(): void {
+  if (world.paused) return;
+  world.paused = true;
+  world.renderer?.setSize(1, 1, false);
+  resizePostFx(1, 1);
+}
+
+/** Isolated minigame gone: refit the board canvas and post-FX to the viewport, then draw again. */
+export function resumeBoardRender(): void {
+  if (!world.paused) return;
+  world.paused = false;
+  refit?.();
+}
 
 function boot(): void {
   installScreenLock();
@@ -160,6 +185,7 @@ function boot(): void {
   };
   onViewportChange(fit);
   fit();
+  refit = fit;
 
   installDebugAPI();
 
@@ -190,11 +216,13 @@ function boot(): void {
     // beat on the same frame. Without the param the dt is unchanged.
     const dt = (fixedStep ? 1 / 60 : Math.min(rawDelta, settings.maxDelta)) * speed;
     tickFrame(rawDelta * 1000, dt);
-    if (isAutoplay()) autoplayTick();
-    screens.update(dt);
-    screens.render();
-    renderPostFx();
-    tickRender();
+    if (!world.paused) {
+      if (isAutoplay()) autoplayTick();
+      screens.update(dt);
+      screens.render();
+      renderPostFx();
+      tickRender();
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

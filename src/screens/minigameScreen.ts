@@ -36,7 +36,7 @@ import { palette, hex } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { match, startMatch } from "../core/game";
 import { playerLabel, seatLabels, youGrammar } from "../ui/labels";
-import { mountSeatTags, type SeatTagSeat, type SeatTags } from "../minigames/seatTags";
+import { mountSeatTags, type SeatTagSeat, type SeatTags } from "@ssp/shared/minigame/seatTags";
 import { mulberry32, rng } from "../core/rng";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
@@ -48,6 +48,7 @@ import { isAutoplay } from "../core/debug";
 import {
   armTapCooldown,
   consumePendingMinigame,
+  cpuSkill,
   loadMinigame,
   resetTapCooldown,
   setPendingMinigame,
@@ -75,6 +76,10 @@ import { createTouchPad, type TouchPad } from "@ssp/shared/minigame/touchPad";
 import { onViewportChange } from "@ssp/shared/viewport";
 import { createPadKeys, type PadKeys } from "@ssp/shared/minigame/padKeys";
 import { clearFraming, makeLawnTexture, makeSkyTexture, reframe } from "@ssp/shared/minigame/framing";
+import { roundSeed, type MgResult, type MgStart } from "@ssp/contract";
+import { getEffectsQuality } from "../render/postFx";
+import { isolatedFor } from "../minigameHost/flag";
+import { loadHost, loadedHost } from "../minigameHost/lazy";
 
 /* ------------------------------------------------------------------ */
 /*  Scoped styles (injected once; every color from the palette)        */
@@ -598,7 +603,8 @@ function cancelHudCoinsTween(): void {
 /** Held-key identity: Shift and caps lock must not split a press from its release. */
 const heldKeyId = (key: string): string => (key === "Enter" ? " " : key.length === 1 ? key.toLowerCase() : key);
 
-type MgPhase = "vs-splash" | "countdown" | "practice" | "go" | "play" | "results";
+/** "isolated": engine split S3 (`?mgIsolate=1`), the round runs in the sandboxed iframe. */
+type MgPhase = "vs-splash" | "countdown" | "practice" | "go" | "play" | "results" | "isolated";
 
 /**
  * What the `__SSP__.mgProbe()` debug hook reads. Written by the screen,
@@ -619,6 +625,10 @@ function markPhase(phase: MgPhase): void {
 
 interface MgScreenState {
   _active?: boolean;
+  /** Engine split S3: this round runs in the isolated runtime (`?mgIsolate=1` + a ported game). */
+  _iso?: boolean;
+  /** The contract `start` for the isolated round, built with the arena. */
+  _isoStart?: Omit<MgStart, "type" | "v">;
   _minigame?: Minigame;
   _ctx?: MinigameContext;
   _chars?: Character[];
@@ -1171,6 +1181,68 @@ function forcedRanking(self: MgScreenState): number[] {
   return [...ids].sort((a, b) => num(b) - num(a) || (order.get(a) ?? 0) - (order.get(b) ?? 0));
 }
 
+/* ------------------------------------------------------------------ */
+/*  Engine split S3: isolated round (`?mgIsolate=1`, ported games only) */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What the board keeps of an isolated game: its card facts (name, rules,
+ * genre, goal) for the VS splash and results. No pads, no tap, no logic: the
+ * runtime in the iframe owns all of that.
+ */
+function isolatedShell(real: Minigame): Minigame {
+  return {
+    ...real,
+    pad: undefined,
+    steer: false,
+    tap: null,
+    tapOnTouch: false,
+    setup() {},
+    update() {},
+    teardown() {
+      loadedHost()?.stopIsolatedMinigame();
+    },
+  };
+}
+
+/** After the VS splash: hand the screen to the runtime (it runs its own 3-2-1-GO). */
+function beginIsolated(self: MgScreenState): void {
+  const start = self._isoStart;
+  if (!start) {
+    screens.goto(homeScreen());
+    return;
+  }
+  self._phase = "isolated";
+  markPhase("isolated");
+  ui.clearFeedback();
+  const mg = self._minigame;
+  if (mg) bus.emit("minigame:start", { id: mg.id, name: mg.name });
+  void loadHost().then((h) => {
+    if (!self._active || self._phase !== "isolated") return;
+    h.runIsolatedMinigame(start, {
+      onResult: (r) => isolatedResult(self, r),
+      onCrash: () => {
+        // Replay once and the 3-coin fallback are S4. Until then: back out, no payout.
+        if (self._active) screens.goto(homeScreen());
+      },
+    });
+  });
+}
+
+/** A validated result came back: the board's own results beat, payout and podium run as usual. */
+function isolatedResult(self: MgScreenState, r: MgResult): void {
+  if (!self._active || self._phase !== "isolated") return;
+  for (const [id, v] of Object.entries(r.scores ?? {})) self._hud?.score(Number(id), v);
+  self._finished = true;
+  self._ranking = [...r.ranking];
+  self._coinWinners = r.coinWinners ? [...r.coinWinners] : undefined;
+  mgProbeState.ranking = [...r.ranking];
+  self._phase = "results";
+  markPhase("results");
+  self._touch?.hide();
+  self._resultsT = 0.6;
+}
+
 const minigameScreenImpl: MgScreenState & Screen = {
   id: "minigame",
 
@@ -1204,6 +1276,15 @@ const minigameScreenImpl: MgScreenState & Screen = {
 
     this._active = true;
     mgProbeState.id = entry.id;
+    // Engine split S3: a ported game behind `?mgIsolate=1` loads its sandboxed
+    // runtime now, behind the MINI GAME TIME card. Off by default.
+    this._iso = isolatedFor(entry.id, onlineMatch());
+    if (this._iso) {
+      const id = entry.id;
+      void loadHost().then((h) => {
+        if (this._active && this._iso) h.preloadIsolatedMinigame(id);
+      });
+    }
     var self = this;
     console.log('[minigameScreen] enter, skipPreScreen=', skipPreScreen, 'entry=', entry);
 
@@ -1565,7 +1646,7 @@ const minigameScreenImpl: MgScreenState & Screen = {
       // ---- wire minigame and start (VS splash etc) ----
       const startRound = async () => {
         if (!entry) return;
-        const mg = await loadMinigame(entry.id);
+        const loadedMg = await loadMinigame(entry.id);
         if (isContactMinigame(entry.id)) {
           try {
             await loadRapier();
@@ -1574,13 +1655,16 @@ const minigameScreenImpl: MgScreenState & Screen = {
           }
         }
         if (!self._active) return;
-        if (!mg) {
+        if (!loadedMg) {
           screens.goto(homeScreen());
           return;
         }
+        // Isolated: the board keeps only the game's card facts; the runtime runs it.
+        const mg = self._iso ? isolatedShell(loadedMg) : loadedMg;
         self._minigame = mg;
         self._padKeys = mg.pad ? createPadKeys(mg.pad, () => self._ctx?.input, undefined, mg.holdMax) : undefined;
 
+        const roundIndex = minigameRoundIndex(entry.id, dealt);
         const ctx: MinigameContext = {
           players: match.players.map(p => ({
             id: p.id,
@@ -1592,7 +1676,7 @@ const minigameScreenImpl: MgScreenState & Screen = {
           characters: self._chars ?? [],
           scene: world.scene!,
           camera: world.camera!,
-          rng: minigameDie(match.seed, match.turn, minigameRoundIndex(entry.id, dealt)),
+          rng: minigameDie(match.seed, match.turn, roundIndex),
           get time() { return (self as any)._playT ?? 0; },
           announce: (text, opts) => {
             ui.clearFeedback();
@@ -1630,6 +1714,30 @@ const minigameScreenImpl: MgScreenState & Screen = {
           )),
         };
         self._ctx = ctx;
+        if (self._iso) {
+          self._isoStart = {
+            roundId: `${match.turn}:${roundIndex}`,
+            attempt: 1,
+            minigameId: entry.id,
+            // Bit-identical to the rng above (minigameDie), as a uint32 for the contract.
+            seed: roundSeed(match.seed, match.turn, roundIndex),
+            seats: ctx.players.map((p) => ({ id: p.id, kind: p.kind, name: p.name, color: p.color, control: p.controller })),
+            format: loadedMg.rules?.format ?? "ffa",
+            cpuSkill: cpuSkill(),
+            online: false,
+            practice: false,
+            // The runtime's clock includes the 3-2-1-GO, the board's safety net counts play only.
+            timeLimitSec: settings.minigameCountdown + (loadedMg.timeLimit ?? settings.minigameTimeLimit),
+            inputDelayTicks: 0,
+            view: {
+              w: window.innerWidth,
+              h: window.innerHeight,
+              dpr: window.devicePixelRatio || 1,
+              touch: prefersTouchControls(),
+              effects: getEffectsQuality(),
+            },
+          };
+        }
 
         mg.setup(ctx);
 
@@ -1662,7 +1770,9 @@ const minigameScreenImpl: MgScreenState & Screen = {
           if (vsRoot?.isConnected) vsRoot.remove();
           (this as unknown as { _vsRoot?: HTMLDivElement })._vsRoot = undefined;
           this._vsTimer = undefined;
-          if (skipPracticeBeat()) {
+          if (this._iso) {
+            beginIsolated(this);
+          } else if (skipPracticeBeat()) {
             this._phase = "countdown";
             markPhase("countdown");
             this._countdownT = 0;
@@ -1903,6 +2013,9 @@ const minigameScreenImpl: MgScreenState & Screen = {
 
   exit() {
     this._active = false;
+    loadedHost()?.stopIsolatedMinigame();
+    this._iso = false;
+    this._isoStart = undefined;
     setPracticeBeat(false);
     resetTapCooldown();
     setCpuPlayout(false);
