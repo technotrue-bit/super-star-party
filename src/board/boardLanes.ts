@@ -25,7 +25,7 @@
  */
 import * as THREE from "three";
 import { settings } from "../config/settings";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";
 

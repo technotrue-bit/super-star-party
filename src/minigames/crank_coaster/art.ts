@@ -9,8 +9,8 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { palette, hex } from "../../config/palette";
-import { celGradient } from "../../characters/cel";
+import { palette, hex } from "@ssp/shared/palette";
+import { celGradient } from "@ssp/shared/characters/cel";
 import { HILL_LEN, RAIL_X, trackAt, WINCH } from "./layout";
 
 /* ------------------------------------------------------------------ */

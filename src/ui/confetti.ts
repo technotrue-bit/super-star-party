@@ -4,7 +4,7 @@
  * fall, fading at the end. Animated with WAAPI (element.animate) so it
  * stays GPU-friendly; pieces and the layer auto-remove.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { injectStyles } from "./styles";
 import { root } from "./root";
 import { sfx } from "./sound";

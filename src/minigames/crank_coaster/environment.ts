@@ -10,7 +10,7 @@
  * that moves is a function of the clocks handed to `update`.
  */
 import * as THREE from "three";
-import { palette, hex } from "../../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { makeSkyTexture } from "../framing";
 import {
   beam,

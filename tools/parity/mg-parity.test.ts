@@ -36,7 +36,7 @@ describe("minigame parity goldens (seed 7, headless, autoplay)", () => {
       (await import("./canvasStub")).installCanvasStub();
       const { runGolden } = await import("./harness");
       const framework = await import("../../src/minigames/framework");
-      const { createCharacter } = await import("../../src/characters/characterFactory");
+      const { createCharacter } = await import("@ssp/shared/characters/characterFactory");
       const { settings } = await import("../../src/config/settings");
       const contact = await import("../../src/physics/contact");
       const got = await runGolden(id, { framework, createCharacter, contact, defaultTimeLimit: settings.minigameTimeLimit });

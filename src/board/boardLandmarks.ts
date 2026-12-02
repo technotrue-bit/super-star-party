@@ -6,7 +6,7 @@
  * the south coast. Procedural, cel-shaded, ink-outlined, palette colours only.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import type { BoardTextures } from "./boardTextures";
 import { toonMat, outline, type Prop } from "./boardScenery";
 import type { IslandShape } from "./boardIsland";

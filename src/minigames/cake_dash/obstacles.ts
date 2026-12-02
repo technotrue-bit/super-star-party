@@ -23,7 +23,7 @@
  *   triggerDist — distance ahead at which a clean jump fires (u)
  */
 import * as THREE from "three";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { Assets, shadowMat } from "./course";
 
 export type ObstacleKind = "cake" | "pudding" | "fork" | "puddle";

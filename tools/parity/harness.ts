@@ -163,7 +163,7 @@ export async function runGolden(
   id: string,
   deps: {
     framework: Framework;
-    createCharacter: (kind: string) => import("../../src/characters/characterFactory").Character;
+    createCharacter: (kind: string) => import("@ssp/shared/characters/characterFactory").Character;
     defaultTimeLimit: number;
     /** src/physics/contact.ts: the screen loads Rapier before setup for the three contact games. */
     contact: { isContactMinigame(id: string): boolean; loadRapier(): Promise<void>; rapierStatus(): { loaded: boolean } };

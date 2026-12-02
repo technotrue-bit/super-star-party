@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { palette } from '../config/palette';
+import { palette } from '../palette';
 
 export interface FaceSpec {
   smile: 'grin' | 'open' | 'half' | 'wide';

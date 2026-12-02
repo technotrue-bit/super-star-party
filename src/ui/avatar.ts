@@ -6,8 +6,8 @@
  * or no WebGL) it shows the character's initial instead.
  * kind -> character color map; unknown kinds fall back deterministically.
  */
-import { palette } from "../config/palette";
-import { characterPortrait } from "../characters/portrait";
+import { palette } from "@ssp/shared/palette";
+import { characterPortrait } from "@ssp/shared/characters/portrait";
 import { injectStyles } from "./styles";
 
 const KIND_COLORS: Record<string, string> = {

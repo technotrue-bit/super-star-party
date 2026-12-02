@@ -32,7 +32,7 @@
 import { isFreeplay } from "../game/freeplay";
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { match, startMatch } from "../core/game";
 import { playerLabel, seatLabels, youGrammar } from "../ui/labels";
@@ -41,8 +41,8 @@ import { mulberry32, rng } from "../core/rng";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { characterColor } from "../characters/roster";
-import { createCharacter, type Character } from "../characters/characterFactory";
+import { characterColor } from "@ssp/shared/characters/roster";
+import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { awardMinigameResult, playerCoins, resolveMinigameCoinWinners } from "../game/economy";
 import { isAutoplay } from "../core/debug";
 import {
@@ -72,7 +72,7 @@ import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
 import { startResultsCeremony, type ResultsCeremony } from "./resultsCeremony";
 import { createTouchPad, type TouchPad } from "../ui/touchPad";
-import { onViewportChange } from "../ui/viewport";
+import { onViewportChange } from "@ssp/shared/viewport";
 import { createPadKeys, type PadKeys } from "../minigames/padKeys";
 import { clearFraming, makeLawnTexture, makeSkyTexture, reframe } from "../minigames/framing";
 

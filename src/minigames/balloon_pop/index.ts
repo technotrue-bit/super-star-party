@@ -25,8 +25,8 @@ import { automatedSeatIds, cpuSkill, isPracticeBeat, localPlayerIndex, type Mini
 import { isAutoplay } from "../../core/debug";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { palette, hex } from "../../config/palette";
-import { celGradient } from "../../characters/cel";
+import { palette, hex } from "@ssp/shared/palette";
+import { celGradient } from "@ssp/shared/characters/cel";
 
 /* ------------------------------ tuning --------------------------------- */
 

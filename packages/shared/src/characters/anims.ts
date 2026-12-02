@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { palette } from '../config/palette';
-import { settings } from '../config/settings';
-import { mulberry32 } from '../core/rng';
+import { palette } from '../palette';
+import { HOP_DURATION } from '../tuning';
+import { mulberry32 } from '@ssp/contract/rng';
 import type { CharacterKind } from './roster';
 import type { Expression } from './faces';
 
@@ -449,7 +449,7 @@ export function createAnimController(
     // full turn per board space, tip over tip, with a light floaty arc.
     // The angle is wrapped, so stopping on a space blends back without
     // unwinding the turns he made.
-    const turns = t / settings.hopDuration;
+    const turns = t / HOP_DURATION;
     const ang = angleDelta(0, turns * TAU);
     pose.yaw = Math.PI / 2;
     pose.parts.star[2] = ang;
@@ -468,7 +468,7 @@ export function createAnimController(
     }
     // One hop per board space (hopDuration): crouch, spring up stretched,
     // tuck the legs at the top, land squashed. Lean into the hop.
-    const cycle = settings.hopDuration;
+    const cycle = HOP_DURATION;
     const p = (t % cycle) / cycle;
     const air = Math.sin(Math.PI * p);
     pose.y = air * 0.3;

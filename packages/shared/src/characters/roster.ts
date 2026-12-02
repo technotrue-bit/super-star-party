@@ -1,4 +1,4 @@
-import { palette } from '../config/palette';
+import { palette } from '../palette';
 
 export interface CharacterKind {
   key: string;

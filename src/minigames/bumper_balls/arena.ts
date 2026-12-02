@@ -7,8 +7,8 @@
  * the shared cel gradient. Fully disposable via dispose().
  */
 import * as THREE from "three";
-import { palette, hex } from "../../config/palette";
-import { celGradient } from "../../characters/cel";
+import { palette, hex } from "@ssp/shared/palette";
+import { celGradient } from "@ssp/shared/characters/cel";
 
 export const ARENA_R = 6.0; // rim wall inner radius (world units)
 
