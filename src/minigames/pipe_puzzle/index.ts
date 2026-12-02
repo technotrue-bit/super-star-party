@@ -29,7 +29,7 @@ import {
   type Minigame,
   type MinigameContext,
 } from "../framework";
-import { box as frameBox, frameMinigame, type FrameSpec } from "../framing";
+import { box as frameBox, frameMinigame, type FrameSpec } from "@ssp/shared/minigame/framing";
 import { palette } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";
 import { mulberry32 } from "../../core/rng";

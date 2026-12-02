@@ -24,7 +24,7 @@
 import * as THREE from "three";
 import { cpuSkill, isLocalPlayer, isPracticeBeat, type Minigame, type MinigameContext } from "../framework";
 import { registerMinigame } from "../registry";
-import { box as frameBox, frameMinigame } from "../framing";
+import { box as frameBox, frameMinigame } from "@ssp/shared/minigame/framing";
 import { palette, hex } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";
 import { celGradient } from "@ssp/shared/characters/cel";

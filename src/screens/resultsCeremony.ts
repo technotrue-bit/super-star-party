@@ -33,7 +33,7 @@ import { audio } from "../audio/audioEngine";
 import { characterColor } from "@ssp/shared/characters/roster";
 import { mulberry32 } from "../core/rng";
 import type { Character } from "@ssp/shared/characters/characterFactory";
-import { box, fitCamera, makeLawnTexture, makeSkyTexture } from "../minigames/framing";
+import { box, fitCamera, makeLawnTexture, makeSkyTexture } from "@ssp/shared/minigame/framing";
 import { viewportSize } from "@ssp/shared/viewport";
 
 /* ------------------------------------------------------------------ */

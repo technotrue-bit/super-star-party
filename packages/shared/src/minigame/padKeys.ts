@@ -20,7 +20,7 @@
  * and the code that sees it does not lengthen a hold.
  * It never draws from any rng and never touches game state.
  */
-import type { MinigameInput, MinigamePad } from "./framework";
+import type { MinigameInput, MinigamePad } from "./types";
 
 /** Longest hold the `hold` pad reports, in seconds, when a game sets no holdMax. */
 export const DEFAULT_HOLD_MAX = 1.5;

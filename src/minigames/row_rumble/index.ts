@@ -22,7 +22,7 @@
 import * as THREE from "three";
 import { automatedSeatIds, cpuSkill, isLocalPlayer, isPracticeBeat, type Minigame, type MinigameContext } from "../framework";
 import { registerMinigame } from "../registry";
-import { box as frameBox, frameMinigame } from "../framing";
+import { box as frameBox, frameMinigame } from "@ssp/shared/minigame/framing";
 import { createFollowCamera, type FollowCamera } from "../followCamera";
 import { palette } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";

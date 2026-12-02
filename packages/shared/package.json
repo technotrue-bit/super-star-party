@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Leaf kernel shared by the board and the minigame runtime: palette, cel, characters (models/anims/faces/roster/portrait), viewport, screen lock, seat. Never imports the board (src/**).",
+  "description": "Leaf kernel shared by the board and the minigame runtime: palette, cel, characters (models/anims/faces/roster/portrait), viewport, screen lock, seat, and the minigame kit (input/HUD types, touch pads, pad keys, framing, score HUD). Never imports the board (src/**).",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -13,7 +13,8 @@
     "./viewport": "./src/viewport.ts",
     "./screenLock": "./src/screenLock.ts",
     "./tuning": "./src/tuning.ts",
-    "./characters/*": "./src/characters/*.ts"
+    "./characters/*": "./src/characters/*.ts",
+    "./minigame/*": "./src/minigame/*.ts"
   },
   "dependencies": {
     "@ssp/contract": "1.0.0"

@@ -11,7 +11,7 @@
  */
 import * as THREE from "three";
 import { palette, hex } from "@ssp/shared/palette";
-import { makeSkyTexture } from "../framing";
+import { makeSkyTexture } from "@ssp/shared/minigame/framing";
 import {
   beam,
   boxAt,

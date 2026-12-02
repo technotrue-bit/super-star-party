@@ -13,8 +13,8 @@
  * nothing here is read by a simulation step.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
-import { viewportSize } from "@ssp/shared/viewport";
+import { palette } from "../palette";
+import { viewportSize } from "../viewport";
 
 export interface FrameInsets {
   top: number;

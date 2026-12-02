@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mulberry32 } from "../../core/rng";
-import { DIAL_TURNS_PER_SEC } from "../padKeys";
+import { DIAL_TURNS_PER_SEC } from "@ssp/shared/minigame/padKeys";
 import {
   CPU_EASE_MUL,
   CPU_IDEAL,

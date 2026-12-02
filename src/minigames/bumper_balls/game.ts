@@ -24,7 +24,7 @@ import * as THREE from "three";
 import { contactCpuFrozen, DASH_BURST, DASH_COOLDOWN, DASH_SPEED, dashDirection, isLocalPlayer, isPracticeBeat, localPlayerIndex, stickGround, takeContactPlace, tickTapCooldown, useSimTapClock, type Minigame, type MinigameContext } from "../framework";
 import { ui } from "../../ui/kit";
 import { viewportSize } from "@ssp/shared/viewport";
-import { box as frameBox, frameMinigame } from "../framing";
+import { box as frameBox, frameMinigame } from "@ssp/shared/minigame/framing";
 import { characterColor } from "@ssp/shared/characters/roster";
 import { buildArena, ARENA_R, type ArenaHandle } from "./arena";
 import { freshBrain, repick, cpuDesiredDir, type CpuBrain, type CpuRival } from "./ai";

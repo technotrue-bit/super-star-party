@@ -6,9 +6,9 @@
  * Parent this to #app (positioned) so it sits in the visible phone area,
  * not under the Safari toolbar.
  */
-import { palette } from "@ssp/shared/palette";
-import type { MinigameInput, MinigamePad } from "../minigames/framework";
-import { DEFAULT_HOLD_MAX } from "../minigames/padKeys";
+import { palette } from "../palette";
+import type { MinigameInput, MinigamePad } from "./types";
+import { DEFAULT_HOLD_MAX } from "./padKeys";
 
 /** A swipe must travel this share of the screen height ... */
 export const SWIPE_MIN_TRAVEL = 0.06;

@@ -62,19 +62,19 @@ import {
   type MinigameEntry,
 } from "../minigames/framework";
 import { minigameDescription, minigameEntry } from "../minigames/registry";
-import { createScoreHud, type ScoreHud } from "../minigames/scoreHud";
+import { createScoreHud, type ScoreHud } from "@ssp/shared/minigame/scoreHud";
 import type { MinigameInput, MinigamePad, MinigameRules } from "../minigames/framework";
-import { prefersTouchControls } from "../ui/touchPad";
+import { prefersTouchControls } from "@ssp/shared/minigame/touchPad";
 import { isContactMinigame, loadRapier } from "../physics/contact";
 import { cpuPlayout, onlineMatch, partyAssist, setCpuPlayout } from "../net/mode";
 import { isHost, publishMinigame } from "../net/session";
 import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
 import { startResultsCeremony, type ResultsCeremony } from "./resultsCeremony";
-import { createTouchPad, type TouchPad } from "../ui/touchPad";
+import { createTouchPad, type TouchPad } from "@ssp/shared/minigame/touchPad";
 import { onViewportChange } from "@ssp/shared/viewport";
-import { createPadKeys, type PadKeys } from "../minigames/padKeys";
-import { clearFraming, makeLawnTexture, makeSkyTexture, reframe } from "../minigames/framing";
+import { createPadKeys, type PadKeys } from "@ssp/shared/minigame/padKeys";
+import { clearFraming, makeLawnTexture, makeSkyTexture, reframe } from "@ssp/shared/minigame/framing";
 
 /* ------------------------------------------------------------------ */
 /*  Scoped styles (injected once; every color from the palette)        */

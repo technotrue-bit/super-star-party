@@ -41,7 +41,7 @@ import { onlineMatch, setOnlineMatch } from "../net/mode";
 import { markMatchFinished } from "../analytics";
 import { dropOut } from "../net/session";
 import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
-import { box, makeSkyTexture } from "../minigames/framing";
+import { box, makeSkyTexture } from "@ssp/shared/minigame/framing";
 import { viewportSize, onViewportChange } from "@ssp/shared/viewport";
 import { finalResults, decideFinalResults, clearFinalResults, type FinalResults } from "../game/finalResults";
 import type { BonusStarKind } from "../game/economy";

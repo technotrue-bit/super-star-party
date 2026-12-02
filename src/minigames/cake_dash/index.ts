@@ -33,7 +33,7 @@ import { isAutoplay } from "../../core/debug";
 import type { Character } from "@ssp/shared/characters/characterFactory";
 import { palette, hex } from "@ssp/shared/palette";
 import { Course, FINISH_X, START_X, LANE_Z, GROUND_HALF } from "./course";
-import { box as frameBox, frameMinigame } from "../framing";
+import { box as frameBox, frameMinigame } from "@ssp/shared/minigame/framing";
 import { createFollowCamera, type FollowCamera } from "../followCamera";
 import {
   buildObstacle,

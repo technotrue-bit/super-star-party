@@ -12,7 +12,7 @@
  */
 import * as THREE from "three";
 import { palette, hex } from "@ssp/shared/palette";
-import { makeLawnTexture, makeSkyTexture } from "../framing";
+import { makeLawnTexture, makeSkyTexture } from "@ssp/shared/minigame/framing";
 import { canvasOf, lookRng, type Kit } from "./art";
 import { HALF_D, HALF_W, INNER, RAIN_SWEEP, RAIN_TIMES, SEATS } from "./rules";
 

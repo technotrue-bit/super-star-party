@@ -22,7 +22,7 @@
 import * as THREE from "three";
 import type { Minigame, MinigameContext, MinigamePad } from "../framework";
 import { registerMinigame } from "../registry";
-import { box as frameBox, frameMinigame } from "../framing";
+import { box as frameBox, frameMinigame } from "@ssp/shared/minigame/framing";
 import { mgProbeState } from "../../screens/minigameScreen";
 
 const LAB_SECONDS = 30;

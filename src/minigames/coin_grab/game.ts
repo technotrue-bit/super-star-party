@@ -23,7 +23,7 @@ import { contactCpuFrozen, DASH_BURST, DASH_COOLDOWN, DASH_SPEED, dashDirection,
 import { ease } from "../../core/rng";
 import { ui } from "../../ui/kit";
 import { viewportSize } from "@ssp/shared/viewport";
-import { box as frameBox, frameMinigame } from "../framing";
+import { box as frameBox, frameMinigame } from "@ssp/shared/minigame/framing";
 import { characterColor } from "@ssp/shared/characters/roster";
 import { celGradient } from "@ssp/shared/characters/cel";
 import { palette, hex } from "@ssp/shared/palette";
