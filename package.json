@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit && tsc -p party --noEmit && tsc -p packages/contract && tsc -p packages/mg-runtime",
     "preview": "vite preview --port 5177 --strictPort",
     "test": "vitest run",
+    "check:boundaries": "node tools/check-boundaries.mjs",
     "test:parity": "vitest run tools/parity"
   },
   "dependencies": {
