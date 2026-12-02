@@ -1,0 +1,19 @@
+{
+  "name": "@ssp/contract",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Board <-> minigame runtime contract: versioned message types, validators, crash policy, sim hash, deterministic math. Zero dependencies.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./dmath": "./src/dmath.ts",
+    "./validate": "./src/validate.ts",
+    "./crash": "./src/crash.ts",
+    "./simHash": "./src/simHash.ts",
+    "./rng": "./src/rng.ts",
+    "./types": "./src/types.ts"
+  }
+}

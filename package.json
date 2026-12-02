@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "description": "SUPER STAR PARTY — a bright, mischievous mobile party-board game in Three.js. Mario Party 7 quality bar. Procedural art and audio are the default; glTF/GLB (Blender, Mixamo exported and retargeted) is allowed. Raw Mixamo sources are not committed.",
   "scripts": {
     "dev": "vite --port 5177 --strictPort",
@@ -24,6 +27,7 @@
     "@cloudflare/workers-types": "^5.20261008.1",
     "@playwright/test": "^1.54.1",
     "@types/three": "^0.182.0",
+    "happy-dom": "^20.14.6",
     "pngjs": "^7.0.0",
     "typescript": "^5.9.3",
     "vite": "^7.1.7",
