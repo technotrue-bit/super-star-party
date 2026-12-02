@@ -14,7 +14,7 @@
  */
 import { setFreeplay } from "../game/freeplay";
 import type { Object3D } from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { settings } from "../config/settings";

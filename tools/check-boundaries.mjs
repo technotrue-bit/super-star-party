@@ -5,6 +5,7 @@
 //     E1  packages/contract imports nothing outside itself (zero dependencies).
 //     E2  packages/** never imports src/** (the runtime/engines/games build without the board).
 //     E3  the board (src/**) never imports @ssp/mg-runtime, packages/engines/** or packages/minigames/**.
+//     E5  packages/shared imports only three, @ssp/contract and itself (leaf kernel, S2).
 //     E4  determinism lint in packages/engines/** and packages/minigames/**: no Math.random,
 //         Date.now, performance.now, Math.sin/cos/tan/atan/atan2/pow/exp/log/hypot/cbrt (use @ssp/contract dmath).
 //
@@ -16,7 +17,7 @@
 //         (src/board/**, src/screens/**, src/game/**, src/net/**, src/main.ts).
 //     R3  the E4 determinism names inside today's src/minigames/** (non-test files).
 //
-//   node tools/check-boundaries.mjs            report + enforce E1-E4
+//   node tools/check-boundaries.mjs            report + enforce E1-E5
 //   node tools/check-boundaries.mjs --strict   also fail on R1-R3
 //   node tools/check-boundaries.mjs --json out.json
 import { readdirSync, readFileSync, statSync, existsSync, writeFileSync } from "node:fs";
@@ -88,6 +89,17 @@ for (const f of files("packages")) {
   }
 }
 
+// E5: the shared kernel is a leaf: three, the contract, and its own files only.
+for (const f of files("packages/shared")) {
+  const r = rel(f);
+  if (isTest(r)) continue;
+  for (const imp of importsOf(f)) {
+    const t = imp.target;
+    const ok = t.startsWith("packages/shared/") || imp.spec === "three" || imp.spec.startsWith("three/") || imp.spec === "@ssp/contract" || imp.spec.startsWith("@ssp/contract/");
+    if (!ok) enforced.push(`E5 ${r}:${imp.line} shared kernel imports ${imp.spec} (allowed: three, @ssp/contract, packages/shared)`);
+  }
+}
+
 // E3 + R1 + R2
 const MG_PACKAGES = /^(?:@ssp\/mg-runtime|@ssp\/engine-|@ssp\/minigame-(?!manifests))|^packages\/(?:mg-runtime|engines|minigames)\//;
 const BOARD_ONLY = /^src\/(?:board|screens|game|net)\/|^src\/main(?:\.ts)?$/;
@@ -133,7 +145,7 @@ for (const l of report.R3) {
 }
 
 console.log("Engine-split boundaries");
-console.log(`  ENFORCED  E1-E4 violations: ${enforced.length}`);
+console.log(`  ENFORCED  E1-E5 violations: ${enforced.length}`);
 for (const e of enforced) console.log(`    ${e}`);
 console.log(`  REPORT    R1 board -> minigame code: ${report.R1.length}`);
 for (const l of report.R1) console.log(`    ${l}`);

@@ -20,7 +20,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bus } from "../../core/events";
 import { settings } from "../../config/settings";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { fxMulberry32 } from "./fxRng";
 
 export interface CrowdHost {

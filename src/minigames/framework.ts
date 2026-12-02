@@ -50,8 +50,8 @@
  * their ids/names with the registry.
  */
 import type * as THREE from "three";
-import type { Character } from "../characters/characterFactory";
-import type { SeatController } from "../core/seat";
+import type { Character } from "@ssp/shared/characters/characterFactory";
+import type { SeatController } from "@ssp/shared/seat";
 import { assertMinigameHowTos, registerMinigame, type MinigameEntry } from "./registry";
 import { match } from "../core/game";
 import { cpuSkillOf } from "../config/cpuLevel";

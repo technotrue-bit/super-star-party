@@ -14,7 +14,7 @@
  */
 import * as THREE from "three";
 import { settings, prefersReducedMotion } from "../../config/settings";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { blankTimeOfDay, sampleTimeOfDay, timeOfDay, FOG_OFF_FAR, type TimeOfDay } from "./timeOfDay";
 import type { Fireworks } from "./fireworks";
 

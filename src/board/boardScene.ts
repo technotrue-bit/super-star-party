@@ -14,7 +14,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { world } from "../main";
 import { bus } from "../core/events";
 import { settings, livelyEnabled } from "../config/settings";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { ease } from "../core/rng";
 import type { SpaceType } from "../core/game";
 import { groundHeight, type BoardDef } from "./boardData";

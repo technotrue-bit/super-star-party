@@ -7,7 +7,7 @@
  * no ctx or MatchState writes.
  */
 import * as THREE from "three";
-import type { Character } from "../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 
 export interface SeatTagSeat {
   id: number;

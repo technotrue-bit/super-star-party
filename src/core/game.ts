@@ -6,7 +6,7 @@
 import { isCpuLevel, storedCpuLevel, type CpuLevel } from "../config/cpuLevel";
 import { rng } from "./rng";
 import { settings } from "../config/settings";
-import { defaultSeatController, type SeatController } from "./seat";
+import { defaultSeatController, type SeatController } from "@ssp/shared/seat";
 import { resetMinigameTracking } from "../minigames/registry";
 import { assignPlayerPacks, blankPlayedByPack, readPersistedRules, syncPersistedRules } from "../minigames/packRules";
 import { bindLiveRules } from "../minigames/liveRules";

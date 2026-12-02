@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { bus } from "../../core/events";
 import { audio } from "../../audio/audioEngine";
 import { settings } from "../../config/settings";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { fxRand, fxRange, fxElasticOut } from "./fxRng";
 
 /** "hop" dips a disk; any space type plays the full landing for that type. */

@@ -29,7 +29,7 @@
  */
 import { buildRulesGuide } from "../ui/rulesGuide";
 import { resetTips, setTipsEnabled, tipsEnabled } from "../ui/tips";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { effectsQualityChoices, type EffectsQuality } from "../config/settings";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";

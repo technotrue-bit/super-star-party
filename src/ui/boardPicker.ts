@@ -4,7 +4,7 @@
  * Used by character select (inside the Match settings card) and by the
  * host's friends lobby. Taps save through setBoardRule().
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { audio } from "../audio/audioEngine";
 import { BOARDS, boardIds, type BoardRule } from "../board/registry";
 import { MAX_TURNS, MIN_TURNS, readPersistedRules, readTurnsRule, setBoardRule, setTurnsRule } from "../minigames/packRules";

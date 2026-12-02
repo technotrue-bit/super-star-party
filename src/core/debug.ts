@@ -5,7 +5,7 @@
  */
 import { decideFinalResults } from "../game/finalResults";
 import { match, snapshot, startMatch } from "./game";
-import type { SeatController } from "./seat";
+import type { SeatController } from "@ssp/shared/seat";
 import { rng } from "./rng";
 import { bus, type SSPEventMap } from "./events";
 import { audio } from "../audio/audioEngine";
@@ -13,7 +13,7 @@ import { screens } from "../screens/screenManager";
 import { world } from "../main";
 import { openShop } from "../screens/shopScreen";
 import { resetWipeRotation } from "../ui/transitions";
-import { screenLockInstalled } from "../ui/screenLock";
+import { screenLockInstalled } from "@ssp/shared/screenLock";
 import { mgProbeState } from "../screens/minigameScreen";
 import { awardMinigameResult, minigameCoinAward, minigamePayout, playerCoins, type MinigameAward } from "../game/economy";
 import {

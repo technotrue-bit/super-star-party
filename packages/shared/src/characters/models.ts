@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { palette, hex } from '../config/palette';
+import { palette, hex } from '../palette';
 import { celGradient } from './cel';
 import { makeFaceTexture, faceSpecs, EXPRESSIONS, type Expression } from './faces';
 import type { CharacterKind } from './roster';
