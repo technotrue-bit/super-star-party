@@ -1205,11 +1205,9 @@ const minigameScreenImpl: MgScreenState & Screen = {
     this._active = true;
     mgProbeState.id = entry.id;
     var self = this;
-    console.log('[minigameScreen] enter, skipPreScreen=', skipPreScreen, 'entry=', entry);
 
     if (skipPreScreen) {
       skipPreScreen = false;
-      console.log('[minigameScreen] skipping pre-screen, direct build');
       buildArenaAndStart();
       return;
     }
@@ -1235,7 +1233,6 @@ const minigameScreenImpl: MgScreenState & Screen = {
     });
 
     function buildArenaAndStart() {
-      console.log('[minigameScreen] buildArenaAndStart called');
       // ---- arena inside the SHARED scene (main.ts renders world.scene with
       // world.camera — same contract as the board/showcase screens) ----
       // Snapshot existing children: on exit we sweep everything added since.

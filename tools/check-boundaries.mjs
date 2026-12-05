@@ -8,6 +8,7 @@
 //     E5  packages/shared imports only three, @ssp/contract and itself (leaf kernel, S2).
 //     E4  determinism lint in packages/engines/** and packages/minigames/**: no Math.random,
 //         Date.now, performance.now, Math.sin/cos/tan/atan/atan2/pow/exp/log/hypot/cbrt (use @ssp/contract dmath).
+//     E6  src/** (non-test, except src/core/log.ts) must not call console.log; use sspLog.
 //
 //   REPORT ONLY for now (printed, counted, never fail unless --strict). These are
 //   today's couplings that S2-S12 remove; the counts should only go down:
@@ -17,7 +18,7 @@
 //         (src/board/**, src/screens/**, src/game/**, src/net/**, src/main.ts).
 //     R3  the E4 determinism names inside today's src/minigames/** (non-test files).
 //
-//   node tools/check-boundaries.mjs            report + enforce E1-E5
+//   node tools/check-boundaries.mjs            report + enforce E1-E6
 //   node tools/check-boundaries.mjs --strict   also fail on R1-R3
 //   node tools/check-boundaries.mjs --json out.json
 import { readdirSync, readFileSync, statSync, existsSync, writeFileSync } from "node:fs";
@@ -130,6 +131,21 @@ for (const f of files("src/minigames")) {
   for (const b of bannedCalls(f)) report.R3.push(`${rel(f)}:${b.line} ${b.call}()`);
 }
 
+// E6: no leftover console.log in the runtime. Tests and the sspLog helper are exempt.
+const CONSOLE_LOG = /\bconsole\.log\s*\(/g;
+const LOG_HELPER = "src/core/log.ts";
+for (const f of files("src")) {
+  const r = rel(f);
+  if (isTest(r) || r === LOG_HELPER) continue;
+  const lines = readFileSync(f, "utf8").split("\n");
+  lines.forEach((l, i) => {
+    const code = l.replace(/\/\/.*$/, "");
+    if (/^\s*\*/.test(code)) return;
+    if (CONSOLE_LOG.test(code)) enforced.push(`E6 ${r}:${i + 1} console.log() (use sspLog from src/core/log.ts)`);
+    CONSOLE_LOG.lastIndex = 0;
+  });
+}
+
 const byGame = (list) => {
   const m = {};
   for (const l of list) {
@@ -145,7 +161,7 @@ for (const l of report.R3) {
 }
 
 console.log("Engine-split boundaries");
-console.log(`  ENFORCED  E1-E5 violations: ${enforced.length}`);
+console.log(`  ENFORCED  E1-E6 violations: ${enforced.length}`);
 for (const e of enforced) console.log(`    ${e}`);
 console.log(`  REPORT    R1 board -> minigame code: ${report.R1.length}`);
 for (const l of report.R1) console.log(`    ${l}`);

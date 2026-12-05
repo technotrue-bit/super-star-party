@@ -11,6 +11,7 @@ import { palette } from "@ssp/shared/palette";
 import { rng } from "./core/rng";
 import { screens } from "./screens/screenManager";
 import { installDebugAPI, tickFrame, tickRender, instrumentRenderer, autoplayTick, isAutoplay } from "./core/debug";
+import { sspLog } from "./core/log";
 import { bus } from "./core/events";
 import { audio, unlock } from "./audio/audioEngine";
 import { fitAppToViewport, onViewportChange, viewportSize } from "@ssp/shared/viewport";
@@ -173,7 +174,7 @@ function boot(): void {
 
   let readySent = false;
   bus.on("screen:change", ({ to }) => {
-    console.log(`[SSP] screen -> ${to}`);
+    sspLog(`[SSP] screen -> ${to}`);
     // The first screen has been entered: two frames later it is drawn and usable.
     if (readySent) return;
     readySent = true;
@@ -202,7 +203,7 @@ function boot(): void {
   // offscreen target, one per idle moment.
   warmPortraits(renderer);
 
-  console.log(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
+  sspLog(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
 }
 
 boot();
