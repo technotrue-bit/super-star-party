@@ -8,6 +8,7 @@ import { match, snapshot, startMatch } from "./game";
 import type { SeatController } from "@ssp/shared/seat";
 import { rng } from "./rng";
 import { bus, type SSPEventMap } from "./events";
+import { sspLog } from "./log";
 import { audio } from "../audio/audioEngine";
 import { screens } from "../screens/screenManager";
 import { world } from "../main";
@@ -799,5 +800,5 @@ export function installDebugAPI(): void {
     bus.on(ev, () => markPhase(ev));
   }
   (window as unknown as { __SSP__: SSPDebug }).__SSP__ = api;
-  console.log("[SSP] debug API installed — window.__SSP__");
+  sspLog("[SSP] debug API installed — window.__SSP__");
 }

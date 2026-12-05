@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { world } from "../main";
 import { bus } from "../core/events";
+import { sspLog } from "../core/log";
 import { settings, livelyEnabled } from "../config/settings";
 import { palette } from "@ssp/shared/palette";
 import { ease } from "../core/rng";
@@ -528,7 +529,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     };
   }
 
-  console.log(`[SSP] board built: ${def.id} (${n} spaces)`);
+  sspLog(`[SSP] board built: ${def.id} (${n} spaces)`);
   // Rigid static props only. Under the cutoff this builds no tree and does
   // not load three-mesh-bvh. A dense glTF prop added here would.
   void attachStaticBoundsIn(group);
