@@ -7,7 +7,7 @@
 //   SSP_GOLDEN=file       compare against a saved record; exit 1 on any diff
 //   SSP_BOARD=id          append &board=id (default: none = carnival)
 //   SSP_TURNS=n           turns to record (default 6)
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
@@ -22,7 +22,7 @@ const URL = `${BASE}/?seed=${SEED}&screen=board&autoplay=1&audio=0&speed=4${boar
 // finale inside the cap on a slow runner.
 const CAP_MS = 1200000;
 
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 180)));

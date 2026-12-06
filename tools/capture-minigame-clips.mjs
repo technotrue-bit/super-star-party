@@ -12,13 +12,12 @@
 //   node tools/capture-minigame-clips.mjs slingshot_summit        (ids as arguments)
 //
 // SSP_URL picks the dev server (default http://127.0.0.1:5177).
-import { chromium } from "@playwright/test";
+import { launch, repoRoot } from "./lib/browser.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = repoRoot;
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
 const OUT = join(ROOT, "public", "minigames");
 const TMP = join(ROOT, ".clip-frames");
@@ -47,7 +46,7 @@ const IDS = [
 const only = process.env.SSP_ONLY ? process.env.SSP_ONLY.split(",") : process.argv.length > 2 ? process.argv.slice(2) : null;
 
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 let failed = 0;
 for (const id of IDS.filter((x) => !only || only.includes(x))) {
   const dir = join(TMP, id);

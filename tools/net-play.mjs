@@ -8,7 +8,7 @@
  *   npm run dev
  *   node tools/net-play.mjs
  */
-import { chromium } from "@playwright/test";
+import { launch, waitForServer } from "./lib/browser.mjs";
 
 const BASE = process.env.SSP_URL ?? "http://localhost:5177";
 const URL = `${BASE}/?audio=0&speed=8&partyAssist=1&turns=2&seed=7`;
@@ -19,22 +19,6 @@ const HOST_URL = BOARD_ARG ? `${URL}&board=${BOARD_ARG}` : URL;
 const EXPECT_BOARD = BOARD_ARG === "downtown" ? "downtown" : BOARD_ARG === "cruise" ? "cruise-ship" : BOARD_ARG === "carnival" ? "fizzy-fairground" : BOARD_ARG ? null : "fizzy-fairground";
 // SSP_OLD_CLIENT=0 skips the old-client refusal check (on by default).
 const OLD_CLIENT = process.env.SSP_OLD_CLIENT !== "0";
-
-async function waitForServer(url, ms = 60000) {
-  const until = Date.now() + ms;
-  let last = "";
-  while (Date.now() < until) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return;
-      last = `HTTP ${res.status}`;
-    } catch (err) {
-      last = String(err?.cause?.code ?? err);
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`dev server at ${url} was not ready (${last})`);
-}
 
 async function clickParty(page, value, label) {
   const clicked = await page.evaluate((name) => {
@@ -78,7 +62,7 @@ async function board(page) {
 
 const errors = [];
 await waitForServer(`${BASE}/`);
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const host = await context.newPage();
 const guest = await context.newPage();
