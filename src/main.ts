@@ -123,7 +123,7 @@ function boot(): void {
     // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
     // every screen chunk has loaded. That goto already took the wipe-free first
     // render; going to the boot screen now would wipe it away and cancel it.
-    if (!screens.booted) screens.goto(screen);
+    if (screens.phase === "booting") screens.goto(screen);
   };
   // Deep links used by the test probes (?screen=, ?minigame=, ?autoplay=, ?shop=)
   // need every screen registered before the first goto, same as before this change.

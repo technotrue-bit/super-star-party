@@ -9,6 +9,7 @@
 //     E4  determinism lint in packages/engines/** and packages/minigames/**: no Math.random,
 //         Date.now, performance.now, Math.sin/cos/tan/atan/atan2/pow/exp/log/hypot/cbrt (use @ssp/contract dmath).
 //     E6  src/** (non-test, except src/core/log.ts) must not call console.log; use sspLog.
+//     E7  boot phase (booting|ready|playing) is owned by src/screens/screenManager.ts.
 //
 //   REPORT ONLY for now (printed, counted, never fail unless --strict). These are
 //   today's couplings that S2-S12 remove; the counts should only go down:
@@ -18,7 +19,7 @@
 //         (src/board/**, src/screens/**, src/game/**, src/net/**, src/main.ts).
 //     R3  the E4 determinism names inside today's src/minigames/** (non-test files).
 //
-//   node tools/check-boundaries.mjs            report + enforce E1-E6
+//   node tools/check-boundaries.mjs            report + enforce E1-E7
 //   node tools/check-boundaries.mjs --strict   also fail on R1-R3
 //   node tools/check-boundaries.mjs --json out.json
 import { readdirSync, readFileSync, statSync, existsSync, writeFileSync } from "node:fs";
@@ -146,6 +147,28 @@ for (const f of files("src")) {
   });
 }
 
+// E7: one owner advances boot phase. Screens read screens.phase; they must not
+// tick before ready, and must not make the title current on register.
+const BOOT_OWNER = "src/screens/screenManager.ts";
+const BOOT_WRITE = /_phase\s*=\s*["'](?:booting|ready|playing)["']/;
+const BOOT_FLAGS = /\b(?:_bootDone|_entered)\b/;
+const TITLE_CURRENT = /id\s*===\s*["']title["']/;
+for (const f of files("src")) {
+  const r = rel(f);
+  if (isTest(r)) continue;
+  const lines = readFileSync(f, "utf8").split("\n");
+  lines.forEach((l, i) => {
+    const code = l.replace(/\/\/.*$/, "");
+    if (/^\s*\*/.test(code)) return;
+    if ((r !== BOOT_OWNER && BOOT_WRITE.test(code)) || BOOT_FLAGS.test(code)) {
+      enforced.push(`E7 ${r}:${i + 1} boot phase is owned by ${BOOT_OWNER} (advance booting|ready|playing there only; screens must not tick before ready)`);
+    }
+    if (TITLE_CURRENT.test(code) && /_current/.test(code)) {
+      enforced.push(`E7 ${r}:${i + 1} do not make the title current on register; goto() in ${BOOT_OWNER} advances boot phase (booting|ready|playing); screens must not tick before ready`);
+    }
+  });
+}
+
 const byGame = (list) => {
   const m = {};
   for (const l of list) {
@@ -161,7 +184,7 @@ for (const l of report.R3) {
 }
 
 console.log("Engine-split boundaries");
-console.log(`  ENFORCED  E1-E6 violations: ${enforced.length}`);
+console.log(`  ENFORCED  E1-E7 violations: ${enforced.length}`);
 for (const e of enforced) console.log(`    ${e}`);
 console.log(`  REPORT    R1 board -> minigame code: ${report.R1.length}`);
 for (const l of report.R1) console.log(`    ${l}`);
