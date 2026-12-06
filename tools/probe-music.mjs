@@ -18,7 +18,7 @@
  * CHROMIUM_PATH points Playwright at a Chromium binary (default /opt/pw-browsers/chromium when present).
  * Exit code 1 when any case fails.
  */
-import { chromium } from "@playwright/test";
+import { launch, waitForServer } from "./lib/browser.mjs";
 import fs from "node:fs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
@@ -32,24 +32,8 @@ const isSampleUrl = (url) => {
   return pathname.includes("/music/") && !pathname.includes("/src/");
 };
 
-async function waitForServer(ms = 60000) {
-  const until = Date.now() + ms;
-  let last = "";
-  while (Date.now() < until) {
-    try {
-      const res = await fetch(`${BASE}/`);
-      if (res.ok) return;
-      last = `HTTP ${res.status}`;
-    } catch (err) {
-      last = String(err?.cause?.code ?? err);
-    }
-    await sleep(1000);
-  }
-  throw new Error(`dev server at ${BASE} was not ready after ${ms} ms (${last})`);
-}
-
 // The autoplay flag lets the AudioContext run headless; a key press is the user gesture that unlocks it.
-const browser = await chromium.launch({
+const browser = await launch({
   ...(fs.existsSync(CHROMIUM) ? { executablePath: CHROMIUM } : {}),
   args: ["--autoplay-policy=no-user-gesture-required"],
 });
@@ -332,7 +316,7 @@ testCase("title > SETTINGS > CREDITS: the credits show, close, and Enter twice o
 
 /* ------------------------------------------------------------------ */
 
-await waitForServer();
+await waitForServer(`${BASE}/`);
 let failed = 0;
 for (const { name, run } of cases) {
   const failures = [];

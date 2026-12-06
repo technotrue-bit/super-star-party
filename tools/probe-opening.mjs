@@ -10,7 +10,7 @@
 //   - HIT! shows for the human; every block is hit (CPUs hit their own)
 //   - order rolls are all different and turnOrder sorts them high to low
 //   - the first turn starts with the 1st player; zero page errors
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
 const board = process.env.SSP_BOARD ? `&board=${process.env.SSP_BOARD}` : "";
@@ -21,7 +21,7 @@ const check = (ok, msg) => {
   if (!ok) fails.push(msg);
 };
 
-const browser = await chromium.launch();
+const browser = await launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
   const errors = [];

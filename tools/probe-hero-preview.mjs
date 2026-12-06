@@ -12,7 +12,7 @@
 //
 //   SSP_URL=http://127.0.0.1:5177 node tools/probe-hero-preview.mjs
 //   env: SSP_SIZE=390x844  SSP_HOLD_MS=1500  SSP_SHOTS=dir  SSP_CHROMIUM=/path/to/chrome
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import { PNG } from "pngjs";
 import fs from "node:fs";
 
@@ -24,12 +24,12 @@ const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_7 like Mac OS X) AppleWebKit/6
 // The scene's clear colour (palette.ink): what an empty hero slot shows.
 const INK = [43, 29, 78];
 
-const launch = { args: ["--disable-dev-shm-usage", "--disable-gpu", "--enable-unsafe-swiftshader"] };
+const launchOpts = { args: ["--disable-dev-shm-usage", "--disable-gpu", "--enable-unsafe-swiftshader"] };
 if (process.env.SSP_CHROMIUM) {
-  launch.executablePath = process.env.SSP_CHROMIUM;
-  launch.args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"];
+  launchOpts.executablePath = process.env.SSP_CHROMIUM;
+  launchOpts.args = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"];
 }
-const browser = await chromium.launch(launch);
+const browser = await launch(launchOpts);
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, userAgent: UA, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 const errors = [];

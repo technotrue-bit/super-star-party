@@ -195,10 +195,32 @@ console.log(`            by game: ${JSON.stringify(byGame(report.R3))}`);
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ enforced, report, r3Calls, r3ByGame: byGame(report.R3) }, null, 2) + "\n");
 
 const reportCount = report.R1.length + report.R2.length + report.R3.length;
+
+// Tools Playwright: tools/*.mjs (not tools/lib) must not call chromium.launch.
+// Isolated from the engine-split rules above so a boot-phase edit to this file
+// can land without merging this block.
+const libHint = "tools/lib/browser.mjs";
+const toolsLaunchHits = [];
+for (const n of readdirSync(resolve(ROOT, "tools"))) {
+  if (!n.endsWith(".mjs")) continue;
+  const p = join(ROOT, "tools", n);
+  if (!statSync(p).isFile()) continue;
+  readFileSync(p, "utf8").split("\n").forEach((l, i) => {
+    const code = l.replace(/\/\/.*$/, "");
+    if (/\bchromium\.launch\s*\(/.test(code)) {
+      toolsLaunchHits.push(`${rel(p)}:${i + 1} direct Chromium launch (use ${libHint})`);
+    }
+  });
+}
+if (toolsLaunchHits.length) {
+  console.log(`FAIL: tools/*.mjs must launch via ${libHint}`);
+  for (const h of toolsLaunchHits) console.log(`    ${h}`);
+}
+
 if (enforced.length) {
   console.log("FAIL: an enforced boundary is broken");
-  process.exit(1);
 }
+if (enforced.length || toolsLaunchHits.length) process.exit(1);
 if (STRICT && reportCount) {
   console.log(`FAIL (--strict): ${reportCount} report-mode findings`);
   process.exit(1);

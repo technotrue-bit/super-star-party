@@ -1,6 +1,6 @@
 // Live verification for balloon_pop floating score popup.
 // Drives headless Chromium against the running dev server (localhost:5177).
-import { chromium } from 'playwright';
+import { launch } from "./lib/browser.mjs";
 import { PNG } from 'pngjs';
 import fs from 'fs';
 import path from 'path';
@@ -76,7 +76,7 @@ async function runTwin(page, label) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 700 } });
   const page = await ctx.newPage();
   const consoleErrors = [];

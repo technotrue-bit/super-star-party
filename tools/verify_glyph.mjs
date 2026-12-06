@@ -1,7 +1,7 @@
 // Popup = gold fill WITH ink outline (shards/sparkles have no ink; balloons
 // are removed at pop time). Track small gold blobs adjacent to ink across
 // rapid frames; rising = popup. Save best candidates for vision.
-import { chromium } from 'playwright';
+import { launch } from "./lib/browser.mjs";
 import { PNG } from 'pngjs';
 import fs from 'fs';
 import path from 'path';
@@ -64,7 +64,7 @@ function glyphBlobs(buf) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 700 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('PAGEERROR', String(e)));

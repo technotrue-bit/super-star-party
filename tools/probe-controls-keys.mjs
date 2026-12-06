@@ -12,25 +12,19 @@
 // It also checks the lab is absent from the MINIGAMES menu, using the selector the menu really
 // renders (.ssp-mgm__card[data-mg-id=ID]) and proving that selector on balloon_pop.
 // Prints PASS controls <pad> or FAIL controls <pad> ...; exit code 1 on any fail.
-import { chromium } from "@playwright/test";
+import { launch, boot } from "./lib/browser.mjs";
 
 const PADS = process.argv.slice(2).length ? process.argv.slice(2) : ["hold", "swipe", "twin", "dial", "draw"];
 const BASE = "http://127.0.0.1:5177/";
 const TURN = Math.PI * 2;
 
-const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
+const browser = await launch();
 let failed = false;
 
-async function boot(url) {
+async function openPad(url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on("pageerror", (e) => console.log("pageerror", String(e).slice(0, 150)));
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForFunction(() => !!window.__SSP__, null, { timeout: 20000 });
-  await page.evaluate(() => {
-    window.__SSP__.seed(7);
-    window.__SSP__.startMatch(["pip", "bounce", "glimmer", "tusk"], ["Pip", "Bounce", "Glimmer", "Tusk"]);
-  });
-  await page.waitForTimeout(700);
+  await boot(page, url, { startMatch: true, waitMs: 700 });
   return page;
 }
 
@@ -182,7 +176,7 @@ for (const pad of PADS) {
   let why;
   let page;
   try {
-    page = await boot(`${BASE}?seed=7&audio=0&minigame=control_lab&pad=${pad}`);
+    page = await openPad(`${BASE}?seed=7&audio=0&minigame=control_lab&pad=${pad}`);
     const reached = await reachPlay(page);
     if (reached !== "play") why = `never reached play (phase=${reached})`;
     else why = await check(pad, page);
@@ -197,7 +191,7 @@ for (const pad of PADS) {
 // Pre-charging: press during the countdown, keep it down through GO.
 // `release` is "after" (let go once play has begun) or "before" (let go before GO).
 async function heldThroughGo(pad, key, release) {
-  const page = await boot(`${BASE}?seed=7&audio=0&minigame=control_lab&pad=${pad}`);
+  const page = await openPad(`${BASE}?seed=7&audio=0&minigame=control_lab&pad=${pad}`);
   try {
     await page.evaluate(() => window.__SSP__.goto("minigame"));
     const t0 = Date.now();
@@ -253,7 +247,7 @@ for (const [pad, key, release] of [["hold", "Space", "after"], ["hold", "Space",
   let why;
   let page;
   try {
-    page = await boot(`${BASE}?seed=7&audio=0`);
+    page = await openPad(`${BASE}?seed=7&audio=0`);
     await page.evaluate(() => window.__SSP__.goto("minigames"));
     await page.waitForSelector(".ssp-mgm__card", { timeout: 10000 });
     const found = await page.evaluate(() => ({
