@@ -11,7 +11,7 @@
  * covers a space.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { settings } from "../config/settings";
 import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";
@@ -56,6 +56,8 @@ export interface Foliage {
   root: THREE.Group;
   /** Counts per kind, for the debug probe and the budget note. */
   counts: Record<string, number>;
+  /** Advance breeze sway and reactive player grass-bending (near-zero CPU cost). */
+  update(t: number, playerPositions?: readonly THREE.Vector3[]): void;
 }
 
 export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandShape, keepOut: KeepOut[]): Foliage {
@@ -147,46 +149,65 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     trunks.setMatrixAt(i, dummy.matrix);
   });
 
-  // Round canopies (puff + candy share one mesh; colour per instance).
+  // Round canopies (puff + candy share one mesh; fuller 3-lobe clusters per tree!).
   const puffs = trees.filter((t) => t.kind !== "cone");
   const puffGeo = new THREE.IcosahedronGeometry(1, 2);
-  const canopy = inst(puffGeo, toon(), puffs.length, "foliage:canopy", true);
+  const PUFF_LOBES = 3;
+  const canopy = inst(puffGeo, toon(), puffs.length * PUFF_LOBES, "foliage:canopy", true);
   // The ink shell only needs the silhouette: a coarser sphere is plenty.
-  const canopyInk = inst(new THREE.IcosahedronGeometry(1, 1), ink(), puffs.length, "foliage:canopy-ink", false);
+  const canopyInk = inst(new THREE.IcosahedronGeometry(1, 1), ink(), puffs.length * PUFF_LOBES, "foliage:canopy-ink", false);
   const leafTints = [palette.leaf, palette.leafDeep, palette.grassA];
   // Cotton-candy trees: the carnival's own tree, pink and sky-blue floss.
   const candyTints = [palette.candy, palette.heroTusk, palette.bubble];
+  const lobeOffsets: Array<[number, number, number, number]> = [
+    [0, 0, 0, 1.05],
+    [0.44, -0.14, 0.28, 0.72],
+    [-0.42, -0.18, -0.26, 0.68],
+  ];
   puffs.forEach((t, i) => {
     const cy = t.h + 0.2 + t.r * 0.75;
-    dummy.position.set(t.x, cy, t.z);
-    dummy.rotation.set(0, t.tint * 6.28, 0);
-    dummy.scale.set(t.r, t.r * 0.9, t.r);
-    dummy.updateMatrix();
-    canopy.setMatrixAt(i, dummy.matrix);
-    dummy.scale.multiplyScalar(1.09);
-    dummy.updateMatrix();
-    canopyInk.setMatrixAt(i, dummy.matrix);
     const tints = t.kind === "candy" ? candyTints : leafTints;
-    canopy.setColorAt(i, col.set(tints[Math.floor(t.tint * tints.length) % tints.length]));
+    const yaw = t.tint * 6.28;
+    const cs = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    for (let li = 0; li < PUFF_LOBES; li++) {
+      const idx = i * PUFF_LOBES + li;
+      const [ox, oy, oz, ls] = lobeOffsets[li];
+      const rx = (ox * cs - oz * sn) * t.r;
+      const rz = (ox * sn + oz * cs) * t.r;
+      dummy.position.set(t.x + rx, cy + oy * t.r, t.z + rz);
+      dummy.rotation.set(0, yaw + li * 1.1, 0);
+      dummy.scale.set(t.r * ls, t.r * ls * 0.9, t.r * ls);
+      dummy.updateMatrix();
+      canopy.setMatrixAt(idx, dummy.matrix);
+      dummy.scale.multiplyScalar(1.08);
+      dummy.updateMatrix();
+      canopyInk.setMatrixAt(idx, dummy.matrix);
+      canopy.setColorAt(idx, col.set(tints[(Math.floor(t.tint * tints.length) + li) % tints.length]));
+    }
   });
 
-  // Tiered cone trees: two stacked cones per tree.
+  // Tiered cone trees: three fuller stacked tiers per tree.
   const cones = trees.filter((t) => t.kind === "cone");
-  const coneGeo = new THREE.ConeGeometry(1, 1.4, 8);
-  const coneMesh = inst(coneGeo, toon(), cones.length * 2, "foliage:cones", true);
-  const coneInk = inst(coneGeo, ink(), cones.length * 2, "foliage:cones-ink", false);
+  const coneGeo = new THREE.ConeGeometry(1, 1.35, 9);
+  const CONE_TIERS = 3;
+  const coneMesh = inst(coneGeo, toon(), cones.length * CONE_TIERS, "foliage:cones", true);
+  const coneInk = inst(coneGeo, ink(), cones.length * CONE_TIERS, "foliage:cones-ink", false);
   cones.forEach((t, i) => {
-    for (let tier = 0; tier < 2; tier++) {
-      const s = t.r * (tier === 0 ? 1 : 0.72);
-      dummy.position.set(t.x, t.h + 0.5 + tier * 0.75 * t.r, t.z);
-      dummy.rotation.set(0, t.tint * 6.28 + tier, 0);
+    for (let tier = 0; tier < CONE_TIERS; tier++) {
+      const s = t.r * (tier === 0 ? 1.08 : tier === 1 ? 0.84 : 0.58);
+      dummy.position.set(t.x, t.h + 0.45 + tier * 0.56 * t.r, t.z);
+      dummy.rotation.set(0, t.tint * 6.28 + tier * 0.8, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
-      coneMesh.setMatrixAt(i * 2 + tier, dummy.matrix);
-      dummy.scale.set(s * 1.08, s * 1.05, s * 1.08);
+      coneMesh.setMatrixAt(i * CONE_TIERS + tier, dummy.matrix);
+      dummy.scale.set(s * 1.07, s * 1.05, s * 1.07);
       dummy.updateMatrix();
-      coneInk.setMatrixAt(i * 2 + tier, dummy.matrix);
-      coneMesh.setColorAt(i * 2 + tier, col.set(tier === 0 ? palette.leafPine : palette.leafDeep));
+      coneInk.setMatrixAt(i * CONE_TIERS + tier, dummy.matrix);
+      coneMesh.setColorAt(
+        i * CONE_TIERS + tier,
+        col.set(tier === 0 ? palette.leafPine : tier === 1 ? palette.leafDeep : palette.leaf),
+      );
     }
   });
 
@@ -218,56 +239,160 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     bushMesh.setColorAt(i, col.set(bushTints[Math.floor(b.tint * bushTints.length) % bushTints.length]));
   });
 
-  // ---- flowers: little patches of candy-coloured blooms ------------------------------
+  // ---- flowers: denser thick patches of candy-coloured blooms with bright centers ----
   const flowers: { x: number; z: number; c: string; s: number }[] = [];
-  const bloom = [palette.candy, palette.white, palette.heroTusk, palette.tentRed, palette.sun];
-  for (let k = 0; k < F.flowers * 4 && flowers.length < F.flowers; k++) {
+  const bloom = [palette.candy, palette.white, palette.heroTusk, palette.tentRed, palette.sun, palette.bubble];
+  const flowerTarget = Math.round(F.flowers * 1.65);
+  for (let k = 0; k < flowerTarget * 4 && flowers.length < flowerTarget; k++) {
     const x0 = island.cx + (fx() * 2 - 1) * settings.board.island.halfX;
     const z0 = island.cz + (fx() * 2 - 1) * settings.board.island.halfZ;
     const c = bloom[Math.floor(fx() * bloom.length) % bloom.length];
-    const n = 3 + Math.floor(fx() * 5);
-    for (let f = 0; f < n && flowers.length < F.flowers; f++) {
-      const x = x0 + (fx() - 0.5) * 1.6;
-      const z = z0 + (fx() - 0.5) * 1.6;
-      if (blocked(x, z, 1.35, 0.5, 0.1)) continue;
-      if (crowded(x, z, 0.05)) continue;
-      flowers.push({ x, z, c, s: 0.11 + fx() * 0.06 });
+    const n = 4 + Math.floor(fx() * 6);
+    for (let f = 0; f < n && flowers.length < flowerTarget; f++) {
+      const x = x0 + (fx() - 0.5) * 1.8;
+      const z = z0 + (fx() - 0.5) * 1.8;
+      if (blocked(x, z, 1.32, 0.45, 0.1)) continue;
+      if (crowded(x, z, 0.04)) continue;
+      flowers.push({ x, z, c, s: 0.14 + fx() * 0.08 });
     }
   }
-  // A border of blossoms along the rim of each hill (Starlight Rise), the
-  // way a party board trims a raised tier. Gaps where a lane climbs the ramp.
+  // A rich border of blossoms along the rim of each hill (Starlight Rise)
   for (const hill of def.terrain?.hills ?? []) {
-    const RIM = 120;
-    for (let k = 0; k < RIM && flowers.length < F.flowers + RIM; k++) {
+    const RIM = 140;
+    for (let k = 0; k < RIM && flowers.length < flowerTarget + RIM; k++) {
       const a = (k / RIM) * Math.PI * 2;
       const c = Math.cos(a);
       const sn = Math.sin(a);
-      // Superellipse rim point, a little out on the slope.
       const r = 1 / Math.pow(Math.pow(Math.abs(c) / hill.hx, hill.power) + Math.pow(Math.abs(sn) / hill.hz, hill.power), 1 / hill.power);
       const x = hill.x + c * (r + 0.35);
       const z = hill.z + sn * (r + 0.35);
       if (laneDist(x, z) < 1.25) continue;
-      flowers.push({ x, z, c: bloom[k % bloom.length], s: 0.15 });
+      flowers.push({ x, z, c: bloom[k % bloom.length], s: 0.18 });
     }
   }
-  // Bloom: a flat five-lobed blossom lifted just off the grass. Round lobes,
-  // never points, so a flower can't be mistaken for a star pickup.
+  // Thick plump five-lobed blossom (extruded slightly so flowers feel lush & dimensional)
   const petal = new THREE.Shape();
   for (let i = 0; i <= 40; i++) {
     const a = (i / 40) * Math.PI * 2;
-    const r = 0.62 + 0.38 * Math.abs(Math.cos((5 * a) / 2));
+    const r = 0.65 + 0.38 * Math.abs(Math.cos((5 * a) / 2));
     if (i === 0) petal.moveTo(Math.cos(a) * r, Math.sin(a) * r);
     else petal.lineTo(Math.cos(a) * r, Math.sin(a) * r);
   }
-  const bloomGeo = new THREE.ShapeGeometry(petal).rotateX(-Math.PI / 2).translate(0, 1.4, 0);
-  const flowerMesh = inst(bloomGeo, new THREE.MeshToonMaterial({ color: palette.white, gradientMap: kit.grad, side: THREE.DoubleSide }), flowers.length, "foliage:flowers", false);
+  const bloomGeo = new THREE.ExtrudeGeometry(petal, { depth: 0.25, bevelEnabled: false })
+    .rotateX(-Math.PI / 2)
+    .translate(0, 1.0, 0);
+  const flowerMesh = inst(bloomGeo, new THREE.MeshToonMaterial({ color: palette.white, gradientMap: kit.grad }), flowers.length, "foliage:flowers", false);
+  const centerGeo = new THREE.SphereGeometry(0.32, 6, 5).translate(0, 1.32, 0);
+  const flowerCenters = inst(centerGeo, new THREE.MeshToonMaterial({ color: palette.sun, gradientMap: kit.grad }), flowers.length, "foliage:flower-centers", false);
   flowers.forEach((f, i) => {
-    dummy.position.set(f.x, groundHeight(def, f.x, f.z), f.z);
+    const fy = groundHeight(def, f.x, f.z);
+    dummy.position.set(f.x, fy, f.z);
     dummy.rotation.set(0, (i * 1.37) % 6.28, 0);
-    dummy.scale.set(f.s * 1.6, f.s, f.s * 1.6);
+    dummy.scale.set(f.s * 1.75, f.s * 1.15, f.s * 1.75);
     dummy.updateMatrix();
     flowerMesh.setMatrixAt(i, dummy.matrix);
     flowerMesh.setColorAt(i, col.set(f.c));
+    flowerCenters.setMatrixAt(i, dummy.matrix);
+  });
+
+  // ---- thick flowy meadow grass (1 InstancedMesh draw call, GPU wind + player-bend!) ----
+  const grassSpots: { x: number; z: number; s: number; rot: number; tint: number }[] = [];
+  const GRASS_TARGET = 520;
+  for (let k = 0; k < GRASS_TARGET * 5 && grassSpots.length < GRASS_TARGET; k++) {
+    const x = island.cx + (fx() * 2 - 1) * settings.board.island.halfX;
+    const z = island.cz + (fx() * 2 - 1) * settings.board.island.halfZ;
+    // Allow grass right up to the edge of the lanes (1.08u) so passing players brush & bend it!
+    if (blocked(x, z, 1.08, 0.55, 0.12)) continue;
+    grassSpots.push({ x, z, s: 0.65 + fx() * 0.55, rot: fx() * Math.PI * 2, tint: fx() });
+  }
+  // 3 crossed tapered grass blades merged into a single compact tuft (9 tris per tuft)
+  const tuftPos: number[] = [];
+  const tuftNorm: number[] = [];
+  const bladeAngles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
+  for (const ang of bladeAngles) {
+    const cs = Math.cos(ang);
+    const sn = Math.sin(ang);
+    const w = 0.085;
+    const h = 0.42;
+    const lean = 0.09;
+    // Lower quad (2 tris) + tip tri
+    const p0x = -w * cs, p0z = -w * sn;
+    const p1x = w * cs, p1z = w * sn;
+    const p2x = -w * 0.55 * cs + lean * sn * 0.4, p2z = -w * 0.55 * sn - lean * cs * 0.4;
+    const p3x = w * 0.55 * cs + lean * sn * 0.4, p3z = w * 0.55 * sn - lean * cs * 0.4;
+    const tx = lean * sn, tz = -lean * cs;
+    const tris = [
+      p0x, 0, p0z, p1x, 0, p1z, p3x, h * 0.55, p3z,
+      p0x, 0, p0z, p3x, h * 0.55, p3z, p2x, h * 0.55, p2z,
+      p2x, h * 0.55, p2z, p3x, h * 0.55, p3z, tx, h, tz,
+    ];
+    tuftPos.push(...tris);
+    for (let v = 0; v < 9; v++) tuftNorm.push(0, 1, 0);
+  }
+  const grassGeo = new THREE.BufferGeometry();
+  grassGeo.setAttribute("position", new THREE.Float32BufferAttribute(tuftPos, 3));
+  grassGeo.setAttribute("normal", new THREE.Float32BufferAttribute(tuftNorm, 3));
+
+  const grassUniforms = {
+    uTime: { value: 0 },
+    uPlayers: {
+      value: [
+        new THREE.Vector3(999, 0, 999),
+        new THREE.Vector3(999, 0, 999),
+        new THREE.Vector3(999, 0, 999),
+        new THREE.Vector3(999, 0, 999),
+      ],
+    },
+  };
+  const grassMat = new THREE.MeshToonMaterial({
+    color: palette.white,
+    gradientMap: kit.grad,
+    side: THREE.DoubleSide,
+  });
+  grassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = grassUniforms.uTime;
+    shader.uniforms.uPlayers = grassUniforms.uPlayers;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        uniform float uTime;
+        uniform vec3 uPlayers[4];`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        float hFrac = clamp(transformed.y / 0.42, 0.0, 1.0);
+        float bendW = hFrac * hFrac;
+        vec3 instOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        // Gentle rolling meadow breeze
+        float breeze = sin(uTime * 2.2 + instOrigin.x * 0.35 + instOrigin.z * 0.28) * 0.14
+                     + cos(uTime * 1.4 - instOrigin.z * 0.42) * 0.06;
+        vec2 push = vec2(breeze, breeze * 0.55);
+        // Smooth radial bend away from passing players
+        for (int pi = 0; pi < 4; pi++) {
+          vec2 away = instOrigin.xz - uPlayers[pi].xz;
+          float dist = length(away);
+          if (dist < 2.35 && dist > 0.001) {
+            float k = (1.0 - dist / 2.35);
+            push += normalize(away) * (k * k * 0.52);
+          }
+        }
+        transformed.x += push.x * bendW;
+        transformed.z += push.y * bendW;
+        transformed.y -= min(0.14, length(push) * 0.18 * bendW);`,
+      );
+  };
+  const grassMesh = inst(grassGeo, grassMat, grassSpots.length, "foliage:flowy-grass", false);
+  const grassTints = [palette.grassA, palette.grassB, palette.leaf, "#7DD956"];
+  grassSpots.forEach((g, i) => {
+    const gy = groundHeight(def, g.x, g.z);
+    dummy.position.set(g.x, gy, g.z);
+    dummy.rotation.set(0, g.rot, 0);
+    dummy.scale.set(g.s, g.s * 1.12, g.s);
+    dummy.updateMatrix();
+    grassMesh.setMatrixAt(i, dummy.matrix);
+    grassMesh.setColorAt(i, col.set(grassTints[Math.floor(g.tint * grassTints.length) % grassTints.length]));
   });
 
   // ---- rocks along the coast ----------------------------------------------------------
@@ -313,7 +438,19 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
       candy: trees.filter((t) => t.kind === "candy").length,
       bushes: bushes.length,
       flowers: flowers.length,
+      grass: grassSpots.length,
       rocks: rocks.length,
+    },
+    update(t: number, playerPositions?: readonly THREE.Vector3[]): void {
+      grassUniforms.uTime.value = t;
+      if (playerPositions) {
+        const arr = grassUniforms.uPlayers.value;
+        for (let i = 0; i < 4; i++) {
+          const p = playerPositions[i];
+          if (p) arr[i].copy(p);
+          else arr[i].set(999, 0, 999);
+        }
+      }
     },
   };
 }

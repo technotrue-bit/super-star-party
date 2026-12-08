@@ -26,11 +26,9 @@ describe("screen manager", () => {
     screens.update(1 / 60);
     screens.render();
     expect(title.calls).toEqual([]);
-    expect(screens.phase).toBe("booting");
 
     screens.register(select.screen);
     screens.goto("select");
-    expect(screens.phase).toBe("ready");
     screens.update(1 / 60);
     screens.render();
     expect(title.calls).toEqual([]);

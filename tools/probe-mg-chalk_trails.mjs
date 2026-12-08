@@ -15,20 +15,61 @@
 //   - the keyboard pen (hold Space, arrows move the cursor), on a virtual clock: a stroke makes
 //     a path and the snail follows it
 // Prints PASS or FAIL <reason>; exit code 1 on any failure.
-import { launch, openMinigameRound, toolsDir } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const ID = "chalk_trails";
+const BASE = process.env.SSP_URL ?? "http://127.0.0.1:5177";
 const fail = (msg) => {
   console.log(`FAIL ${msg}`);
   process.exit(1);
 };
 
-const browser = await launch();
+const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
 
+/** Opens the game and runs the splash, countdown and practice to live play. Returns the page. */
 async function openRound(level, { autoplay, touch = false }) {
-  return openMinigameRound(browser, ID, { level, autoplay, touch, fail, startClickTimeout: 3000 });
+  const ctx = touch
+    ? await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 })
+    : await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  if (level) await page.addInitScript((lv) => localStorage.setItem("ssp.cpuLevel", lv), level);
+  await page.goto(`${BASE}/?seed=7&${autoplay ? "autoplay=1&" : ""}audio=0&minigame=${ID}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForFunction(() => !!window.__SSP__, null, { timeout: 20000 });
+  await page.evaluate(() => {
+    window.__SSP__.seed(7);
+    window.__SSP__.startMatch(["pip", "bounce", "glimmer", "tusk"], ["Pip", "Bounce", "Glimmer", "Tusk"]);
+  });
+  // The modules register one after another; give the whole list time to land.
+  let known = false;
+  for (let i = 0; i < 100 && !known; i++) {
+    known = await page.evaluate((id) => (window.__SSP__.state().minigameRules?.catalog ?? []).some((m) => m.id === id), ID);
+    if (!known) await page.waitForTimeout(300);
+  }
+  if (!known) {
+    await page.close();
+    fail("unknown minigame");
+  }
+  await page.evaluate((auto) => {
+    if (auto) window.__SSP__.autoplay(true);
+    window.__SSP__.goto("minigame");
+  }, autoplay);
+
+  // Through the intro card, the splash, the countdown, to live play.
+  let phase = "";
+  for (let i = 0; i < 400 && phase !== "play"; i++) {
+    phase = await page.evaluate(() => window.__SSP__.mgProbe().phase);
+    if (phase === "play") break;
+    if (phase === "") await page.getByText("START MINI GAME").click({ timeout: 3000 }).catch(() => {});
+    await page.evaluate(() => window.__SSP__.advance(30));
+    await page.waitForTimeout(30);
+  }
+  if (phase !== "play") fail(`never reached play (phase=${phase || "none"}) level=${level ?? "normal"}`);
+  return { page, ctx, errors };
 }
 
 async function playRound(level) {
@@ -257,7 +298,7 @@ await browser.close();
 
 // The camera must not move at all (the whole park is framed), whatever the keys do.
 // It needs 40 samples in 6 s, which a loaded software-GL box can miss by one: allow one retry.
-const camScript = join(toolsDir, "probe-camera-lock.mjs");
+const camScript = join(dirname(fileURLToPath(import.meta.url)), "probe-camera-lock.mjs");
 const camEnv = { ...process.env, CAM_PROBE_MS: process.env.CAM_PROBE_MS ?? "14000" };
 let cam = spawnSync("node", [camScript, ID], { encoding: "utf8", env: camEnv });
 process.stdout.write(cam.stdout);

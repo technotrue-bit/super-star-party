@@ -18,7 +18,7 @@
  */
 import * as THREE from "three";
 import { settings } from "../../config/settings";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import { fxMulberry32 } from "./fxRng";
 
 export interface FireworksHost {

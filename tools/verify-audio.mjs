@@ -15,7 +15,7 @@
  *
  * Emits JSON between RESULT_JSON_START / RESULT_JSON_END markers on stdout.
  */
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
 const mode = process.argv[2] || "full";
@@ -45,7 +45,7 @@ function buildUrl() {
   return `${BASE}/?${p.toString()}`;
 }
 
-const browser = await launch({ headless: true });
+const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 720, height: 1280 } });
 
 const fires = [];

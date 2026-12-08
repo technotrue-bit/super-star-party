@@ -8,7 +8,7 @@
  *
  * Everything is `pointer-events: none` so it never eats a touch meant for the wheel.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import { HEAT_HOT, HEAT_TURNS, HEAT_WARM } from "./rules";
 
 /** The speed strip runs from 0 to this many turns per second. */

@@ -22,18 +22,18 @@ import { match, playerController, ranking, type TrapKind } from "../core/game";
 import { decisions, isPending } from "./decisions";
 import { rng, ease } from "../core/rng";
 import { settings } from "../config/settings";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { setAutoplayHook, isAutoplay } from "../core/debug";
-import { characterDice, characterColor } from "@ssp/shared/characters/roster";
+import { characterDice, characterColor } from "../characters/roster";
 import type { BoardScene } from "../board/boardScene";
 import { liveStayOf, branchOf, forkLabel, ahead } from "../board/boardData";
 import { activeBoard } from "../board/registry";
 import { stampLabel, jackpotWord } from "../board/boardText";
-import type { Character } from "@ssp/shared/characters/characterFactory";
-import { isFloater, travelsSmoothly } from "@ssp/shared/characters/anims";
+import type { Character } from "../characters/characterFactory";
+import { isFloater, travelsSmoothly } from "../characters/anims";
 import type { HudHandle } from "../ui/hud";
 import type { ButtonHandle } from "../ui/button";
 import type { PopupHandle } from "../ui/popup";
@@ -46,6 +46,7 @@ import {
   buyItem,
   canUseItem,
   decideShopPurchase,
+  diceCountForItemFx,
   pickAutoItem,
   useItem,
   turnsLeft,
@@ -61,6 +62,22 @@ import {
   type ShopDecision,
   type UseItemResult,
 } from "./items";
+import {
+  effectiveSpaceType,
+  isFinalTurns,
+  playersAtSpace,
+  stepWanderingBalloon,
+} from "./wanderingBalloon";
+import {
+  computeMallDoubleActive,
+  isMallBoard,
+  mallEdgeTransition,
+  mallSpaceCoinDelta,
+  rollMallVendorOffer,
+  type MallTransition,
+} from "./mallRules";
+import { MALL_ELEVATORS } from "../board/boards/mallData";
+import { showReminder } from "../ui/tips";
 import { openShop } from "../screens/shopScreen";
 import {
   rollHiddenBlock,
@@ -161,20 +178,20 @@ export type LoopPhase =
 type AfterMove = "effect" | "done" | "preroll";
 
 /** Items that change this turn's roll. They arm the die directly (no menu step). */
-const ROLL_MODS = new Set(["mushroom", "double_dice", "dash_mushroom", "golden_dash"]);
+const ROLL_MODS = new Set(["mushroom", "double_dice", "triple_dice", "dash_mushroom", "golden_dash"]);
 
 /* ------------------------------------------------------------------ */
 /*  Public contracts                                                   */
 /* ------------------------------------------------------------------ */
 
-/** The big DOM die — owned by the board screen, driven by the loop. */
+/** The 3D/DOM dice view — owned by the board screen, driven by the loop. */
 export interface DiceView {
   show(): void;
   hide(): void;
-  tumble(): void;
-  setFace(face: number): void;
-  /** Show the die floating above the given player, slowly spinning while waiting for ROLL. */
-  hover(pid: number): void;
+  tumble(count?: number): void;
+  setFace(face: number | readonly number[]): void;
+  /** Show `count` dice floating above the given player, slowly spinning while waiting for ROLL. */
+  hover(pid: number, count?: number): void;
 }
 
 
@@ -329,8 +346,23 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     starCeremonyStepped4: boolean;
     starCeremonyStepped5: boolean;
     starCeremonyStepped6: boolean;
+    starCeremonyPanStarted: boolean;
+    starCeremonyPopDone: boolean;
+    starCeremonyRevealNewSpot: boolean;
     starCeremonyCount: number;
     starCeremonyThen: (() => void) | null;
+    /** Active mall floor transition on the current hop (escalator or elevator). */
+    hopTransition: MallTransition | null;
+    hopElevatorId: "ne" | "sw" | null;
+    hopElevatorUp: boolean;
+    /** Mall flash sale vendor popup & autoplay commit hook. */
+    vendorPopup: PopupHandle | null;
+    vendorAutoCommit: (() => void) | null;
+    /** Idle timers for presentation-only tutorial reminders (local human only). */
+    rollIdleT: number;
+    forkIdleT: number;
+    forkPopupOpen: boolean;
+    unusedItemStreak: number;
     /** If autoplay flips on while the human bundle popup is up, buy this. */
     starAutoCommit: (() => void) | null;
     /** If autoplay flips on while the human shop is open, close it and decide. */
@@ -400,8 +432,20 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     starCeremonyStepped4: false,
     starCeremonyStepped5: false,
     starCeremonyStepped6: false,
+    starCeremonyPanStarted: false,
+    starCeremonyPopDone: false,
+    starCeremonyRevealNewSpot: true,
     starCeremonyCount: 1,
     starCeremonyThen: null,
+    hopTransition: null,
+    hopElevatorId: null,
+    hopElevatorUp: true,
+    vendorPopup: null,
+    vendorAutoCommit: null,
+    rollIdleT: 0,
+    forkIdleT: 0,
+    forkPopupOpen: false,
+    unusedItemStreak: 0,
     starAutoCommit: null,
     shopAutoCommit: null,
     shopDecideOnClose: false,
@@ -738,6 +782,129 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     return rep;
   };
 
+  let mallDoubleToldTurn = 0;
+  const announceMallDouble = (pid: number): void => {
+    const def = activeBoard();
+    if (!isMallBoard(def)) return;
+    if (pid !== match.turnOrder[0] || mallDoubleToldTurn === match.turn) return;
+    mallDoubleToldTurn = match.turn;
+    if (match.mallDoubleActive) {
+      audio.sfx.play("happening.magic");
+      ui.toast("BUBBLE GUM MALL 2× TURN! Blue +6 / Red −6 coins!", { durationMs: 2600 });
+    }
+  };
+
+  /** Final-turns fixed-balloon -> blue swap (runs once when entering final turns). */
+  const ensureFinalTurnsBalloonSwap = (): boolean => {
+    if (!match.fixedBalloonsSwapped && isFinalTurns(match.turn, match.totalTurns)) {
+      match.fixedBalloonsSwapped = true;
+      board.setFixedBalloonsSwapped(true);
+      audio.sfx.play("happening.magic");
+      ui.toast("FINAL TURNS! Minigame Balloons turn BLUE — touch the Wandering Balloon for an instant minigame!", {
+        durationMs: 3200,
+      });
+      return true;
+    }
+    return false;
+  };
+
+  /**
+   * Launch an immediate mid-round minigame (final-turns wandering balloon collision).
+   * Saves exact resume context in `match.instantMinigameResume` so returning from
+   * the minigame continues the current round without skipping anyone.
+   */
+  const launchInstantMinigame = (
+    resumeCtx: NonNullable<typeof match.instantMinigameResume>,
+    headline: string,
+  ): void => {
+    const playerPacks: Record<number, string> = {};
+    for (const p of match.players) {
+      if (p.pack) playerPacks[p.id] = p.pack;
+    }
+    const luckyPlayers = takeLuckyPlayers();
+    const mg = tryPickMinigame(playerPacks, luckyPlayers);
+    if (!mg) {
+      ui.toast("No minigame available right now!", { durationMs: 1400 });
+      if (resumeCtx.phase === "turn-start") offerFizzyPity(resumeCtx.moverId, beginDice);
+      else if (resumeCtx.remainingSteps > 0) startMoving([], S.afterMove, resumeCtx.remainingSteps);
+      else enterSpaceEffect(resumeCtx.moverId);
+      return;
+    }
+    S.phase = "minigame-round";
+    match.phase = "minigame";
+    match.instantMinigameResume = resumeCtx;
+    match.lastMinigameId = mg.id;
+    match.lastMinigamePack = mg.pack ?? "midway";
+    rollButton.setVisible(false);
+    dice.hide();
+    refreshHud();
+    hud.showBanner(headline, { durationMs: 1300, priority: "high" });
+    audio.sfx.play("whistle");
+    resumeFromMinigame = true;
+    setPendingMinigame(mg);
+    if (onlineMatch()) {
+      checkpoint("minigame");
+      if (isHost()) {
+        skipNextMinigamePreScreen();
+        setCpuPlayout(true);
+        screens.goto("minigame");
+      } else {
+        onOfficialMinigame((result) => {
+          match.minigameDice = result.minigameDice
+            ? { turn: result.minigameDice.turn, ids: [...result.minigameDice.ids] }
+            : null;
+          awardMinigameResult(result.ranking, result.coinWinners);
+          resumeInstantAfterMinigame();
+        });
+      }
+      return;
+    }
+    const coins = minigameCoinAward(mg.pack);
+    const desc = (mg as { description?: string }).description || getMinigameDescription(mg.id, mg.name);
+    showMinigamePreview(mg.name, desc, mg.rules, coins).then((started) => {
+      if (!started) {
+        resumeFromMinigame = false;
+        setPendingMinigame(null);
+        match.instantMinigameResume = null;
+        if (resumeCtx.phase === "turn-start") pause(0.2, () => offerFizzyPity(resumeCtx.moverId, beginDice));
+        else if (resumeCtx.remainingSteps > 0) startMoving([], S.afterMove, resumeCtx.remainingSteps);
+        else enterSpaceEffect(resumeCtx.moverId);
+        return;
+      }
+      skipNextMinigamePreScreen();
+      screens.goto("minigame");
+    });
+  };
+
+  /** Resume mid-round after a final-turns instant minigame finishes. */
+  const resumeInstantAfterMinigame = (): void => {
+    const ctx = match.instantMinigameResume;
+    match.instantMinigameResume = null;
+    if (!ctx) {
+      if (match.turn > match.totalTurns) results();
+      else beginTurn();
+      return;
+    }
+    // Step the wandering balloon away so it doesn't immediately re-trigger on the same tile!
+    match.wanderingBalloonPos = stepWanderingBalloon(
+      activeBoard(),
+      match.wanderingBalloonPos,
+      match.starBalloonPos,
+      match.fixedBalloonsSwapped,
+      () => rng.next(),
+    );
+    board.setWanderingBalloon(match.wanderingBalloonPos);
+    match.currentPlayer = ctx.moverId;
+    refreshHud();
+    if (ctx.phase === "turn-start") {
+      offerFizzyPity(ctx.moverId, beginDice);
+    } else if (ctx.phase === "moving" && ctx.remainingSteps > 0) {
+      startMoving([], "effect", ctx.remainingSteps);
+    } else {
+      enterSpaceEffect(ctx.moverId);
+    }
+  };
+
   const beginTurn = (): void => {
     checkpoint("turn");
     S.phase = "announce";
@@ -745,11 +912,24 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const pid = match.currentPlayer;
     const player = match.players[pid];
     if (!player) return;
+    ensureFinalTurnsBalloonSwap();
+    // Move the wandering minigame balloon every turn along legal edges.
+    if (match.turn > 1 || pid !== match.turnOrder[0]) {
+      match.wanderingBalloonPos = stepWanderingBalloon(
+        activeBoard(),
+        match.wanderingBalloonPos,
+        match.starBalloonPos,
+        match.fixedBalloonsSwapped,
+        () => rng.next(),
+      );
+      board.setWanderingBalloon(match.wanderingBalloonPos);
+    }
     if (player.itemFx.skipTurn) {
       player.itemFx.skipTurn = false;
       bus.emit("turn:start", { turn: match.turn, player: pid });
       announceGate(pid);
       announceSea(pid);
+      announceMallDouble(pid);
       hud.showBanner(`${labelDoes(pid, "LOSE", "LOSES")} A TURN!`, { durationMs: 1400 });
       ui.toast("The Grumpus Coat ate their turn!", { durationMs: 1800 });
       chars[pid]?.anim.sad();
@@ -765,12 +945,36 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     refreshHud();
     hud.showBanner(`TURN ${match.turn}`, { durationMs: 900 });
     announceGate(pid);
+    announceMallDouble(pid);
+
+    const afterTurnStartCheck = (): void => {
+      // Final turns: if the wandering balloon just moved onto ANY active player(s),
+      // trigger ONE instant minigame cleanly before this player rolls!
+      if (match.fixedBalloonsSwapped) {
+        const hitPlayers = playersAtSpace(match.players, match.wanderingBalloonPos);
+        if (hitPlayers.length > 0) {
+          const order = match.turnOrder.length === match.players.length ? match.turnOrder : [0, 1, 2, 3];
+          launchInstantMinigame(
+            {
+              turnIdx: Math.max(0, order.indexOf(pid)),
+              moverId: pid,
+              remainingSteps: 0,
+              phase: "turn-start",
+            },
+            "🎈 BALLOON COLLISION! MINIGAME!",
+          );
+          return;
+        }
+      }
+      offerFizzyPity(pid, beginDice);
+    };
+
     const playerBanner = (): void => {
       // "YOUR TURN!" (or whoever's) holds the screen: nothing can be pressed
       // until the lock runs out and the die arms.
       const lock = turnStartLock();
       hud.showBanner(`${labelPossessive(pid)} TURN!`, { durationMs: Math.round(lock * 1000) + 250 });
-      pause(lock, () => offerFizzyPity(pid, beginDice));
+      pause(lock, afterTurnStartCheck);
     };
     // The Captain's call (Cruise Ship) gets its own beat before the player's banner.
     const sea = announceSea(pid);
@@ -824,9 +1028,9 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
   const armDice = (pid: number): void => {
     if (S.disposed || S.phase !== "dice") return;
     S.itemResolving = false;
-    // Die appears floating above the current player's token, slowly spinning
+    // All dice appear floating above the current player's token, slowly spinning
     // until the player (or CPU timer) presses ROLL.
-    dice.hover(pid);
+    dice.hover(pid, S.rollsNeeded);
     rebuildItemBar(pid);
     rollButton.setVisible(true);
     const roll = decisions.roll(pid);
@@ -849,7 +1053,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
 
   /**
    * Back to the pre-roll menu after an item's beat, teleport or prize offer:
-   * the die hovers, the item bar shows greyed out, and the seat still rolls.
+   * the dice hover, the item bar shows greyed out, and the seat still rolls.
    * No rng here beyond armDice's one CPU timer draw (the same draw the turn
    * always makes before its roll).
    */
@@ -861,7 +1065,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     S.rolling = false;
     const gate = netGate(pid);
     if (gate === "remote") {
-      dice.hover(pid);
+      dice.hover(pid, S.rollsNeeded);
       S.netDice = true;
       pumpNet();
       return;
@@ -870,17 +1074,22 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     if (gate === "assist") rollPressed();
   };
 
-  /** Roll modifiers go straight into the roll: empty item bar, banner, die stays up. */
+  /** Roll modifiers go straight into the roll: empty item bar, banner, dice update immediately. */
   const armRollMod = (pid: number, res: UseItemResult): void => {
-    if (res.extraDice) {
-      S.rollsNeeded = 2;
-      const p = match.players[pid];
-      if (p) p.itemFx.doubleDice = false;
+    const p = match.players[pid];
+    if (res.extraDice && p) {
+      S.rollsNeeded = diceCountForItemFx(p.itemFx);
+      p.itemFx.mushroomDice = false;
+      p.itemFx.doubleDice = false;
+      p.itemFx.tripleDice = false;
+      // Immediately update the hovering 3D dice count (2 for Mushroom, 5 for Double, 6 for Triple)
+      dice.hover(pid, S.rollsNeeded);
     }
     itemBarCleared = true;
     itemBar.innerHTML = "";
-    const bonus = match.players[pid]?.itemFx.rollBonus ?? 0;
-    hud.showBanner(res.extraDice ? "ROLL TWICE!" : `+${bonus} MOVE!`, { durationMs: 1100 });
+    const bonus = p?.itemFx.rollBonus ?? 0;
+    const banner = res.extraDice ? `ROLL ${S.rollsNeeded} DICE!` : `+${bonus} MOVE!`;
+    hud.showBanner(banner, { durationMs: 1100 });
   };
 
   /** Effect beat for every other item: banner, a sim-time pause, then the menu again. */
@@ -958,16 +1167,18 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const pid = match.currentPlayer;
     const player = match.players[pid];
     S.diceFaces = [];
-    S.rollsNeeded = 1;
+    S.rollsNeeded = diceCountForItemFx(player?.itemFx);
+    if (player) {
+      player.itemFx.mushroomDice = false;
+      player.itemFx.doubleDice = false;
+      player.itemFx.tripleDice = false;
+    }
     S.rolling = false;
     S.betweenRolls = 0;
     S.itemResolving = false;
+    S.rollIdleT = 0;
     itemBarCleared = false;
-    if (player?.itemFx.doubleDice) {
-      S.rollsNeeded = 2;
-      player.itemFx.doubleDice = false;
-    }
-    dice.hover(pid);
+    dice.hover(pid, S.rollsNeeded);
     const gate = netGate(pid);
     if (gate === "assist") {
       publishChoice({ kind: "preitem", playerId: pid, auto: true });
@@ -1042,16 +1253,45 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     S.moveIdx += 1;
     S.hopT = 0;
     S.hopActive = true;
+
+    // Bubble Gum Mall floor transitions (strictly Mall-only via mallEdgeTransition).
+    const tr = mallEdgeTransition(activeBoard(), S.hopFrom, S.hopTo);
+    S.hopTransition = tr;
+    S.hopElevatorId = null;
+    S.hopElevatorUp = true;
     const ch = chars[pid];
-    ch.anim.walk();
     const a = board.spacePos(S.hopFrom);
     const b = board.spacePos(S.hopTo);
     ch.setFacing(Math.atan2(b.x - a.x, b.z - a.z));
-    // Floaters drift rather than hop: a lighter, higher step. Pip's cartwheel
-    // swishes round once per space.
-    if (ch.kind.key === "pip") audio.sfx.play("whoosh", { volume: 0.28, rate: 1.25 });
-    else if (isFloater(ch.kind.key)) audio.sfx.play("hop", { volume: 0.3, rate: 1.35 });
-    else audio.sfx.play("hop", { volume: 0.7 });
+
+    if (tr && (tr.kind === "escalator" || tr.kind === "elevator")) {
+      const fee = Math.min(tr.fee, player.coins);
+      if (fee > 0) {
+        addCoins(pid, -fee);
+        refreshHud();
+      }
+      ch.anim.idle();
+      if (tr.kind === "escalator") {
+        audio.sfx.play("whoosh", { volume: 0.55, rate: 0.9 });
+        ui.toast(`${tr.label} (−${tr.fee} coins)`, { durationMs: 1500 });
+      } else {
+        const elev = MALL_ELEVATORS.find((e) => e.fromSpace === tr.from && e.toSpace === tr.to);
+        if (elev) {
+          S.hopElevatorId = elev.id;
+          S.hopElevatorUp = elev.toFloor > elev.fromFloor;
+          board.setMallElevatorProgress(elev.id, S.hopElevatorUp ? 0 : 1);
+        }
+        audio.sfx.play("pop", { volume: 0.65, rate: 1.3 });
+        ui.toast(`${tr.label} (−${tr.fee} coins)`, { durationMs: 1600 });
+      }
+    } else {
+      ch.anim.walk();
+      // Floaters drift rather than hop: a lighter, higher step. Pip's cartwheel
+      // swishes round once per space.
+      if (ch.kind.key === "pip") audio.sfx.play("whoosh", { volume: 0.28, rate: 1.25 });
+      else if (isFloater(ch.kind.key)) audio.sfx.play("hop", { volume: 0.3, rate: 1.35 });
+      else audio.sfx.play("hop", { volume: 0.7 });
+    }
     bus.emit("player:move", { player: pid, from: S.hopFrom, to: S.hopTo });
     const sc = activeBoard().shortcut;
     if (sc && S.hopTo === sc.to && wrap(S.hopFrom + 1) === sc.from) {
@@ -1068,7 +1308,16 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       return;
     }
     const stay = stepOn(here);
+    const def = activeBoard();
+    const playerCoins = match.players[pid]?.coins ?? 0;
+    const stayTr = mallEdgeTransition(def, here, stay);
+    const branchTr = mallEdgeTransition(def, here, branchTo);
+    const canStay = !stayTr || playerCoins >= stayTr.fee;
+    const canBranch = !branchTr || playerCoins >= branchTr.fee;
+
     const pick = (to: number): void => {
+      S.forkPopupOpen = false;
+      S.forkIdleT = 0;
       startMoving([to], after, 0);
       countedWalk = true;
       if (hopsLeft > 1) {
@@ -1081,10 +1330,15 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         S.moveQueue.push(...rest);
       }
     };
+    const autoChoice = (): number => {
+      if (!canBranch) return stay;
+      if (!canStay) return branchTo;
+      return hopsToStar(branchTo) < hopsToStar(stay) ? branchTo : stay;
+    };
     const gate = netGate(pid);
     if (gate === "assist") {
       publishChoice({ kind: "path", playerId: pid, auto: true });
-      pick(hopsToStar(branchTo) < hopsToStar(stay) ? branchTo : stay);
+      pick(autoChoice());
       return;
     }
     if (gate === "remote") {
@@ -1094,32 +1348,53 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     }
     const lane = decisions.path(pid, stay, branchTo, hopsToStar);
     if (!isPending(lane)) {
-      pick(lane.to);
+      const chosen = lane.to === branchTo && !canBranch ? stay : lane.to === stay && !canStay ? branchTo : lane.to;
+      pick(chosen);
       return;
     }
     const content = document.createElement("div");
     content.style.cssText = "display:flex;flex-direction:column;gap:10px;";
     bus.emit("tip:moment", { id: "fork", player: pid });
+    S.forkPopupOpen = true;
+    S.forkIdleT = 0;
+
+    const stayLabel = stayTr && stayTr.fee > 0
+      ? `${stayTr.kind === "elevator" ? "ELEVATOR" : "ESCALATOR"} (−${stayTr.fee}🪙)`
+      : "STAY";
+    const branchLabel = branchTr && branchTr.fee > 0
+      ? `${branchTr.kind === "elevator" ? "ELEVATOR" : "ESCALATOR"} (−${branchTr.fee}🪙)`
+      : "BRANCH";
+
     const pop = ui.popup({
       title: "WHICH LANE?",
-      body: forkLabel(activeBoard(), here),
+      body: !canBranch && branchTr
+        ? `${forkLabel(def, here)} (Need ${branchTr.fee} coins for ${branchTr.label})`
+        : forkLabel(def, here),
       content,
       closeOnEsc: false,
       sound: null,
       buttons: [
         {
-          label: "STAY",
+          label: stayLabel,
           kind: "ghost",
           onClick: () => {
+            if (!canStay) {
+              ui.toast(`Need ${stayTr?.fee ?? 0} coins!`, { durationMs: 1200 });
+              return;
+            }
             pop.destroy();
             publishLocal(pid, { kind: "path", playerId: pid, to: stay });
             pick(stay);
           },
         },
         {
-          label: "BRANCH",
-          kind: "gold",
+          label: canBranch ? branchLabel : `${branchLabel} (NEED ${branchTr?.fee}🪙)`,
+          kind: canBranch ? "gold" : "ghost",
           onClick: () => {
+            if (!canBranch) {
+              ui.toast(`Need ${branchTr?.fee ?? 0} coins to ride!`, { durationMs: 1300 });
+              return;
+            }
             pop.destroy();
             publishLocal(pid, { kind: "path", playerId: pid, to: branchTo });
             pick(branchTo);
@@ -1137,9 +1412,12 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
    * Returns true when this space was a stamp or a minigame balloon.
    */
   const arriveCarnival = (pid: number, space: number, landed: boolean): boolean => {
-    const sp = activeBoard().spaces[wrap(space)];
+    const def = activeBoard();
+    const idx = wrap(space);
+    const sp = def.spaces[idx];
     if (!sp) return false;
-    if (sp.type === "stamp" && sp.stamp) {
+    const effType = effectiveSpaceType(def, idx, match.fixedBalloonsSwapped);
+    if (effType === "stamp" && sp.stamp) {
       const label = stampLabel(sp.stamp);
       const res = grantStamp(pid, sp.stamp);
       if (res.jackpot) {
@@ -1154,7 +1432,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       refreshHud();
       return true;
     }
-    if (sp.type === "minigame_balloon") {
+    if (effType === "minigame_balloon") {
       const listed = sp.balloonCoins === 10 ? 10 : 5;
       const paid = popMinigameBalloon(pid, listed);
       hud.showBanner(
@@ -1177,7 +1455,8 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       finishTurn();
       return;
     }
-    const type = board.spaceType(player.space);
+    const def = activeBoard();
+    const type = effectiveSpaceType(def, player.space, match.fixedBalloonsSwapped);
     const pos = board.spaceWorldPos(player.space);
     const onPrize = player.space === match.starBalloonPos;
     const trap = trapAt(player.space);
@@ -1215,6 +1494,13 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     if (type === "stamp" || type === "minigame_balloon") {
       arriveCarnival(pid, player.space, true);
     }
+    // Wandering minigame balloon on normal play: landing here flags a 0-coin minigame!
+    if (!match.fixedBalloonsSwapped && player.space === match.wanderingBalloonPos) {
+      match.minigameTriggeredThisRound = true;
+      hud.showBanner("🎈 FREE MINIGAME BALLOON!", { durationMs: 1300 });
+      chars[pid]?.anim.cheer();
+      audio.sfx.play("pop", { pitch: 4 });
+    }
     const afterPrize = (): void => {
       landRemainder(pid, type, pos);
     };
@@ -1226,14 +1512,92 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
   };
 
   /**
+   * Mall-only random Flash Sale Vendor! Strictly isolated to Bubble Gum Mall.
+   * Offers one 40-50% discounted item when a player lands on a blue space (25% chance).
+   */
+  const maybeOfferMallFlashSale = (pid: number, then: () => void): void => {
+    const def = activeBoard();
+    const player = match.players[pid];
+    if (!isMallBoard(def) || !player) {
+      then();
+      return;
+    }
+    if (rng.next() >= 0.25) {
+      then();
+      return;
+    }
+    const offer = rollMallVendorOffer(def, player.items, () => rng.next());
+    if (!offer || player.coins < offer.salePrice) {
+      then();
+      return;
+    }
+    const itemDef = ITEM_DEFS[offer.itemKey];
+    if (!itemDef) {
+      then();
+      return;
+    }
+    // CPU / autoplay: deterministically buy if affordable and leaves buffer or great deal.
+    if (!decisions.choosesLocally(pid) || onlineMatch()) {
+      if (player.coins >= offer.salePrice + 2 || rng.next() < 0.65) {
+        if (buyItem(pid, offer.itemKey, offer.salePrice)) {
+          ui.toast(`Mall Sale! ${player.name} snagged ${itemDef.name} for ${offer.salePrice}🪙!`, { durationMs: 1700 });
+          audio.sfx.play("shop.buy");
+          refreshHud();
+        }
+      }
+      then();
+      return;
+    }
+    let settled = false;
+    const close = (): void => {
+      S.vendorPopup?.destroy();
+      S.vendorPopup = null;
+      S.vendorAutoCommit = null;
+    };
+    const commit = (buy: boolean): void => {
+      if (settled) return;
+      settled = true;
+      close();
+      if (buy && buyItem(pid, offer.itemKey, offer.salePrice)) {
+        audio.sfx.play("shop.buy");
+        ui.toast(`Flash Sale! Bought ${itemDef.name} for ${offer.salePrice}🪙!`, { durationMs: 1800 });
+        refreshHud();
+      }
+      then();
+    };
+    S.vendorAutoCommit = () => commit(true);
+    audio.sfx.play("happening.magic");
+    S.vendorPopup = ui.popup({
+      title: `🏷️ MALL FLASH SALE (${offer.discountPct}% OFF!)`,
+      body: `A roving Mall Vendor offers ${itemDef.icon} ${itemDef.name} for ${offer.salePrice} coins (normally ${offer.basePrice})! ${itemDef.desc}`,
+      closeOnEsc: false,
+      sound: null,
+      buttons: [
+        {
+          label: `BUY FOR ${offer.salePrice}🪙`,
+          kind: "gold",
+          onClick: () => commit(true),
+        },
+        {
+          label: "NO THANKS",
+          kind: "ghost",
+          onClick: () => commit(false),
+        },
+      ],
+    });
+  };
+
+  /**
    * Space effect that is not the Grand Prize Balloon. Stamp and minigame
    * balloon tiles are already resolved by the caller.
    */
   const landRemainder = (pid: number, type: string, pos: THREE.Vector3): void => {
+    const def = activeBoard();
     switch (type) {
       case "blue": {
-        // Cruise Ship treasure waters pay the blue twice over.
-        let gained = settings.blueCoin * seaBlueMultiplier();
+        // Cruise Ship treasure waters pay the blue twice over; Mall 2x turns pay +6.
+        const baseBlue = mallSpaceCoinDelta(def, "blue", match.mallDoubleActive);
+        let gained = baseBlue * seaBlueMultiplier();
         addCoins(pid, gained);
         if (consumeDoubleBlue(pid)) {
           addCoins(pid, gained);
@@ -1250,17 +1614,18 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
           pause(1.0, () => hiddenBlock(pid, block, finishEffect));
           return;
         }
+        if (isMallBoard(def)) {
+          refreshHud();
+          maybeOfferMallFlashSale(pid, finishEffect);
+          return;
+        }
         break;
       }
       case "red": {
-        // Cruise Ship choppy seas: red takes double.
-        const lost = settings.redCoin * seaRedMultiplier();
+        // Cruise Ship choppy seas: red takes double; Mall 2x turns take -6.
+        const baseRed = Math.abs(mallSpaceCoinDelta(def, "red", match.mallDoubleActive));
+        const lost = baseRed * seaRedMultiplier();
         addCoins(pid, -lost);
-        // Real sting: camera punch toward the victim, screen shake, red flash,
-        // punchy banner, ouch sfx, and a comedic trombone-fall stinger on the
-        // lose track (MP7-style: losing coins hard is a comedy beat).
-        // Presentation-only — the economy change (the only gameplay effect)
-        // is the single addCoins call above.
         const rp = charPos(pid);
         ceremony.focusCamera(rp, 0.25);
         ceremony.shakeScreen(7, 0.35);
@@ -1562,7 +1927,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
           const star = run.kind === "star";
           endBlock(run);
           chars[pid]?.anim.idle();
-          if (star) celebrateStar(pid, 1, then);
+          if (star) celebrateStar(pid, 1, then, false);
           else then();
         }
         break;
@@ -1620,49 +1985,68 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const pid = match.currentPlayer;
     const player = match.players[pid];
     if (!player) return;
+    S.rollIdleT = 0;
+    // Tutorial reminder: if local human rolls 2+ turns in a row while holding usable pre-roll items.
+    if (S.diceFaces.length === 0 && decisions.choosesLocally(pid) && !match.itemUsedThisTurn) {
+      const hasUsable = player.items.some((k) => k !== "poison_mushroom" && canUseItem(pid, k));
+      if (hasUsable) {
+        S.unusedItemStreak += 1;
+        if (S.unusedItemStreak >= 2) {
+          showReminder("unused_items", pid);
+          S.unusedItemStreak = 0;
+        }
+      } else {
+        S.unusedItemStreak = 0;
+      }
+    } else if (match.itemUsedThisTurn && decisions.choosesLocally(pid)) {
+      S.unusedItemStreak = 0;
+    }
     if (!fromNet && S.diceFaces.length === 0) {
       publishLocal(pid, { kind: "roll", playerId: pid });
     }
     const w = window as unknown as { __forcedDice?: number };
-    let face: number;
-    if (typeof w.__forcedDice === "number" && Number.isFinite(w.__forcedDice)) {
-      face = Math.max(1, Math.min(6, Math.round(w.__forcedDice)));
-      delete w.__forcedDice; // consume the forced face — once
-    } else {
-      face = rng.pick(characterDice(player.kind));
+    const count = Math.max(1, S.rollsNeeded);
+    const table = characterDice(player.kind);
+    const faces: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (i === 0 && typeof w.__forcedDice === "number" && Number.isFinite(w.__forcedDice)) {
+        faces.push(Math.max(1, Math.min(6, Math.round(w.__forcedDice))));
+        delete w.__forcedDice; // consume the forced face — once
+      } else {
+        faces.push(rng.pick(table));
+      }
     }
-    S.diceFaces.push(face);
+    S.diceFaces = faces;
     S.rolling = true;
     S.diceT = settings.diceSuspense;
-    // Position (or re-position) the die above the player so the "roll on the board"
-    // animation starts from the floating hover spot.
-    dice.hover(pid);
-    dice.tumble();
+    // Throw ALL dice out at the same time from their hovering formation!
+    dice.tumble(count);
     audio.sfx.play("dice.roll");
-    bus.emit("dice:roll", { player: pid, face });
+    for (const face of faces) {
+      bus.emit("dice:roll", { player: pid, face });
+    }
     punchCamera(charPos(pid));
     rollButton.setEnabled(false);
   };
 
   const diceLand = (): void => {
     const pid = match.currentPlayer;
-    const face = S.diceFaces[S.diceFaces.length - 1];
-    dice.setFace(face);
+    const faces = S.diceFaces;
+    const raw = faces.reduce((s, f) => s + f, 0);
+    dice.setFace(faces);
     audio.sfx.play("dice.land");
-    bus.emit("dice:land", { player: pid, face });
-    hud.showBanner(`${playerLabel(pid)} rolled ${face}!`, { durationMs: 1300 });
-    S.rolling = false;
-    if (S.diceFaces.length < S.rollsNeeded) {
-      S.betweenRolls = 0.85;
-      if (decisions.usesRollButton(pid)) rollButton.setEnabled(true);
-    } else {
-      match.lastDice = [...S.diceFaces];
-      const raw = S.diceFaces.reduce((s, f) => s + f, 0);
-      // Lock the roll through the post-land pause so the autoplay hook can't
-      // fire a phantom second roll (rng + bus determinism).
-      S.rolling = true;
-      offerPoison(pid, raw);
+    for (const face of faces) {
+      bus.emit("dice:land", { player: pid, face });
     }
+    const label = faces.length > 1
+      ? `${playerLabel(pid)} rolled ${faces.join(" + ")} = ${raw}!`
+      : `${playerLabel(pid)} rolled ${raw}!`;
+    hud.showBanner(label, { durationMs: 1350 });
+    match.lastDice = [...faces];
+    // Lock the roll through the post-land pause so the autoplay hook can't
+    // fire a phantom second roll (rng + bus determinism).
+    S.rolling = true;
+    offerPoison(pid, raw);
   };
 
   const launchMove = (pid: number, raw: number): void => {
@@ -1988,7 +2372,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       ceremony.aimCamera(null);
       S.itemResolving = false;
       rollButton.setVisible(true);
-      dice.hover(pid);
+      dice.hover(pid, S.rollsNeeded);
       if (decisions.usesRollButton(pid)) rollButton.setEnabled(true);
       rebuildItemBar(pid);
     };
@@ -2262,14 +2646,18 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     };
   })();
 
-  const STAR_CEREMONY_DUR = 3.8;
+  const STAR_CEREMONY_HOLD = 5.0;
+  const STAR_CEREMONY_POP_AT = 5.75;
+  const STAR_CEREMONY_DUR_REVEAL = 7.4;
+  const STAR_CEREMONY_DUR_SIMPLE = 3.8;
 
-  const celebrateStar = (pid: number, count: number, then: () => void): void => {
+  const celebrateStar = (pid: number, count: number, then: () => void, revealNewSpot = true): void => {
     S.starCeremony = true;
     S.starCeremonyT = 0;
     S.starCeremonyPid = pid;
     S.starCeremonyCount = count;
     S.starCeremonyThen = then;
+    S.starCeremonyRevealNewSpot = revealNewSpot;
     S.starCeremonyStepped0 = false;
     S.starCeremonyStepped1 = false;
     S.starCeremonyStepped2 = false;
@@ -2277,23 +2665,25 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     S.starCeremonyStepped4 = false;
     S.starCeremonyStepped5 = false;
     S.starCeremonyStepped6 = false;
-    stinger("star_fanfare", 4500);
+    S.starCeremonyPanStarted = false;
+    S.starCeremonyPopDone = false;
+    if (revealNewSpot) {
+      board.setPrizeFlyHold(true);
+    }
+    stinger("star_fanfare", 5200);
     // Camera commits to the STAR SPACE first — the ceremony's anchor
-    // (MP7: the camera locks onto the star, then follows it to the buyer).
     const spaceIdx = match.players[pid]?.space ?? 0;
     const starPos = board.spaceWorldPos(spaceIdx);
-    // Camera commits to the STAR SPACE — closer, tighter framing so the
-    // 3D star arc and player reactions are visible (MP7: camera locks on star).
     const buyerPos = charPos(pid);
     const midPoint = starPos.clone().lerp(buyerPos, 0.5);
     ceremony.holdCamera(
-      starPos.clone().setY(12).add(new THREE.Vector3(0, 0, 14)),
+      starPos.clone().setY(starPos.y + 12).add(new THREE.Vector3(0, 0, 14)),
       midPoint,
       42
     );
     ceremony.focusCamera(starPos, 0.45);
     // Background reaction: gold vignette pulse swells under the fanfare.
-    ceremony.vignettePulse(palette.sun, 0.45, 3.6);
+    ceremony.vignettePulse(palette.sun, 0.45, 4.8);
     // The star physically travels from its space to the buying player's token.
     ceremony.starTravel(starPos, buyerPos, 1.6);
     (globalThis as any).__SSP_STAR_CEREMONY = { active: true, pid, t: 0 };
@@ -2322,11 +2712,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         ceremony.sparkle(sc.x, sc.y, 30 + Math.floor(presRng() * 10), palette.sun);
         ui.confettiBurst(sc.x, sc.y, { count: 80 + Math.floor(presRng() * 20), sound: null });
       }
-      // HUD star count ticks 0 -> 1.
       refreshHud();
-      // Gold banner: clear any active turn banner first so the ceremony owns the screen.
-      // clear() starts the CSS exit fade (~120ms) which would briefly overlap with the
-      // gold banner — violating the 1-banner rule. Force-remove exiting elements instead.
       ui.clearFeedback();
       document.querySelectorAll(".ssp-fb-banner").forEach(function(el) {
         if ((el as HTMLElement).classList.contains("ssp-fb-banner--out"))
@@ -2334,7 +2720,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       });
       const count = S.starCeremonyCount;
       const label = count === 1 ? "★ STAR! ★" : `★ ${count} STARS! ★`;
-      ui.queue.banner(label, { durationMs: 2000, style: "gold", priority: "critical" });
+      ui.queue.banner(label, { durationMs: 2600, style: "gold", priority: "critical" });
       chars[pid]?.anim.cheer();
     }
     // t=0.6: crowd cheer, sparkle at the buyer as the star arcs past
@@ -2359,11 +2745,10 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         ui.confettiBurst(buyerSc.x, buyerSc.y, { count: 100 + Math.floor(presRng() * 20), sound: null });
       }
       audio.sfx.play("star.get", { volume: 1.0 });
-      // Camera commits to the buyer as the star lands in their hands.
       ceremony.focusCamera(charPos(pid), 0.3);
     }
-    // t=2.2: second confetti wave at the buyer
-    if (t >= 2.2 && !S.starCeremonyStepped5) {
+    // t=2.4: second confetti wave at the buyer during the 5-second celebration hold
+    if (t >= 2.4 && !S.starCeremonyStepped5) {
       S.starCeremonyStepped5 = true;
       const buyerSc = ceremony.projectToScreen(charPos(pid));
       if (buyerSc) {
@@ -2371,15 +2756,50 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         ui.confettiBurst(buyerSc.x, buyerSc.y, { count: 60 + Math.floor(presRng() * 10), sound: null });
       }
     }
-    // t=3.0: final resolve — sparkle at the space, character returns to idle
-    if (t >= 3.0 && !S.starCeremonyStepped6) {
+    // t=3.8: third sparkle wave at the buyer while cheering through the 5s hold
+    if (t >= 3.8 && !S.starCeremonyStepped6) {
       S.starCeremonyStepped6 = true;
-      const sc = ceremony.projectToScreen(pos);
-      if (sc) ceremony.sparkle(sc.x, sc.y, 25 + Math.floor(presRng() * 6), palette.sun);
-      chars[pid]?.anim.idle();
+      const buyerSc = ceremony.projectToScreen(charPos(pid));
+      if (buyerSc) ceremony.sparkle(buyerSc.x, buyerSc.y, 25 + Math.floor(presRng() * 6), palette.sun);
+      if (!S.starCeremonyRevealNewSpot) chars[pid]?.anim.idle();
     }
-    if (t >= STAR_CEREMONY_DUR) {
+
+    // Phase B (t >= 5.0s): Smoothly pan camera to the NEW star spot (`match.starBalloonPos`)
+    // and pop out the Grand Prize Balloon!
+    if (S.starCeremonyRevealNewSpot) {
+      if (t >= STAR_CEREMONY_HOLD && !S.starCeremonyPanStarted) {
+        S.starCeremonyPanStarted = true;
+        chars[pid]?.anim.idle();
+        const newIdx = match.starBalloonPos;
+        const newPos = board.spaceWorldPos(newIdx);
+        const look = newPos.clone().add(new THREE.Vector3(0, 2.0, 0));
+        ceremony.releaseCamera();
+        ceremony.holdCamera(look.clone().add(new THREE.Vector3(0, 9.0, 11.0)), look, 40);
+        audio.sfx.play("whoosh", { volume: 0.7 });
+      }
+      if (t >= STAR_CEREMONY_POP_AT && !S.starCeremonyPopDone) {
+        S.starCeremonyPopDone = true;
+        const newIdx = match.starBalloonPos;
+        const newPos = board.spaceWorldPos(newIdx);
+        board.popPrizeBalloon(newIdx);
+        board.highlight(newIdx);
+        audio.sfx.play("happening.magic");
+        audio.sfx.play("pop", { rate: 1.25 });
+        const sc = ceremony.projectToScreen(newPos);
+        if (sc) {
+          ceremony.sparkle(sc.x, sc.y, 34, palette.sun);
+          ui.confettiBurst(sc.x, sc.y, { count: 55, sound: null });
+        }
+        hud.showBanner("★ NEW STAR SPOT! ★", { durationMs: 1600, priority: "high" });
+        const spotName = activeBoard().spaces[newIdx]?.name;
+        if (spotName) ui.toast(`The Star moved to ${spotName}!`, { durationMs: 2200 });
+      }
+    }
+
+    const totalDur = S.starCeremonyRevealNewSpot ? STAR_CEREMONY_DUR_REVEAL : STAR_CEREMONY_DUR_SIMPLE;
+    if (t >= totalDur) {
       S.starCeremony = false;
+      board.setPrizeFlyHold(false);
       ceremony.releaseCamera();
       const next = S.starCeremonyThen;
       S.starCeremonyThen = null;
@@ -2500,6 +2920,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       onClick: () => choose(() => {
         publishLocal(pid, { kind: "star", playerId: pid, count: 0, pass: true });
         ui.toast("Maybe next time!", { durationMs: 1200 });
+        if (affordable >= 1) showReminder("skipped_star", pid);
         then();
       }),
     });
@@ -2707,7 +3128,9 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
   const advanceRound = (): void => {
     match.turn += 1;
     restockShops(match);
-    if (activeBoard().gate && match.turn <= match.totalTurns) {
+    const def = activeBoard();
+    match.mallDoubleActive = computeMallDoubleActive(def, match.turn, match.mallDoubleMode, () => rng.next());
+    if (def.gate && match.turn <= match.totalTurns) {
       match.gateOpen = !match.gateOpen;
       bus.emit("board:gate", { open: match.gateOpen, turn: match.turn });
     }
@@ -2760,6 +3183,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     // so the slow graceful camera pan (phase "minigame") continues underneath
     // the "MINI GAME TIME!" card exactly as requested. Only after the user
     // clicks START do we switch screens and let the players "jump in".
+    console.log('[turnLoop] minigameRound triggered for turn', match.turn, 'mg=', mg.id);
     advanceRound();
     match.lastMinigameId = mg.id;
     match.lastMinigamePack = mg.pack ?? "midway";
@@ -2794,6 +3218,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     // A game with a new control teaches it once, the first time it comes up.
     if (me >= 0 && mg.pad) bus.emit("tip:moment", { id: `pad-${mg.pad}`, player: me });
     showMinigamePreview(mg.name, desc, mg.rules, coins).then((started) => {
+      console.log('[turnLoop] pre-screen resolved started=', started);
       if (!started) {
         // User cancelled (click outside / Escape) — clear flags and resume turns.
         resumeFromMinigame = false;
@@ -2805,6 +3230,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       // Mark so minigame.enter() skips the preview card (already understood)
       // and goes straight to buildArenaAndStart().
       skipNextMinigamePreScreen();
+      console.log('[turnLoop] calling goto minigame after START');
       screens.goto("minigame");
     });
   };
@@ -2877,6 +3303,12 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       fn();
       return;
     }
+    if (isAutoplay() && S.vendorAutoCommit) {
+      const fn = S.vendorAutoCommit;
+      S.vendorAutoCommit = null;
+      fn();
+      return;
+    }
 
     // Star ceremony runs INSTEAD of the pause chain — it's a staged presentation
     // beat. It draws no gameplay rng, so the seeded simulation stays identical.
@@ -2919,40 +3351,102 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         } else if (S.rolling) {
           S.diceT -= dt;
           if (S.diceT <= 0) diceLand();
+        } else if (
+          !S.shopOpen &&
+          !S.itemResolving &&
+          !S.starPopup &&
+          !S.poisonPopup &&
+          decisions.usesRollButton(match.currentPlayer)
+        ) {
+          S.rollIdleT += dt;
+          if (S.rollIdleT >= 9.0) {
+            S.rollIdleT = 0;
+            showReminder("roll_idle", match.currentPlayer);
+          }
         }
         break;
       }
       case "moving": {
+        if (S.forkPopupOpen && decisions.choosesLocally(match.currentPlayer)) {
+          S.forkIdleT += dt;
+          if (S.forkIdleT >= 8.0) {
+            S.forkIdleT = 0;
+            showReminder("fork_idle", match.currentPlayer);
+          }
+        }
         if (!S.hopActive) break;
         const pid = match.currentPlayer;
         const ch = chars[pid];
         if (!ch) break;
         S.hopT += dt;
-        const p = Math.min(1, S.hopT / settings.hopDuration);
-        // Floaters (Jack, Wisp) and Pip's cartwheel keep a steady speed so the
-        // spaces chain into one smooth motion; hoppers surge and settle on each space.
-        const e = travelsSmoothly(ch.kind.key) ? p : ease.outCubic(p);
+        const tr = S.hopTransition;
+        const hopDur = tr?.kind === "elevator" ? 1.45 : tr?.kind === "escalator" ? 1.15 : settings.hopDuration;
+        const p = Math.min(1, S.hopT / hopDur);
         const a = board.spaceWorldPos(S.hopFrom);
         const b = board.spaceWorldPos(S.hopTo);
         const off = PLAYER_OFFSETS[pid] ?? [0, 0];
-        // Uphill/downhill hops (Starlight Rise) ease the height with the step;
-        // the hop arc itself is the walk animation's.
-        ch.group.position.set(
-          a.x + (b.x - a.x) * e + off[0],
-          a.y + (b.y - a.y) * e,
-          a.z + (b.z - a.z) * e + off[1]
-        );
+
+        if (tr?.kind === "elevator" && S.hopElevatorId) {
+          // Elevator cab ride: walk into shaft (0..0.22), lift vertically inside glass cab (0.22..0.78), step out (0.78..1.0).
+          const elev = MALL_ELEVATORS.find((ev) => ev.id === S.hopElevatorId);
+          if (elev) {
+            if (p < 0.22) {
+              const u = ease.outCubic(p / 0.22);
+              ch.group.position.set(
+                a.x + (elev.x - a.x) * u,
+                a.y,
+                a.z + (elev.z - a.z) * u,
+              );
+              board.setMallElevatorProgress(elev.id, S.hopElevatorUp ? 0 : 1);
+            } else if (p < 0.78) {
+              const u = ease.inOutQuad((p - 0.22) / 0.56);
+              const t01 = S.hopElevatorUp ? u : 1 - u;
+              board.setMallElevatorProgress(elev.id, t01);
+              ch.group.position.set(elev.x, a.y + (b.y - a.y) * u, elev.z);
+            } else {
+              const u = ease.outCubic((p - 0.78) / 0.22);
+              board.setMallElevatorProgress(elev.id, S.hopElevatorUp ? 1 : 0);
+              ch.group.position.set(
+                elev.x + (b.x + off[0] - elev.x) * u,
+                b.y,
+                elev.z + (b.z + off[1] - elev.z) * u,
+              );
+            }
+          }
+        } else if (tr?.kind === "escalator") {
+          // Escalator ride: steady smooth conveyor glide up/down the incline!
+          ch.group.position.set(
+            a.x + (b.x - a.x) * p + off[0],
+            a.y + (b.y - a.y) * p,
+            a.z + (b.z - a.z) * p + off[1],
+          );
+        } else {
+          // Floaters (Jack, Wisp) and Pip's cartwheel keep a steady speed so the
+          // spaces chain into one smooth motion; hoppers surge and settle on each space.
+          const e = travelsSmoothly(ch.kind.key) ? p : ease.outCubic(p);
+          ch.group.position.set(
+            a.x + (b.x - a.x) * e + off[0],
+            a.y + (b.y - a.y) * e,
+            a.z + (b.z - a.z) * e + off[1]
+          );
+        }
         if (p >= 1) {
           S.hopActive = false;
+          if (S.hopElevatorId) {
+            board.setMallElevatorProgress(S.hopElevatorId, -1);
+            S.hopElevatorId = null;
+          }
+          S.hopTransition = null;
           match.players[pid].space = S.hopTo;
           if (S.moveIdx >= S.moveQueue.length) {
             // final tile
             ch.anim.squash();
             audio.sfx.play("land");
+            const landType = effectiveSpaceType(activeBoard(), S.hopTo, match.fixedBalloonsSwapped);
             bus.emit("player:land", {
               player: pid,
               space: S.hopTo,
-              type: board.spaceType(S.hopTo),
+              type: landType,
             });
             board.clearHighlights();
             board.setHighlight(S.hopTo, true);
@@ -2960,6 +3454,20 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
             // Ending the move on someone else's space: everyone there gets the hug.
             // Coins land before the space effect, so they can fund a star or a shop.
             playCarnivalSqueeze(pid);
+            // Final turns: landing on the wandering balloon triggers an INSTANT minigame!
+            if (match.fixedBalloonsSwapped && S.hopTo === match.wanderingBalloonPos && S.afterMove === "effect") {
+              const order = match.turnOrder.length === match.players.length ? match.turnOrder : [0, 1, 2, 3];
+              launchInstantMinigame(
+                {
+                  turnIdx: Math.max(0, order.indexOf(pid)),
+                  moverId: pid,
+                  remainingSteps: 0,
+                  phase: "between",
+                },
+                "🎈 WANDERING BALLOON! INSTANT MINIGAME!",
+              );
+              break;
+            }
             if (S.afterMove === "effect") enterSpaceEffect(pid);
             else if (S.afterMove === "preroll") {
               // Teleport item: no space effect here (the roll's landing has it).
@@ -2970,9 +3478,21 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
             } else finishTurn();
           } else {
             // Pass fires stamps, minigame balloons, the Grand Prize Balloon, and shops.
-            // Red, blue, green, and grumpus stay land-only.
-            // A fork with pips left asks for the lane after those pass effects;
-            // pick() rebuilds the rest of the queue from the chosen lane.
+            // In final turns, passing the wandering balloon triggers an INSTANT minigame!
+            if (match.fixedBalloonsSwapped && S.hopTo === match.wanderingBalloonPos) {
+              const hopsLeft = S.moveQueue.length - S.moveIdx;
+              const order = match.turnOrder.length === match.players.length ? match.turnOrder : [0, 1, 2, 3];
+              launchInstantMinigame(
+                {
+                  turnIdx: Math.max(0, order.indexOf(pid)),
+                  moverId: pid,
+                  remainingSteps: hopsLeft,
+                  phase: "moving",
+                },
+                "🎈 WANDERING BALLOON! INSTANT MINIGAME!",
+              );
+              break;
+            }
             const resumeMove = (): void => {
               const branch = forkAt(S.hopTo);
               const hopsLeft = S.moveQueue.length - S.moveIdx;
@@ -2981,8 +3501,11 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
             };
             arriveCarnival(pid, S.hopTo, false);
             const afterPrize = (): void => {
-              if (board.spaceType(S.hopTo) === "shop") offerShop(pid, resumeMove);
-              else resumeMove();
+              if (effectiveSpaceType(activeBoard(), S.hopTo, match.fixedBalloonsSwapped) === "shop") {
+                offerShop(pid, resumeMove);
+              } else {
+                resumeMove();
+              }
             };
             if (S.hopTo === match.starBalloonPos) offerPrizeBalloon(pid, afterPrize);
             else afterPrize();
@@ -3021,10 +3544,12 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       return;
     }
     if (resumeFromMinigame) {
-      // Back from a minigame round: finish the round's bookkeeping. The
-      // turn++ already happened before the screen switch, so it's just the
-      // results-vs-next-turn decision here.
+      // Back from a minigame round: check if it was a final-turns instant minigame first!
       resumeFromMinigame = false;
+      if (match.instantMinigameResume) {
+        resumeInstantAfterMinigame();
+        return;
+      }
       if (match.turn > match.totalTurns) results();
       else beginTurn();
       return;
@@ -3089,16 +3614,27 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
 
   const dispose = (): void => {
     S.disposed = true;
-    // A ceremony cut short (quit mid-purchase) must not leave the debug flag on.
+    // A ceremony cut short (quit mid-purchase) must not leave the debug flag or camera hold on.
+    if (S.starCeremony) {
+      board.setPrizeFlyHold(false);
+      ceremony.releaseCamera();
+    }
     S.starCeremony = false;
     (globalThis as any).__SSP_STAR_CEREMONY = { active: false, pid: 0, t: 0 };
     if (stingerTO !== null) {
       window.clearTimeout(stingerTO);
       stingerTO = null;
     }
+    if (S.hopElevatorId) {
+      board.setMallElevatorProgress(S.hopElevatorId, -1);
+      S.hopElevatorId = null;
+    }
     S.starPopup?.destroy();
     S.starPopup = null;
     S.starAutoCommit = null;
+    S.vendorPopup?.destroy();
+    S.vendorPopup = null;
+    S.vendorAutoCommit = null;
     S.shopAutoCommit = null;
     S.shopDecideOnClose = false;
     S.itemPopup?.destroy();

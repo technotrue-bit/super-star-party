@@ -5,13 +5,13 @@
  * Wave-1 pieces (board, characters, audio, ui) all light up here.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { mulberry32 } from "../core/rng";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { buildBoardScene, boardBounds, type BoardScene } from "../board/boardScene";
 import { fizzyFairground } from "../board/boardData";
-import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
+import { createCharacter, type Character } from "../characters/characterFactory";
 import type { Screen } from "./screenManager";
 
 // Presentation-only RNG: showcase walker wander/cheer timers use their own

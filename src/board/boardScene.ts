@@ -13,9 +13,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { world } from "../main";
 import { bus } from "../core/events";
-import { sspLog } from "../core/log";
 import { settings, livelyEnabled } from "../config/settings";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { ease } from "../core/rng";
 import type { SpaceType } from "../core/game";
 import { groundHeight, type BoardDef } from "./boardData";
@@ -34,6 +33,7 @@ import {
   buildStampProp,
   buildSpaceBalloon,
   buildGrandPrizeBalloon,
+  buildWanderingBalloon,
   buildGrumpyFace,
   buildStartArrow,
   buildBunting,
@@ -49,9 +49,11 @@ import { createCrowd, type Crowd } from "./lively/crowd";
 import { createNight, type Night } from "./lively/night";
 import { attachStaticBoundsIn, releaseStaticBoundsIn } from "../render/meshBvh";
 import { buildIsland, type Island } from "./boardIsland";
-import { buildFoliage, type KeepOut } from "./boardFoliage";
+import { buildFoliage, type Foliage, type KeepOut } from "./boardFoliage";
 import { buildBigTop, buildHelterSkelter, buildPier, buildFunhouseGate, LANDMARK_RADIUS, type GateProp } from "./boardLandmarks";
 import { buildCruiseShip, type CruiseShip } from "./cruise/cruiseShip";
+import { buildMallScene, type MallSceneHandle } from "./mall/mallScene";
+import { buildOpeningHub } from "./boardHub";
 
 export interface BoardScene {
   /** Root group, added to world.scene by buildBoardScene(). */
@@ -88,6 +90,18 @@ export interface BoardScene {
    * Later calls fly it over the board to the new index. Null hides it.
    */
   setPrizeBalloon(index: number | null): void;
+  /** Hold or release Grand Prize Balloon flight (used during the 5s star celebration). */
+  setPrizeFlyHold(hold: boolean): void;
+  /** Snap Grand Prize Balloon to `index` and play a pop-out reveal animation. */
+  popPrizeBalloon(index: number): void;
+  /** Position the wandering 0-coin minigame balloon (snaps first call, glides thereafter). */
+  setWanderingBalloon(index: number | null): void;
+  /** Final turns: visually swap fixed minigame_balloon spaces to blue & hide fixed balloons. */
+  setFixedBalloonsSwapped(swapped: boolean): void;
+  /** Feed live character positions into reactive meadow grass (Fizzy Fairground). */
+  setPlayerWorldPositions(positions: readonly THREE.Vector3[]): void;
+  /** Drive a Bubble Gum Mall elevator cab (0 = Floor 1, 1 = Floor 2, -1 = idle). */
+  setMallElevatorProgress(id: "ne" | "sw", t01: number): void;
   /** Show the board's gate (Funhouse Gate) open or shut. No-op without one. */
   setGate(open: boolean): void;
   /** Remove the group and free all GPU resources. */
@@ -205,16 +219,14 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
 
   const carnival = def.theme === "carnival";
   const cruise = def.theme === "cruise";
+  const mall = def.theme === "mall";
 
-  // ---- ground: the carnival is a grass island in the sea under a sky dome
-  // (boardIsland.ts); the cruise ship steams across open sea
-  // (cruise/cruiseShip.ts); the Downtown placeholder keeps its plain asphalt plane.
-  // Diorama pieces (island, landmarks, foliage) are dense and go in `decor`,
-  // which joins the board AFTER the static-bounds pass, like the lanes.
   const decor = new THREE.Group();
   decor.name = "decor";
   let island: Island | null = null;
   let ship: CruiseShip | null = null;
+  let mallScene: MallSceneHandle | null = null;
+  let foliage: Foliage | null = null;
   if (carnival) {
     island = buildIsland(kit, (x, z) => groundHeight(def, x, z));
     decor.add(island.root);
@@ -222,6 +234,10 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     ship = buildCruiseShip(def, kit);
     decor.add(ship.root);
     props.push(...ship.props);
+  } else if (mall) {
+    mallScene = buildMallScene(def, kit);
+    decor.add(mallScene.root);
+    props.push(...mallScene.props);
   } else {
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(settings.board.groundSize, settings.board.groundSize),
@@ -231,6 +247,9 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     ground.receiveShadow = true;
     group.add(ground);
   }
+
+  // Board-specific Opening Ceremony circular hub around startIndex (every board!)
+  decor.add(buildOpeningHub(def, kit));
 
   // ---- sandy path loop + shortcut -------------------------------------------------
   const pos2 = (i: number): THREE.Vector2 => {
@@ -244,6 +263,10 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
   const ringGeo = new THREE.TorusGeometry(settings.tileRadius * 1.22, 0.055, 8, 32);
   ringGeo.rotateX(Math.PI / 2);
   const startDir = pos2(1).clone().sub(pos2(0));
+
+  const diskMeshes: THREE.Mesh[] = [];
+  const fixedBalloonProps = new Map<number, THREE.Object3D>();
+  let fixedSwapped = false;
 
   for (let i = 0; i < n; i++) {
     const sp = def.spaces[i];
@@ -262,6 +285,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     disk.castShadow = true;
     disk.receiveShadow = true;
     g.add(disk);
+    diskMeshes.push(disk);
 
     const ringMat = new THREE.MeshBasicMaterial({
       color: palette.sun,
@@ -288,6 +312,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
       const balloonProp = buildSpaceBalloon(kit, coins, i * 1.1);
       g.add(balloonProp.root);
       props.push(balloonProp);
+      fixedBalloonProps.set(i, balloonProp.root);
     } else if (sp.type === "grumpus") {
       g.add(buildGrumpyFace(kit));
     }
@@ -343,6 +368,9 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
   props.push(prize);
   let prizeShown: number | null = null;
   let prizeTarget: number | null = null;
+  let prizeHold = false;
+  let prizePopT = -1; // >= 0 during the pop-out reveal animation
+  const PRIZE_POP_DUR = 0.72;
   // Flight to a new space: lift off, sail over the board in an arc, settle.
   let prizeFly = -1; // seconds into the flight, -1 = parked
   let prizeFlyDur = 0;
@@ -358,6 +386,25 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     prize.root.position.set(sp.x, spaceY[k], sp.y);
     const s = Math.max(0.001, scale);
     prize.root.scale.setScalar(s);
+  };
+
+  // One Wandering Minigame Balloon (0 coins) separate from the Grand Prize Balloon.
+  const wander = buildWanderingBalloon(kit);
+  wander.root.visible = false;
+  group.add(wander.root);
+  props.push(wander);
+  let wanderShown: number | null = null;
+  let wanderTarget: number | null = null;
+  let wanderGlide = -1;
+  const WANDER_GLIDE_DUR = 0.65;
+  const wanderA = new THREE.Vector3();
+  const wanderB = new THREE.Vector3();
+
+  const placeWander = (index: number): void => {
+    const k = wrapIndex(index, n);
+    const sp = def.spaces[k];
+    wander.root.position.set(sp.x, spaceY[k], sp.y);
+    wander.root.scale.setScalar(1);
   };
 
   // ---- scenery ----------------------------------------------------------------------
@@ -473,7 +520,8 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     for (const [a, b] of [[west, mid], [mid, east]] as const) {
       keepOut.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 - 2.4, r: 2.4 });
     }
-    decor.add(buildFoliage(def, kit, island.shape, keepOut).root);
+    foliage = buildFoliage(def, kit, island.shape, keepOut);
+    decor.add(foliage.root);
   }
 
   // Attach every free-standing prop to the board. (Space-local props like the
@@ -486,20 +534,18 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
 
   // Shadows across the whole island: the boot key light's shadow box is the
   // three.js default (10 units, 512px), which leaves almost everything
-  // unshadowed. Widened while the carnival (or the ship) is up, put back on dispose().
+  // unshadowed. Widened while the carnival, ship, or mall is up, put back on dispose().
   const keyLight = world.scene?.getObjectByName("world:key");
   let restoreShadow: (() => void) | null = null;
-  if ((carnival || cruise) && keyLight instanceof THREE.DirectionalLight) {
+  if ((carnival || cruise || mall) && keyLight instanceof THREE.DirectionalLight) {
     const sh = keyLight.shadow;
     const cam = sh.camera;
     const before = {
       l: cam.left, r: cam.right, t: cam.top, b: cam.bottom, near: cam.near, far: cam.far,
       w: sh.mapSize.x, h: sh.mapSize.y, bias: sh.bias, normalBias: sh.normalBias,
     };
-    // The ship runs ~75 units bow to stern and reaches back past the light,
-    // so its box is wider and starts behind the light (an ortho near < 0).
-    const E = cruise ? settings.board.cruiseShadowExtent : settings.board.shadowExtent;
-    if (cruise) cam.near = -40;
+    const E = cruise || mall ? settings.board.cruiseShadowExtent : settings.board.shadowExtent;
+    if (cruise || mall) cam.near = -40;
     const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
     const size = coarse ? 1024 : 2048;
     cam.left = -E;
@@ -529,7 +575,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     };
   }
 
-  sspLog(`[SSP] board built: ${def.id} (${n} spaces)`);
+  console.log(`[SSP] board built: ${def.id} (${n} spaces)`);
   // Rigid static props only. Under the cutoff this builds no tree and does
   // not load three-mesh-bvh. A dense glTF prop added here would.
   void attachStaticBoundsIn(group);
@@ -713,16 +759,98 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
       }
     },
 
+    setPrizeFlyHold(hold: boolean): void {
+      prizeHold = hold;
+    },
+
+    popPrizeBalloon(index: number): void {
+      const k = wrapIndex(index, n);
+      prizeHold = false;
+      prizeFly = -1;
+      prizeTarget = k;
+      prizeShown = k;
+      prize.root.visible = true;
+      placePrize(k, 0.01);
+      prizePopT = 0;
+      landFx?.react(k, "star");
+    },
+
+    setWanderingBalloon(index: number | null): void {
+      if (index === null || index < 0) {
+        wander.root.visible = false;
+        wanderTarget = null;
+        return;
+      }
+      const k = wrapIndex(index, n);
+      wander.root.visible = true;
+      wanderTarget = k;
+      if (wanderShown === null) {
+        wanderShown = k;
+        wanderGlide = -1;
+        placeWander(k);
+      } else if (wanderTarget !== wanderShown) {
+        const a = def.spaces[wrapIndex(wanderShown, n)];
+        const b = def.spaces[k];
+        wanderA.set(a.x, spaceY[wrapIndex(wanderShown, n)], a.y);
+        wanderB.set(b.x, spaceY[k], b.y);
+        wanderShown = k;
+        wanderGlide = 0;
+      }
+    },
+
+    setFixedBalloonsSwapped(swapped: boolean): void {
+      if (fixedSwapped === swapped) return;
+      fixedSwapped = swapped;
+      for (const [idx, propRoot] of fixedBalloonProps.entries()) {
+        propRoot.visible = !swapped;
+        const disk = diskMeshes[idx];
+        if (!disk || !Array.isArray(disk.material)) continue;
+        const targetType: SpaceType = swapped ? "blue" : "minigame_balloon";
+        const rimCol = DISK_RIM[targetType];
+        const m0 = disk.material[0] as THREE.MeshToonMaterial;
+        const m1 = disk.material[1] as THREE.MeshToonMaterial;
+        const m2 = disk.material[2] as THREE.MeshToonMaterial;
+        m0.color.set(rimCol);
+        m2.color.set(rimCol);
+        m1.map = kit.disks[targetType];
+        m1.needsUpdate = true;
+      }
+    },
+
+    setPlayerWorldPositions(positions: readonly THREE.Vector3[]): void {
+      foliage?.update(t, positions);
+    },
+
+    setMallElevatorProgress(id: "ne" | "sw", t01: number): void {
+      mallScene?.setElevatorProgress(id, t01);
+    },
+
     update(dt: number): void {
       if (disposed) return;
       t += dt;
       for (const p of props) p.update?.(t, dt);
       island?.update?.(t, dt);
       ship?.update(t, dt);
+      mallScene?.update(t, dt);
+      foliage?.update(t);
       landFx?.update(dt);
       crowd?.update(dt);
       night?.update(dt);
+      if (prizePopT >= 0 && prizeShown !== null) {
+        prizePopT += dt;
+        const u = Math.min(1, prizePopT / PRIZE_POP_DUR);
+        const s = Math.max(0.01, ease.elasticOut(u));
+        const sp = def.spaces[wrapIndex(prizeShown, n)];
+        prize.root.position.set(sp.x, spaceY[wrapIndex(prizeShown, n)] + Math.sin(u * Math.PI) * 0.45, sp.y);
+        prize.root.scale.setScalar(s);
+        if (u >= 1) {
+          prizePopT = -1;
+          placePrize(prizeShown, 1);
+        }
+      }
       if (
+        !prizeHold &&
+        prizePopT < 0 &&
         prize.root.visible &&
         prizeShown !== null &&
         prizeTarget !== null &&
@@ -769,6 +897,17 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
         prize.root.scale.set(1 / sq, sq, 1 / sq);
         if (prizeFly < 0 && prizeShown !== null) placePrize(prizeShown, 1);
       }
+      if (wanderGlide >= 0) {
+        wanderGlide += dt;
+        const u = Math.min(1, wanderGlide / WANDER_GLIDE_DUR);
+        const w = u * u * (3 - 2 * u);
+        wander.root.position.lerpVectors(wanderA, wanderB, w);
+        wander.root.position.y += Math.sin(u * Math.PI) * 1.45;
+        if (u >= 1) {
+          wanderGlide = -1;
+          if (wanderShown !== null) placeWander(wanderShown);
+        }
+      }
       for (const r of rings) {
         if (!r.ring.visible) continue;
         if (r.on) {
@@ -804,6 +943,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
       restoreShadow?.();
       island?.dispose();
       ship?.dispose();
+      mallScene?.dispose();
       world.scene?.remove(group);
       const geoms = new Set<THREE.BufferGeometry>();
       const mats = new Set<THREE.Material>();

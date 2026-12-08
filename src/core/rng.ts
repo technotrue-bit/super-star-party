@@ -30,6 +30,16 @@ export const rng = {
     this._draws = 0;
     return this._seed;
   },
+  /** Restore an exact seed and draw position (used by Party Resume). */
+  restore(seed: number, draws: number): number {
+    this.reset(seed);
+    const n = Math.max(0, Math.floor(draws));
+    for (let i = 0; i < n; i++) {
+      this._fn();
+    }
+    this._draws = n;
+    return this._seed;
+  },
   next(): number {
     this._draws++;
     return this._fn();

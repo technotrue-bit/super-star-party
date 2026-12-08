@@ -9,7 +9,7 @@
  *
  * Foreground: node tools/smoke-play.mjs
  */
-import { launch, waitForServer } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
 const OUT = "tools/critic/frames/smoke";
@@ -23,6 +23,24 @@ const seedQuery = /^\d+$/.test(seedArg) ? `&seed=${seedArg}` : "";
 // SSP_BOARD=downtown|carnival|cruise|random plays that board.
 const boardQuery = process.env.SSP_BOARD ? `&board=${process.env.SSP_BOARD}` : "";
 const BASE = process.env.SSP_URL ?? "http://localhost:5177";
+
+// CI starts Vite in the background. Wait for a real 200 before opening the
+// page so a slow or refused first connection is a wait, not a failure.
+async function waitForServer(url, ms = 60000) {
+  const until = Date.now() + ms;
+  let last = "";
+  while (Date.now() < until) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+      last = `HTTP ${res.status}`;
+    } catch (err) {
+      last = String(err?.cause?.code ?? err);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`dev server at ${url} was not ready after ${ms} ms (${last})`);
+}
 
 const errors = [];
 let page;
@@ -66,7 +84,7 @@ async function clickText(re, label) {
 }
 
 // CHROMIUM_PATH points Playwright at a Chromium binary when its bundled browser is not installed (as in render-music.mjs).
-const b = await launch({ args: [] });
+const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 page = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 160)); });
 page.on("pageerror", (e) => errors.push("PAGEERROR: " + String(e).slice(0, 160)));

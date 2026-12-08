@@ -6,7 +6,7 @@
  * the board's own disk art) next to what each space does. Numbers come from
  * settings, so a balance change updates the guide too.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { settings } from "../config/settings";
 import { buildKit } from "../board/boardTextures";
 import type { SpaceType } from "../core/game";

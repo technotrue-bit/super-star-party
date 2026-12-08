@@ -1,11 +1,11 @@
 // Orchestrator capture: push_of_war frames across a match (splash, surge, buzzer, banner).
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
 const OUT = "tools/critic/frames/minigames/push_of_war/orch";
 fs.mkdirSync(OUT, { recursive: true });
 const seed = process.argv[2] ?? "5";
-const browser = await launch();
+const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 120)); });

@@ -24,6 +24,7 @@ export const STOCK_WEIGHTS: Record<string, readonly [number, number, number]> = 
   dash_mushroom: [6, 4, 2],
   poison_mushroom: [6, 4, 2],
   double_dice: [6, 4, 2],
+  triple_dice: [2, 4, 5],
   warp_whistle: [6, 4, 2],
   lucky_card: [6, 4, 2],
   swap_card: [6, 4, 2],

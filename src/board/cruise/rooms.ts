@@ -12,7 +12,7 @@
  * ship's parts. Presentation only: no state, no rng.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import type { BoardDef } from "../boardData";
 import { CRUISE_H, CRUISE_SHIP } from "../boards/cruiseData";
 import { Parts, type P2, canvasTex, offsetPts, roundRectPts, signedArea, starShape, wall } from "./shipKit";

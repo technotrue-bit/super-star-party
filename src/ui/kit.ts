@@ -19,7 +19,7 @@
  *   ui.showFloatingNumber(x,y,delta,opts?)  (void)     [ADDED]
  *   ui.clearFeedback()   (void)                        [ADDED]
  *
- * Style: bright candy palette from @ssp/shared/palette (packages/shared/src/palette.ts), deep violet ink
+ * Style: bright candy palette from config/palette.ts, deep violet ink
  * borders + hard offset shadows, cream surfaces, Fredoka. Every interaction
  * plays a sound (ui.click by default) wrapped in try/catch so a stubbed
  * audio engine can never break the UI.
@@ -28,7 +28,7 @@ import "@fontsource/fredoka/500.css";
 import "@fontsource/fredoka/600.css";
 import "@fontsource/fredoka/700.css";
 
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../config/palette";
 import { runCleanups } from "./registry";
 import { clearRoot } from "./root";
 import { button } from "./button";
@@ -41,7 +41,7 @@ import { hud, setHudBannerSink } from "./hud";
 import { playerAvatar } from "./avatar";
 import { settingsPanel } from "./settings";
 import { sfx } from "./sound";
-import { onViewportChange } from "@ssp/shared/viewport";
+import { onViewportChange } from "./viewport";
 
 /* ------------------------------------------------------------------ */
 /*  Feedback queue — serializes banners/toasts, caps on-screen count   */

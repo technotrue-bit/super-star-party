@@ -7,8 +7,8 @@
  * Presentation only: no rng, no simulation state.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 import { FLAVOR_COUNT } from "./rules";
 
 /** The four pies. Each has its own color AND its own mark, so color is never the only cue. */

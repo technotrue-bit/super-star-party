@@ -1,10 +1,10 @@
 // Temp determinism probe at speed 1 (orchestrator verification) — run: node tools/det-verify-slow.mjs <tag>
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
 const tag = process.argv[2] ?? "A";
 const out = `${process.env.LOCALAPPDATA}/Temp/det-slow-${tag}.txt`;
-const browser = await launch();
+const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message.slice(0, 120)));

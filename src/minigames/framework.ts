@@ -50,8 +50,8 @@
  * their ids/names with the registry.
  */
 import type * as THREE from "three";
-import type { Character } from "@ssp/shared/characters/characterFactory";
-import type { SeatController } from "@ssp/shared/seat";
+import type { Character } from "../characters/characterFactory";
+import type { SeatController } from "../core/seat";
 import { assertMinigameHowTos, registerMinigame, type MinigameEntry } from "./registry";
 import { match } from "../core/game";
 import { cpuSkillOf } from "../config/cpuLevel";
@@ -542,6 +542,7 @@ export async function registerAllMinigames(): Promise<void> {
     if (!howTo) {
       throw new Error(`[minigames] '${mg.id}' is missing howTo (controls and how to win)`);
     }
+    loaded.set(mg.id, mg);
     registerMinigame({ id: mg.id, name: mg.name, description: howTo, rules: mg.rules, hidden: mg.hidden, pad: mg.pad });
   }
   assertMinigameHowTos();

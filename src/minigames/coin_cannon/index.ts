@@ -33,9 +33,9 @@ import {
 } from "../framework";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { viewportSize } from "@ssp/shared/viewport";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { viewportSize } from "../../ui/viewport";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 import { isAutoplay } from "../../core/debug";
 
 /* ------------------------------ tuning --------------------------------- */

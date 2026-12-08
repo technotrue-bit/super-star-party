@@ -21,7 +21,7 @@
  * generator. Presentation only: never reads or writes match state.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import { groundHeight, type BoardDef } from "../boardData";
 import type { BoardTextures } from "../boardTextures";
 import type { Prop } from "../boardScenery";

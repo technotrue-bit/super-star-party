@@ -16,11 +16,11 @@
 //   rotate                            844x390 mid-round: the dial still turns the right way and the
 //                                     camera reframes once, then stays fixed
 // Prints PASS touch <case> or FAIL touch <case> ...; exit code 1 on any fail.
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 
 const ONLY = process.argv.slice(2);
 const BASE = "http://127.0.0.1:5177/";
-const browser = await launch();
+const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
 let failed = false;
 
 // How long a page may take to reach the minigame's play phase. A software-GL

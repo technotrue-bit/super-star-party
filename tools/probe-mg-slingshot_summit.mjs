@@ -8,9 +8,10 @@
 //     Challenge winner's score is at least the Relaxed winner's
 // The sim is stepped with __SSP__.advance (60 Hz frames) so a slow headless GPU does not
 // stretch the wall clock. Prints PASS or FAIL <reason>; exit code 1 on any failure.
-import { launch, openMinigameRound, toolsDir } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const ID = "slingshot_summit";
 const BASE = process.env.SSP_URL ?? "http://127.0.0.1:5177";
@@ -19,14 +20,50 @@ const fail = (msg) => {
   process.exit(1);
 };
 
-const browser = await launch();
+const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
 
+/** Opens the game and runs the splash, countdown and practice to live play. Returns the page. */
 async function openRound(level, { autoplay }) {
-  return openMinigameRound(browser, ID, { level, autoplay, fail, queryAutoplay: true, startClickTimeout: 300 });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  if (level) await page.addInitScript((lv) => localStorage.setItem("ssp.cpuLevel", lv), level);
+  await page.goto(`${BASE}/?seed=7&autoplay=1&audio=0&minigame=${ID}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForFunction(() => !!window.__SSP__, null, { timeout: 20000 });
+  await page.evaluate(() => {
+    window.__SSP__.seed(7);
+    window.__SSP__.startMatch(["pip", "bounce", "glimmer", "tusk"], ["Pip", "Bounce", "Glimmer", "Tusk"]);
+  });
+  // The modules register one after another; give the whole list time to land.
+  let known = false;
+  for (let i = 0; i < 100 && !known; i++) {
+    known = await page.evaluate((id) => (window.__SSP__.state().minigameRules?.catalog ?? []).some((m) => m.id === id), ID);
+    if (!known) await page.waitForTimeout(300);
+  }
+  if (!known) {
+    await page.close();
+    fail("unknown minigame");
+  }
+  await page.evaluate((auto) => {
+    if (auto) window.__SSP__.autoplay(true);
+    window.__SSP__.goto("minigame");
+  }, autoplay);
+
+  // Through the intro card, the splash, the countdown, to live play.
+  let phase = "";
+  for (let i = 0; i < 400 && phase !== "play"; i++) {
+    phase = await page.evaluate(() => window.__SSP__.mgProbe().phase);
+    if (phase === "play") break;
+    if (phase === "") await page.getByText("START MINI GAME").click({ timeout: 300 }).catch(() => {});
+    await page.evaluate(() => window.__SSP__.advance(30));
+    await page.waitForTimeout(30);
+  }
+  if (phase !== "play") fail(`never reached play (phase=${phase || "none"}) level=${level ?? "normal"}`);
+  return { page, errors };
 }
 
 async function playRound(level) {
-  const { page, ctx, errors } = await openRound(level, { autoplay: true });
+  const { page, errors } = await openRound(level, { autoplay: true });
 
   // Step the live round in 10-frame chunks until the game calls finish.
   let frames = 0;
@@ -41,13 +78,13 @@ async function playRound(level) {
   }
   if (!probe?.ranking) fail(`round never finished (level=${level ?? "normal"})`);
   const tel = await page.evaluate(() => window.__SLINGSHOT__ ?? null);
-  await ctx.close();
+  await page.close();
   return { ranking: probe.ranking, frames, tel, errors };
 }
 
 /** A human round: arrow keys aim, Space is the hold. One shot, read back from the game's log. */
 async function humanShot() {
-  const { page, ctx, errors } = await openRound(null, { autoplay: false });
+  const { page, errors } = await openRound(null, { autoplay: false });
   await page.evaluate(() => window.__SSP__.advance(30));
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   await page.evaluate(() => window.__SSP__.advance(30));
@@ -59,7 +96,7 @@ async function humanShot() {
     window.__SSP__.advance(120);
     return window.__SLINGSHOT__;
   });
-  await ctx.close();
+  await page.close();
   return { tel, errors };
 }
 
@@ -158,7 +195,7 @@ await browser.close();
 
 // The camera must not move because of input (fixed camera, no shake).
 // It needs 40 samples in 6 s, which a loaded software-GL box can miss by one: allow one retry.
-const camScript = join(toolsDir, "probe-camera-lock.mjs");
+const camScript = join(dirname(fileURLToPath(import.meta.url)), "probe-camera-lock.mjs");
 let cam = spawnSync("node", [camScript, ID], { encoding: "utf8" });
 process.stdout.write(cam.stdout);
 if (cam.status !== 0 && /only \d+ samples/.test(cam.stdout)) {

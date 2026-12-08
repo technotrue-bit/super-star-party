@@ -7,8 +7,8 @@
  * Reads match state, never writes it, and draws no gameplay rng.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette } from "../config/palette";
+import { celGradient } from "../characters/cel";
 import { match, type TrapKind } from "../core/game";
 import type { BoardScene } from "./boardScene";
 

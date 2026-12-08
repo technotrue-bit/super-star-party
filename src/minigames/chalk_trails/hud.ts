@@ -7,7 +7,7 @@
  *
  * Everything is `pointer-events: none` so it never eats a stroke.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import { RAIN_EVERY } from "./rules";
 
 const CSS = `

@@ -4,7 +4,7 @@
 // and holding an arrow key. Fixed-camera games must stay put (< 0.001); Cake Dash
 // may follow the race but with no step over 0.35 and no reversal over 0.05.
 // A page error during the round fails the game too. Prints PASS camera <id> or FAIL camera <id> ...; exit code 1 on any fail.
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 
 const DEFAULT_IDS = ["balloon_pop", "coin_cannon", "push_of_war", "memory_match", "drum_solo", "pipe_puzzle", "quick_draw", "cake_dash", "slingshot_summit", "pie_flick", "row_rumble", "crank_coaster", "chalk_trails"];
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : DEFAULT_IDS;
@@ -19,7 +19,7 @@ const SAMPLE_MS = 50;
 const SAMPLE_FOR_MS = Number(process.env.CAM_PROBE_MS ?? 6000);
 const MIN_SAMPLES = 40;
 
-const browser = await launch();
+const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
 let failed = false;
 
 async function probe(id) {

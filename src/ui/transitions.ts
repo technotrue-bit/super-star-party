@@ -20,7 +20,7 @@
  * is deferred, last-wins). All pointer-events are restored on completion
  * AND on error (try/finally + a hard cleanup timeout).
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 
 export type WipeKind = "curtain" | "starburst" | "spin";
 

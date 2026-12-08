@@ -6,12 +6,22 @@
  * the heroes up in front of it, MINIGAMES opens the minigame menu. BACK
  * returns to the title. Arrows move, Enter picks, Escape goes back.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { setFreeplay } from "../game/freeplay";
 import { setPartySetup } from "../game/partySetup";
 import { screens, type Screen } from "./screenManager";
+import {
+  deletePartySave,
+  hasAnyPartySave,
+  listPartySaves,
+  loadAndRestorePartySave,
+  setActiveSaveSlot,
+  type PartySaveSlot,
+} from "../game/partySave";
+import { setOnlineMatch } from "../net/mode";
+import type { PopupHandle } from "../ui/popup";
 
 const STYLE_ID = "ssp-mode-styles";
 
@@ -58,6 +68,20 @@ function injectStyles(): void {
     @keyframes sspModeBob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-8px) rotate(4deg)}}
     @keyframes sspModeSpin{to{transform:rotate(360deg)}}
     @media (prefers-reduced-motion:reduce){.ssp-mode-card__icon,.ssp-mode-card::before{animation:none}}
+    .ssp-resume-list{display:flex;flex-direction:column;gap:10px;width:100%;max-width:100%;box-sizing:border-box;max-height:56vh;overflow-y:auto;text-align:left;padding:2px 0}
+    .ssp-resume-slot{display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;background:${palette.white};border:3px solid ${palette.ink};
+      border-radius:16px;padding:10px;box-shadow:0 4px 0 ${palette.ink}}
+    .ssp-resume-slot--empty{opacity:.65;align-items:center;justify-content:center;padding:10px;font-weight:700;color:${palette.inkSoft}}
+    .ssp-resume-top{display:flex;gap:10px;align-items:center;width:100%;min-width:0}
+    .ssp-resume-thumb{width:84px;height:52px;flex:none;border-radius:10px;border:2.5px solid ${palette.ink};
+      object-fit:cover;background:linear-gradient(135deg,${palette.bubble} 0%,${palette.candy} 100%);
+      display:flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}
+    .ssp-resume-info{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}
+    .ssp-resume-board{font-weight:700;font-size:15px;color:${palette.ink};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ssp-resume-turn{font-weight:700;font-size:12px;color:${palette.candyDeep}}
+    .ssp-resume-scores{font-size:11px;font-weight:600;color:${palette.inkSoft};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ssp-resume-actions{display:flex;gap:8px;width:100%}
+    .ssp-resume-actions > button{flex:1 1 0;min-width:0}
   `;
   document.head.appendChild(s);
 }
@@ -68,8 +92,10 @@ interface ModeState {
   _cards?: HTMLButtonElement[];
   _sel?: number;
   _onKey?: (e: KeyboardEvent) => void;
+  _resumePopup?: PopupHandle;
   _highlight(): void;
   _pick(mode: "party" | "minigames"): void;
+  _openPartyResume(): void;
 }
 
 /** Remembered for the session, so BACK from character select lands on the card you chose. */
@@ -149,6 +175,14 @@ const modeImpl: ModeState & Screen = {
     this._highlight();
 
     this._onKey = (e: KeyboardEvent) => {
+      if (this._resumePopup) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          this._resumePopup.destroy();
+          this._resumePopup = undefined;
+        }
+        return;
+      }
       if (["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
         this._sel = 1 - (this._sel ?? 0);
@@ -173,6 +207,12 @@ const modeImpl: ModeState & Screen = {
   _pick(mode) {
     lastMode = mode === "party" ? 0 : 1;
     setFreeplay(mode === "minigames");
+    if (mode === "party" && hasAnyPartySave()) {
+      audio.sfx.play("pop");
+      this._openPartyResume();
+      return;
+    }
+    setActiveSaveSlot(null);
     audio.sfx.play(mode === "party" ? "fanfare.win" : "pop");
     if (mode === "party") {
       ui.confettiBurst(window.innerWidth / 2, window.innerHeight * 0.4, { sound: null, count: 60 });
@@ -180,7 +220,133 @@ const modeImpl: ModeState & Screen = {
     screens.goto("select");
   },
 
+  _openPartyResume() {
+    this._resumePopup?.destroy();
+    const list = document.createElement("div");
+    list.className = "ssp-resume-list";
+
+    const renderSlots = (): void => {
+      list.innerHTML = "";
+      const saves = listPartySaves();
+      saves.forEach((slot: PartySaveSlot | null, idx: number) => {
+        const row = document.createElement("div");
+        row.className = "ssp-resume-slot";
+        row.dataset.saveSlot = String(idx);
+
+        if (!slot) {
+          row.classList.add("ssp-resume-slot--empty");
+          row.textContent = `Slot ${idx + 1} — Empty`;
+          list.appendChild(row);
+          return;
+        }
+
+        const top = document.createElement("div");
+        top.className = "ssp-resume-top";
+
+        if (slot.snapshotDataUrl) {
+          const img = document.createElement("img");
+          img.className = "ssp-resume-thumb";
+          img.src = slot.snapshotDataUrl;
+          img.alt = `${slot.boardName} board snapshot`;
+          top.appendChild(img);
+        } else {
+          const fallback = document.createElement("div");
+          fallback.className = "ssp-resume-thumb";
+          fallback.textContent = "🎲";
+          top.appendChild(fallback);
+        }
+
+        const info = document.createElement("div");
+        info.className = "ssp-resume-info";
+        const board = document.createElement("div");
+        board.className = "ssp-resume-board";
+        board.textContent = `Slot ${idx + 1} · ${slot.boardName}`;
+        const turn = document.createElement("div");
+        turn.className = "ssp-resume-turn";
+        turn.textContent = `Turn ${slot.turn} / ${slot.totalTurns}`;
+        const scores = document.createElement("div");
+        scores.className = "ssp-resume-scores";
+        scores.textContent = slot.summary
+          .map((p) => `${p.name}: ★${p.stars} 🪙${p.coins}`)
+          .join(" · ");
+        info.append(board, turn, scores);
+        top.appendChild(info);
+
+        const actions = document.createElement("div");
+        actions.className = "ssp-resume-actions";
+        const contBtn = ui.button({
+          label: "CONTINUE",
+          kind: "gold",
+          size: "sm",
+          ariaLabel: `Continue saved party in slot ${idx + 1}`,
+          onClick: () => {
+            const restored = loadAndRestorePartySave(idx as 0 | 1 | 2);
+            if (!restored) return;
+            setOnlineMatch(false);
+            this._resumePopup?.destroy();
+            this._resumePopup = undefined;
+            audio.sfx.play("fanfare.win");
+            screens.goto("board");
+          },
+        });
+        const delBtn = ui.button({
+          label: "DELETE",
+          kind: "ghost",
+          size: "sm",
+          ariaLabel: `Delete saved party in slot ${idx + 1}`,
+          onClick: () => {
+            deletePartySave(idx as 0 | 1 | 2);
+            audio.sfx.play("ui.back");
+            if (!hasAnyPartySave()) {
+              this._resumePopup?.destroy();
+              this._resumePopup = undefined;
+            } else {
+              renderSlots();
+            }
+          },
+        });
+        actions.append(contBtn.el, delBtn.el);
+        row.append(top, actions);
+        list.appendChild(row);
+      });
+    };
+
+    renderSlots();
+
+    this._resumePopup = ui.popup({
+      title: "PARTY RESUME",
+      body: "Continue a saved party or start a brand-new game!",
+      content: list,
+      closeOnEsc: true,
+      sound: null,
+      buttons: [
+        {
+          label: "START NEW PARTY",
+          kind: "primary",
+          onClick: () => {
+            this._resumePopup?.destroy();
+            this._resumePopup = undefined;
+            setActiveSaveSlot(null);
+            audio.sfx.play("fanfare.win");
+            ui.confettiBurst(window.innerWidth / 2, window.innerHeight * 0.4, { sound: null, count: 60 });
+            screens.goto("select");
+          },
+        },
+        {
+          label: "BACK",
+          kind: "ghost",
+          onClick: () => {
+            this._resumePopup?.destroy();
+            this._resumePopup = undefined;
+          },
+        },
+      ],
+    });
+  },
+
   exit() {
+    this._resumePopup?.destroy();
+    this._resumePopup = undefined;
     if (this._onKey) window.removeEventListener("keydown", this._onKey);
     this._onKey = undefined;
     this._back?.destroy();

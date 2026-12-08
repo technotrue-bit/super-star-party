@@ -1,10 +1,10 @@
 /**
  * SUPER STAR PARTY — shared UI stylesheet.
  * Injected exactly once, id "ssp-ui-styles". All colors come from
- * packages/shared/src/palette.ts (single source of truth). All animations animate
+ * src/config/palette.ts (single source of truth). All animations animate
  * transform/opacity only (GPU-friendly). No external assets.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 
 let injected = false;
 

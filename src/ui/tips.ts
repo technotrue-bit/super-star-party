@@ -10,7 +10,7 @@
  *
  * Presentation only: listens to bus events, never touches match state.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { settings } from "../config/settings";
 import { bus } from "../core/events";
 import { match } from "../core/game";
@@ -176,7 +176,99 @@ function localSeat(): number {
 export interface TipsHandle {
   /** Show a tip now (if it is new and tips are on). */
   show(id: TipId): void;
+  /** Show a presentation-only mid-game mistake/idle reminder (rate-limited, never for CPUs). */
+  remind(id: ReminderId): void;
   dispose(): void;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Mid-game tutorial reminders (configurable, rate-limited)          */
+/* ------------------------------------------------------------------ */
+
+export type ReminderId =
+  | "unused_items"
+  | "skipped_star"
+  | "roll_idle"
+  | "fork_idle";
+
+export interface ReminderDef {
+  id: ReminderId;
+  icon: string;
+  title: string;
+  text: string;
+  /** Minimum turns between repeats of this reminder in one match. */
+  cooldownTurns: number;
+  /** Maximum times this reminder may appear in a single match. */
+  maxPerMatch: number;
+}
+
+/**
+ * Configurable mid-game tutorial reminder registry.
+ * Presentation-only: fires for local human players only (never CPUs or autoplay),
+ * never blocks input, never draws from rng.ts, and respects the pause-menu Tips toggle.
+ */
+export const TUTORIAL_REMINDERS: Record<ReminderId, ReminderDef> = {
+  unused_items: {
+    id: "unused_items",
+    icon: "🎒",
+    title: "Items ready!",
+    text: "You have usable items in your bag! Tap one above ROLL before throwing your dice — it won't end your turn.",
+    cooldownTurns: 2,
+    maxPerMatch: 2,
+  },
+  skipped_star: {
+    id: "skipped_star",
+    icon: "⭐",
+    title: "Don't miss the Star!",
+    text: `Stars win the party! You had enough coins (${settings.starCost}+) to buy a Star at the Grand Prize Balloon.`,
+    cooldownTurns: 2,
+    maxPerMatch: 2,
+  },
+  roll_idle: {
+    id: "roll_idle",
+    icon: "🎲",
+    title: "Ready to roll?",
+    text: "It's your turn! Tap the gold ROLL! button (or press Space) to throw your 3 dice.",
+    cooldownTurns: 2,
+    maxPerMatch: 2,
+  },
+  fork_idle: {
+    id: "fork_idle",
+    icon: "🔀",
+    title: "Choose your route!",
+    text: "Tap STAY or BRANCH to pick which way to go at this junction.",
+    cooldownTurns: 2,
+    maxPerMatch: 2,
+  },
+};
+
+const reminderCounts = new Map<ReminderId, number>();
+const reminderLastTurn = new Map<ReminderId, number>();
+let activeTipsHandle: TipsHandle | null = null;
+
+/** Reset per-match reminder cooldowns (call on fresh match start). */
+export function resetRemindersForMatch(): void {
+  reminderCounts.clear();
+  reminderLastTurn.clear();
+}
+
+/**
+ * Trigger a mid-game tutorial reminder for the local human player.
+ * Safe no-op if tips are disabled, autoplay is active, or cooldown hasn't elapsed.
+ */
+export function showReminder(id: ReminderId, playerId?: number): boolean {
+  if (!tipsEnabled() || isAutoplay()) return false;
+  if (playerId !== undefined && playerId !== localSeat()) return false;
+  const def = TUTORIAL_REMINDERS[id];
+  if (!def) return false;
+  const shown = reminderCounts.get(id) ?? 0;
+  if (shown >= def.maxPerMatch) return false;
+  const lastTurn = reminderLastTurn.get(id) ?? -99;
+  if (match.turn - lastTurn < def.cooldownTurns) return false;
+  reminderCounts.set(id, shown + 1);
+  reminderLastTurn.set(id, match.turn);
+  activeTipsHandle?.remind(id);
+  return true;
 }
 
 /**
@@ -186,7 +278,8 @@ export interface TipsHandle {
 export function installTips(): TipsHandle {
   injectStyles();
   const seen = readSeen();
-  const queue: TipId[] = [];
+  type CardEntry = { key: string; label: string; icon: string; title: string; text: string };
+  const queue: CardEntry[] = [];
   let showing: HTMLElement | null = null;
   let hideTimer: number | null = null;
   let disposed = false;
@@ -205,17 +298,17 @@ export function installTips(): TipsHandle {
 
   const next = (): void => {
     if (disposed || showing) return;
-    const id = queue.shift();
-    if (!id) return;
-    const tip = tipText(id);
+    const entry = queue.shift();
+    if (!entry) return;
     const el = document.createElement("div");
     el.className = "ssp-tip";
-    el.dataset.sspTip = id;
+    el.dataset.sspTip = entry.key;
     el.setAttribute("role", "status");
-    el.innerHTML = `<div class="ssp-tip__icon" aria-hidden="true"></div><div class="ssp-tip__body"><div class="ssp-tip__label">TIP</div><div class="ssp-tip__title"></div><div class="ssp-tip__text"></div></div><div class="ssp-tip__x" aria-label="Close tip">✕</div>`;
-    (el.querySelector(".ssp-tip__icon") as HTMLElement).textContent = tip.icon;
-    (el.querySelector(".ssp-tip__title") as HTMLElement).textContent = tip.title;
-    (el.querySelector(".ssp-tip__text") as HTMLElement).textContent = tip.text;
+    el.innerHTML = `<div class="ssp-tip__icon" aria-hidden="true"></div><div class="ssp-tip__body"><div class="ssp-tip__label"></div><div class="ssp-tip__title"></div><div class="ssp-tip__text"></div></div><div class="ssp-tip__x" aria-label="Close tip">✕</div>`;
+    (el.querySelector(".ssp-tip__label") as HTMLElement).textContent = entry.label;
+    (el.querySelector(".ssp-tip__icon") as HTMLElement).textContent = entry.icon;
+    (el.querySelector(".ssp-tip__title") as HTMLElement).textContent = entry.title;
+    (el.querySelector(".ssp-tip__text") as HTMLElement).textContent = entry.text;
     el.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
       hide();
@@ -228,11 +321,22 @@ export function installTips(): TipsHandle {
 
   const show = (id: TipId): void => {
     if (disposed || !tipsEnabled() || isAutoplay()) return;
-    if (seen.has(id) || queue.includes(id)) return;
+    if (seen.has(id) || queue.some((q) => q.key === id)) return;
     seen.add(id);
     writeSeen(seen);
     if (queue.length >= 3) return; // never pile up a backlog
-    queue.push(id);
+    const tip = tipText(id);
+    queue.push({ key: id, label: "TIP", icon: tip.icon, title: tip.title, text: tip.text });
+    next();
+  };
+
+  const remind = (id: ReminderId): void => {
+    if (disposed || !tipsEnabled() || isAutoplay()) return;
+    const key = `reminder-${id}`;
+    if (queue.some((q) => q.key === key) || queue.length >= 2) return;
+    const def = TUTORIAL_REMINDERS[id];
+    if (!def) return;
+    queue.push({ key, label: "REMINDER", icon: def.icon, title: def.title, text: def.text });
     next();
   };
 
@@ -268,10 +372,12 @@ export function installTips(): TipsHandle {
     }),
   ];
 
-  return {
+  const handle: TipsHandle = {
     show,
+    remind,
     dispose() {
       disposed = true;
+      if (activeTipsHandle === handle) activeTipsHandle = null;
       for (const off of offs) off();
       if (hideTimer !== null) window.clearTimeout(hideTimer);
       showing?.remove();
@@ -279,4 +385,6 @@ export function installTips(): TipsHandle {
       queue.length = 0;
     },
   };
+  activeTipsHandle = handle;
+  return handle;
 }

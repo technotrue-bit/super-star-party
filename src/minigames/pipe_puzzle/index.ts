@@ -30,10 +30,10 @@ import {
   type MinigameContext,
 } from "../framework";
 import { box as frameBox, frameMinigame, type FrameSpec } from "../framing";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import { isAutoplay } from "../../core/debug";
 import { mulberry32 } from "../../core/rng";
-import { viewportSize } from "@ssp/shared/viewport";
+import { viewportSize } from "../../ui/viewport";
 import {
   ENTRY_ROW,
   ROUND_TIME,

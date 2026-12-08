@@ -24,9 +24,9 @@ import * as THREE from "three";
 import { automatedSeatIds, cpuSkill, isLocalPlayer, isPracticeBeat, type Minigame, type MinigameContext } from "../framework";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../../config/palette";
 import { isAutoplay } from "../../core/debug";
-import type { Character } from "@ssp/shared/characters/characterFactory";
+import type { Character } from "../../characters/characterFactory";
 import {
   GEM_COLORS,
   buildGem,

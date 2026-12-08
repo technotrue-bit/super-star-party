@@ -7,8 +7,8 @@
  * gameplay rng: the few "random" looks come from a fixed local generator.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 import { HALF_D, HALF_W, SEATS, type Pt, type Snail } from "./rules";
 
 /* ------------------------------------------------------------------ */

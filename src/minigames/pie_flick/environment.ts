@@ -15,8 +15,8 @@
  * function of the clock handed to `update`.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 import {
   COUNTER_END,
   COUNTER_HALF_NEAR,

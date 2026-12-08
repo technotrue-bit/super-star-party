@@ -11,14 +11,14 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { settings } from "../config/settings";
 import { match, playerController, startMatch, rollForTurnOrder } from "../core/game";
 import { playerLabel, labelDoes } from "../ui/labels";
 import { setOnlineMatch } from "../net/mode";
 import { rng, ease } from "../core/rng";
 import { bus } from "../core/events";
-import { roster, MATCH_SEATS } from "@ssp/shared/characters/roster";
+import { roster, MATCH_SEATS } from "../characters/roster";
 import { audio } from "../audio/audioEngine";
 import { ui, queue } from "../ui/kit";
 import { setAutoplay } from "../core/debug";
@@ -34,7 +34,7 @@ import { distanceTo } from "../board/boardGraph";
 import { createMoveCountdown, type MoveCountdown } from "../ui/moveCountdown";
 import { createPrizeHint, type PrizeHint } from "../ui/prizeHint";
 import { seaReport } from "../game/seaReport";
-import { setHudViewReader, type HudView } from "../core/debug";import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
+import { setHudViewReader, type HudView } from "../core/debug";import { createCharacter, type Character } from "../characters/characterFactory";
 import { createTurnLoop, PLAYER_OFFSETS, type DiceView, type TurnLoop } from "../game/turnLoop";
 import { createDie3d, type Die3DHandle } from "../ui/die3d";
 import { createPauseOverlay, makePauseButton } from "./pauseMenu";
@@ -42,11 +42,17 @@ import type { PauseOverlayHandle } from "./pauseMenu";
 import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
 import { openShop } from "./shopScreen";
-import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
+import { onViewportChange, viewportSize } from "../ui/viewport";
 import { createMapLook, type MapLook } from "../ui/mapLook";
 import { createOrbMarkers, type OrbMarkers } from "../board/orbProp";
-import { installTips, type TipsHandle } from "../ui/tips";
+import { installTips, resetRemindersForMatch, type TipsHandle } from "../ui/tips";
 import { applyCameraShots } from "../board/lively/shots";
+import {
+  captureBoardSnapshotDataUrl,
+  deletePartySave,
+  getActiveSaveSlot,
+  saveCurrentPartyToSlot,
+} from "../game/partySave";
 
 /* ------------------------------------------------------------------ */
 /*  Scoped styles (injected once; every color from the palette)        */
@@ -522,9 +528,12 @@ const boardScreenImpl: BoardScreenState & Screen = {
     this._camSoftT = 0;
     this._orbMarkers = createOrbMarkers(board);
     this._tips?.dispose();
+    if (match.turn === 1 && !match.startCoinsDealt) resetRemindersForMatch();
     this._tips = installTips();
     // Lively time of day snaps to this turn's look before the first frame.
     board.setTimeOfDay(match.turn, match.totalTurns);
+    board.setWanderingBalloon(match.players.length > 0 ? match.wanderingBalloonPos : null);
+    board.setFixedBalloonsSwapped(match.fixedBalloonsSwapped);
 
     // 3D pipped die — arcs, tumbles, lands on the sim's face.
     // Falls back to the DOM die if the 3D die throws.
@@ -547,12 +556,12 @@ const boardScreenImpl: BoardScreenState & Screen = {
       }
     }
 
-    // ---- characters at the board's start space (2x2 stand-off grid) ----
-    const start = board.spaceWorldPos(boardDef.startIndex);
+    // ---- characters at their current match space (start on fresh match, saved space on resume) ----
     this._chars = match.players.map((p, i) => {
       const off = PLAYER_OFFSETS[i] ?? [0, 0];
+      const spPos = board.spaceWorldPos(p.space ?? boardDef.startIndex);
       const ch = createCharacter(p.kind);
-      ch.group.position.set(start.x + off[0], start.y, start.z + off[1]);
+      ch.group.position.set(spPos.x + off[0], spPos.y, spPos.z + off[1]);
       ch.group.scale.setScalar(0.92);
       ch.setFacing(Math.PI / 4 + i);
       ch.anim.idle();
@@ -618,9 +627,13 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // ---- pause overlay (lives over the board, freezes on open) ----
     this._pause = createPauseOverlay({
       onResume: () => this._closePause(),
-      onQuit: () => {
+      onQuit: (saveSlot) => {
         this._pause?.close();
         this._unfreezeAutoplay = false;
+        if (saveSlot !== null && !onlineMatch() && match.players.length > 0 && match.phase !== "ended" && match.phase !== "results") {
+          const snap = captureBoardSnapshotDataUrl(world.renderer, world.scene, world.camera);
+          saveCurrentPartyToSlot(saveSlot, snap);
+        }
         this.exit();
         screens.goto("title");
       },
@@ -670,14 +683,14 @@ const boardScreenImpl: BoardScreenState & Screen = {
         die.classList.remove("ssp-die--tumble", "ssp-die--slam");
         dieFace.textContent = "?";
       },
-      tumble() {
-        dieFace.textContent = "?";
+      tumble(count = 3) {
+        dieFace.textContent = "?".repeat(Math.max(1, Math.min(6, count)));
         die.classList.remove("ssp-die--slam");
         die.classList.add("ssp-die--tumble");
       },
-      setFace(n: number) {
+      setFace(n: number | readonly number[]) {
         die.classList.remove("ssp-die--tumble");
-        dieFace.textContent = String(n);
+        dieFace.textContent = Array.isArray(n) ? n.join("+") : String(n);
         die.classList.add("ssp-die--slam");
         try {
           dieFace.animate(
@@ -693,10 +706,10 @@ const boardScreenImpl: BoardScreenState & Screen = {
           /* WAAPI unavailable — die still lands */
         }
       },
-      hover() {
-        // 2D fallback: just show the ? card (no floating 3D)
+      hover(_pid: number, count = 3) {
+        // 2D fallback: show ? placeholders for all dice about to be thrown
         die.style.display = "flex";
-        dieFace.textContent = "?";
+        dieFace.textContent = "?".repeat(Math.max(1, Math.min(6, count)));
         die.classList.remove("ssp-die--slam");
       },
     };
@@ -1010,7 +1023,11 @@ const boardScreenImpl: BoardScreenState & Screen = {
         this._loop?.start();
       }, delay + 150);
     };
-    if (match.orderRolls.length > 0 && match.turn === 1) {
+    const wasResumed = match.resumedFromSave === true;
+    if (wasResumed) {
+      match.resumedFromSave = false;
+      this._loop?.start();
+    } else if (match.orderRolls.length > 0 && match.turn === 1 && !match.startCoinsDealt) {
       // Match-start flyover over the island first (menu starts only; never
       // under autoplay, ?speed, reduced motion, or online play). ?intro=1
       // forces it, ?intro=0 turns it off.
@@ -1246,6 +1263,11 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // leaving the board must never freeze the next match's balloon.
     const starCeremonyOn = this._loop?.starCeremonyActive === true;
     if (!starCeremonyOn) this._board?.setPrizeBalloon(match.players.length > 0 ? match.starBalloonPos : null);
+    this._board?.setWanderingBalloon(match.players.length > 0 ? match.wanderingBalloonPos : null);
+    this._board?.setFixedBalloonsSwapped(match.fixedBalloonsSwapped);
+    if (this._chars && this._chars.length > 0) {
+      this._board?.setPlayerWorldPositions(this._chars.map((c) => c.group.position));
+    }
     this._board?.update(dt);
     this._orbMarkers?.update(dt);
     for (const ch of this._chars ?? []) ch.update(dt);
@@ -1483,6 +1505,8 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // The turn loop sets phase='ended' after the final round + bonus stars.
     if (match.phase === "ended" && !this._finaleShown) {
       this._finaleShown = true;
+      const boundSlot = getActiveSaveSlot();
+      if (boundSlot !== null) deletePartySave(boundSlot);
       screens.goto("finale");
     }
   },

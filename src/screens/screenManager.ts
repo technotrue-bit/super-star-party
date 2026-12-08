@@ -6,8 +6,6 @@
 import { bus } from "../core/events";
 import { playWipe, peekWipeKind, type WipeKind } from "../ui/transitions";
 
-export type BootPhase = "booting" | "ready" | "playing";
-
 export interface Screen {
   id: string;
   enter(): void;
@@ -19,13 +17,16 @@ export interface Screen {
 class ScreenManager {
   private registry = new Map<string, Screen>();
   private _current: Screen | null = null;
-  private _phase: BootPhase = "booting";
+  private _entered = false;
 
   /** True while a wipe is in progress (covering/uncovering). */
   private _wiping = false;
 
   /** Deferred goto target — set if goto() is called mid-wipe (last wins). */
   private _pendingGoto: string | null = null;
+
+  /** True only for the very first goto() — the boot render skips the wipe. */
+  private _bootDone = false;
 
   /** Loads the screens that arrive after the title (see main.ts). Null when everything loaded at boot. */
   private _deferredLoader: (() => Promise<unknown>) | null = null;
@@ -53,6 +54,7 @@ class ScreenManager {
 
   register(screen: Screen): void {
     this.registry.set(screen.id, screen);
+    if (!this._current && screen.id === "title") this._current = screen;
   }
 
   /**
@@ -76,17 +78,18 @@ class ScreenManager {
       console.warn(`[screens] unknown screen "${id}"`);
       return;
     }
-    if (this._current === next && this._phase !== "booting") return;
+    if (this._current === next && this._entered) return;
 
     // Boot render: skip the wipe, just enter immediately.
-    if (this._phase === "booting") {
+    if (!this._bootDone) {
+      this._bootDone = true;
+      if (this._current && this._entered) this._current.exit();
       this._current = next;
       next.enter();
-      this._phase = "ready";
+      this._entered = true;
       bus.emit("screen:change", { from: this._current?.id ?? "none", to: id });
       return;
     }
-    this._phase = "playing";
 
     // Re-entrancy guard: a goto during a wipe supersedes any earlier pending
     // target but lets the in-flight wipe finish first.
@@ -106,9 +109,10 @@ class ScreenManager {
 
     playWipe({
       onCover() {
-        if (outgoing) outgoing.exit();
+        if (outgoing && self._entered) outgoing.exit();
         self._current = incoming;
         incoming.enter();
+        self._entered = true;
         bus.emit("screen:change", { from: fromId, to: id });
       },
       onDone() {
@@ -123,14 +127,16 @@ class ScreenManager {
   }
 
   /**
-   * The screen on show. "none" until the first goto() has entered one.
+   * The screen on show. "none" until the first goto() has entered one: the title
+   * is pre-registered as _current, but nothing is showing until the boot render.
    */
   get current(): string {
-    return this._phase === "booting" ? "none" : (this._current?.id ?? "none");
+    return this._entered ? (this._current?.id ?? "none") : "none";
   }
 
-  get phase(): BootPhase {
-    return this._phase;
+  /** True once the first goto() has entered a screen (the wipe-free boot render). */
+  get booted(): boolean {
+    return this._bootDone;
   }
 
   /** The wipe kind that the next goto will use (QA/preview aid). */
@@ -147,22 +153,26 @@ class ScreenManager {
   resetForTest(): void {
     this.registry.clear();
     this._current = null;
-    this._phase = "booting";
+    this._entered = false;
     this._wiping = false;
     this._pendingGoto = null;
+    this._bootDone = false;
     this._deferredLoader = null;
     this._deferredRun = null;
     this._deferredSettled = false;
   }
 
+  // Only an entered screen is driven. The title is pre-registered as
+  // _current before boot, and frames run while the other screen chunks are
+  // still loading: ticking it then let its camera code move the shared
+  // camera's near plane out to the far orbit (~28 units) with nothing to put
+  // it back, so a later screen (Pick a Hero) drew nothing closer than that.
   update(dt: number): void {
-    if (this._phase === "booting") return;
-    this._current?.update(dt);
+    if (this._entered) this._current?.update(dt);
   }
 
   render(): void {
-    if (this._phase === "booting") return;
-    this._current?.render();
+    if (this._entered) this._current?.render();
   }
 
   /** Screens that exist (debug/QA aid). */

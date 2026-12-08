@@ -8,8 +8,8 @@
  * stay untouched; dispose() releases every geometry/material we made.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 
 /** Rim wall inner radius (world units). */
 export const ARENA_R = 7.2;

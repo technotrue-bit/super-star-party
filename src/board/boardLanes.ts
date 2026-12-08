@@ -25,7 +25,7 @@
  */
 import * as THREE from "three";
 import { settings } from "../config/settings";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";
 
@@ -351,20 +351,75 @@ function foldOpen(F: Layer, T: Layer, roots: Pt[], k0: number, r0: number, r1: n
  * sand fades out, so linear filtering and mipmaps never pull a dark fringe
  * in from transparent texels.
  */
-function shade(F: Layer, W: number, H: number, h: number, trim: number, edge: number): Uint8Array {
+function themeColors(theme: BoardDef["theme"]): {
+  core: [number, number, number];
+  trim: [number, number, number];
+  accentA: [number, number, number];
+  accentB: [number, number, number];
+} {
+  if (theme === "carnival") {
+    const sand = rgb(palette.path);
+    const edge = rgb(palette.pathEdge);
+    return {
+      core: sand,
+      trim: [
+        Math.round(sand[0] + (edge[0] - sand[0]) * 0.6),
+        Math.round(sand[1] + (edge[1] - sand[1]) * 0.6),
+        Math.round(sand[2] + (edge[2] - sand[2]) * 0.6),
+      ],
+      accentA: rgb(palette.leaf),
+      accentB: rgb(palette.leafDeep),
+    };
+  }
+  if (theme === "cruise") {
+    return {
+      core: rgb("#DFBC82"),
+      trim: rgb("#B88940"),
+      accentA: rgb("#C69B5B"),
+      accentB: rgb("#F6E7C1"),
+    };
+  }
+  if (theme === "mall") {
+    return {
+      core: rgb("#FFEAF4"),
+      trim: rgb("#FF85B3"),
+      accentA: rgb("#FFD2E7"),
+      accentB: rgb("#FFFFFF"),
+    };
+  }
+  // Downtown: clean urban stone/slate pavement lane (no carnival leaves).
+  return {
+    core: rgb("#B8BCC6"),
+    trim: rgb("#7E8492"),
+    accentA: rgb("#C8CCD6"),
+    accentB: rgb("#9AA0AE"),
+  };
+}
+
+function shade(
+  F: Layer,
+  W: number,
+  H: number,
+  h: number,
+  trim: number,
+  edge: number,
+  theme: BoardDef["theme"],
+): Uint8Array {
   const W2 = F.W;
   const H2 = F.H;
   const fd = F.d2;
-  const sand = rgb(palette.path);
-  // Full pathEdge reads muddy once it is half-blended over the grass; stop partway.
-  const trimC = rgb(palette.pathEdge).map((v, i) => sand[i] + (v - sand[i]) * 0.6);
+  const tc = themeColors(theme);
+  const sand = tc.core;
+  const trimC = tc.trim;
+  const accA = tc.accentA;
+  const accB = tc.accentB;
   const data = new Uint8Array(W * H * 4);
   const px = new Uint32Array(data.buffer);
   // Pixels are written as one Uint32 each, in the platform's byte order.
   const le = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
   const pack = (r: number, g: number, b: number, a: number): number =>
     le ? (r | (g << 8) | (b << 16) | (a << 24)) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
-  px.fill(pack(Math.round(trimC[0]), Math.round(trimC[1]), Math.round(trimC[2]), 0));
+  px.fill(pack(trimC[0], trimC[1], trimC[2], 0));
   const IN = pack(sand[0], sand[1], sand[2], 255);
   const c0 = h - 0.1;
   const c1 = h + trim;
@@ -385,20 +440,58 @@ function shade(F: Layer, W: number, H: number, h: number, trim: number, edge: nu
   const inv = N / (edge - c0);
   const edge2 = edge * edge;
   const c02 = c0 * c0;
-  // Walk half-res cells (k..k+1) x (m..m+1); each holds full texels
-  // i = 2k+1, 2k+2 and j = 2m+1, 2m+2 at blend weights 3/4 and 1/4. The blend
-  // never leaves the corners' range, so all-far cells are skipped and
-  // all-core cells are filled flat; only cells across the soft band blend.
+
+  // Deterministic coordinate hash for subtle per-board surface texture (zero rng).
   const put = (j: number, i: number, d: number): void => {
-    if (d < edge && j < H && i < W) px[j * W + i] = d <= c0 ? IN : lut[((d - c0) * inv + 0.5) | 0];
+    if (d >= edge || j >= H || i >= W) return;
+    if (d <= c0) {
+      if (theme === "mall") {
+        // Glossy pastel checkerboard tile sheen on Bubble Gum Mall walkways
+        const tile = (((i >> 4) + (j >> 4)) & 1) === 0;
+        const seam = (i & 15) === 0 || (j & 15) === 0;
+        const col = seam ? accB : tile ? sand : accA;
+        px[j * W + i] = pack(col[0], col[1], col[2], 255);
+      } else if (theme === "cruise") {
+        // Teak deck plank joints along the promenade
+        const seam = (i % 14) === 0 || ((j + ((i / 14) | 0) * 19) % 42 === 0);
+        const col = seam ? accA : sand;
+        px[j * W + i] = pack(col[0], col[1], col[2], 255);
+      } else if (theme === "carnival") {
+        // Warm sun-dappled garden trail with gentle pebble/leaf flecks near the rim
+        const wave = Math.sin(i * 0.19 + j * 0.13) * Math.cos(i * 0.11 - j * 0.21);
+        if (d > c0 - 0.26 && wave > 0.42) {
+          const col = wave > 0.68 ? accB : accA;
+          px[j * W + i] = pack(col[0], col[1], col[2], 255);
+        } else {
+          px[j * W + i] = IN;
+        }
+      } else {
+        // Downtown clean urban pavement with crisp subtle paving joints
+        const seam = (i % 24) === 0 || (j % 24) === 0;
+        const col = seam ? accB : sand;
+        px[j * W + i] = pack(col[0], col[1], col[2], 255);
+      }
+      return;
+    }
+    if (theme === "carnival" && d < a0 + 0.16) {
+      // Leafy scalloped foliage border framing the Fizzy Fairground garden trail
+      const leafWave = Math.sin(i * 0.24 + j * 0.17) * Math.sin(i * 0.15 - j * 0.26);
+      if (leafWave > 0.18) {
+        const al = Math.round((1 - smooth(a0, edge, d)) * 255);
+        const col = leafWave > 0.52 ? accB : accA;
+        px[j * W + i] = pack(col[0], col[1], col[2], al);
+        return;
+      }
+    }
+    px[j * W + i] = lut[((d - c0) * inv + 0.5) | 0];
   };
+
   for (let m = 0; m + 1 < H2; m++) {
     const lo = Math.min(F.lo[m], F.lo[m + 1]);
     const hi = Math.min(W2 - 2, Math.max(F.hi[m], F.hi[m + 1]));
     const ra = m * W2;
     const rb = ra + W2;
     for (let k = Math.max(0, lo - 1); k <= hi; k++) {
-      // Classify on distance^2; take roots only for cells that blend.
       let p00 = fd[ra + k];
       let p01 = fd[ra + k + 1];
       let p10 = fd[rb + k];
@@ -407,25 +500,18 @@ function shade(F: Layer, W: number, H: number, h: number, trim: number, edge: nu
       const j = 2 * m + 1;
       const i = 2 * k + 1;
       if (p00 <= c02 && p01 <= c02 && p10 <= c02 && p11 <= c02) {
-        if (j + 1 < H && i + 1 < W) {
-          px[j * W + i] = IN;
-          px[j * W + i + 1] = IN;
-          px[(j + 1) * W + i] = IN;
-          px[(j + 1) * W + i + 1] = IN;
-        } else {
-          put(j, i, 0);
-          put(j, i + 1, 0);
-          put(j + 1, i, 0);
-          put(j + 1, i + 1, 0);
-        }
+        put(j, i, 0);
+        put(j, i + 1, 0);
+        put(j + 1, i, 0);
+        put(j + 1, i + 1, 0);
         continue;
       }
       p00 = Math.sqrt(p00);
       p01 = Math.sqrt(p01);
       p10 = Math.sqrt(p10);
       p11 = Math.sqrt(p11);
-      const a0r = 0.75 * p00 + 0.25 * p01; // row m, near k
-      const a1r = 0.25 * p00 + 0.75 * p01; // row m, near k+1
+      const a0r = 0.75 * p00 + 0.25 * p01;
+      const a1r = 0.25 * p00 + 0.75 * p01;
       const b0r = 0.75 * p10 + 0.25 * p11;
       const b1r = 0.25 * p10 + 0.75 * p11;
       put(j, i, 0.75 * a0r + 0.25 * b0r);
@@ -562,7 +648,7 @@ function bakeLanes(def: BoardDef): LaneBake {
     foldOpen(field, tmp, o.roots, k0, r0, r1);
   }
 
-  const data = shade(field, W, H, h, B.laneTrim, edge);
+  const data = shade(field, W, H, h, B.laneTrim, edge, def.theme);
   return { data, W, H, minX, maxX, minZ, maxZ };
 }
 

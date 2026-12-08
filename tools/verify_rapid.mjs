@@ -1,5 +1,5 @@
 // Rapid-capture frames to catch the +2 gold popup; report top candidates.
-import { launch } from "./lib/browser.mjs";
+import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import fs from 'fs';
 import path from 'path';
@@ -45,7 +45,7 @@ function goldBlobStats(buf) {
 }
 
 async function main() {
-  const browser = await launch({ headless: true });
+  const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 700 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('PAGEERROR', String(e)));

@@ -26,12 +26,13 @@
  *   SSP_URL=http://127.0.0.1:5181 node tools/probe-board-cruise.mjs
  *   SSP_SKIP_GOLDEN=1 skips part 2.
  */
-import { launch, repoRoot } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
-const ROOT = repoRoot;
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Seeds re-picked when the Sea Report and the sea happenings changed this board's
 // play: through turn 8, 1 takes lanes 4,9,42,63; 2 takes 9,31,36,66,79; 4 takes
 // 9,31,65 (9 of 13 together). The old pair 4,5 now reaches only 4.
@@ -44,7 +45,7 @@ const check = (ok, msg) => {
   if (!ok) fails.push(msg);
 };
 
-const browser = await launch();
+const browser = await chromium.launch();
 try {
   // ---- Part 1 ----------------------------------------------------------------
   console.log("1. Cruise Ship graph (static)");

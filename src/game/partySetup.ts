@@ -7,7 +7,7 @@
  * (startMatch reads the saved board rule then) and plays the jump into the
  * board.
  */
-import type { SeatController } from "@ssp/shared/seat";
+import type { SeatController } from "../core/seat";
 
 export interface PartySetup {
   kinds: string[];

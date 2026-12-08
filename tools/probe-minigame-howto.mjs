@@ -17,7 +17,7 @@
  *   <game id>     only that START card case
  * Prints PASS or FAIL <what>; exit code 1 on any fail.
  */
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
 const OUT = "tools/critic/frames/howto";
@@ -85,7 +85,7 @@ const labPads = asked.length === 0 || asked.includes("control_lab")
   ? (padArgs.length ? padArgs : Object.keys(PADS))
   : padArgs;
 
-const browser = await launch();
+const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 180)));

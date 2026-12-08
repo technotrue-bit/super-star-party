@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import type { StampKind } from "../core/game";
 import { settings } from "../config/settings";
 import type { BoardTextures } from "./boardTextures";
@@ -643,6 +643,72 @@ export function buildGrandPrizeBalloon(kit: BoardTextures): Prop {
       bob.position.y = Math.sin(t * B.balloonSway) * 0.1;
       bob.rotation.z = Math.sin(t * B.balloonSway * 0.8) * 0.06;
       star.rotation.y = t * B.starSpinSpeed;
+    },
+  };
+}
+
+/**
+ * Wandering Minigame Balloon (0 coins): bright cyan/bubblegum striped party
+ * balloon with a festive spinning ribbon ring, visually distinct from both the
+ * gold Grand Prize Balloon and the fixed 5/10-coin space balloons.
+ */
+export function buildWanderingBalloon(kit: BoardTextures): Prop {
+  const root = new THREE.Group();
+  root.name = "wandering-minigame-balloon";
+  const bob = new THREE.Group();
+
+  const string = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022, 0.022, 0.78, 6),
+    toonMat(kit, palette.ink),
+  );
+  string.position.y = 0.56;
+  bob.add(string);
+
+  const stripes = kit.stripe(palette.bubble, palette.berry);
+  const balloon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.44, 16, 14),
+    toonMat(kit, palette.white, { map: stripes }),
+  );
+  balloon.position.y = 1.3;
+  balloon.castShadow = true;
+  bob.add(balloon);
+  const shell = outline(balloon, 1.07);
+  shell.position.copy(balloon.position);
+  bob.add(shell);
+
+  const knot = new THREE.Mesh(
+    new THREE.ConeGeometry(0.09, 0.13, 6),
+    toonMat(kit, palette.berry),
+  );
+  knot.position.y = 0.88;
+  knot.rotation.x = Math.PI;
+  bob.add(knot);
+
+  // Orbiting mint/sun halo ring so players can spot it immediately on any board
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.045, 8, 22),
+    toonMat(kit, palette.mint),
+  );
+  halo.position.y = 1.3;
+  halo.rotation.x = Math.PI * 0.42;
+  bob.add(halo);
+
+  // Top joystick/dice-like party finial
+  const finial = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.18, 0),
+    toonMat(kit, palette.sun),
+  );
+  finial.position.y = 1.9;
+  bob.add(finial);
+
+  root.add(bob);
+  return {
+    root,
+    update(t: number) {
+      bob.position.y = Math.sin(t * (B.balloonSway * 1.25) + 0.9) * 0.12;
+      bob.rotation.z = Math.sin(t * B.balloonSway + 0.4) * 0.09;
+      halo.rotation.z = t * 1.9;
+      finial.rotation.y = t * 2.4;
     },
   };
 }

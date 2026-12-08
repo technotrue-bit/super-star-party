@@ -7,17 +7,16 @@ import "@fontsource/fredoka/500.css";
 import "@fontsource/fredoka/600.css";
 import "@fontsource/fredoka/700.css";
 import { settings } from "./config/settings";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "./config/palette";
 import { rng } from "./core/rng";
 import { screens } from "./screens/screenManager";
 import { installDebugAPI, tickFrame, tickRender, instrumentRenderer, autoplayTick, isAutoplay } from "./core/debug";
-import { sspLog } from "./core/log";
 import { bus } from "./core/events";
 import { audio, unlock } from "./audio/audioEngine";
-import { fitAppToViewport, onViewportChange, viewportSize } from "@ssp/shared/viewport";
-import { installScreenLock } from "@ssp/shared/screenLock";
+import { fitAppToViewport, onViewportChange, viewportSize } from "./ui/viewport";
+import { installScreenLock } from "./ui/screenLock";
 import { installPostFx, renderPostFx, resizePostFx } from "./render/postFx";
-import { warmPortraits } from "@ssp/shared/characters/portrait";
+import { warmPortraits } from "./characters/portrait";
 
 import "./analytics";
 import { markGameReady } from "./ready";
@@ -123,7 +122,7 @@ function boot(): void {
     // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
     // every screen chunk has loaded. That goto already took the wipe-free first
     // render; going to the boot screen now would wipe it away and cancel it.
-    if (screens.phase === "booting") screens.goto(screen);
+    if (!screens.booted) screens.goto(screen);
   };
   // Deep links used by the test probes (?screen=, ?minigame=, ?autoplay=, ?shop=)
   // need every screen registered before the first goto, same as before this change.
@@ -174,7 +173,7 @@ function boot(): void {
 
   let readySent = false;
   bus.on("screen:change", ({ to }) => {
-    sspLog(`[SSP] screen -> ${to}`);
+    console.log(`[SSP] screen -> ${to}`);
     // The first screen has been entered: two frames later it is drawn and usable.
     if (readySent) return;
     readySent = true;
@@ -203,7 +202,7 @@ function boot(): void {
   // offscreen target, one per idle moment.
   warmPortraits(renderer);
 
-  sspLog(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
+  console.log(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
 }
 
 boot();

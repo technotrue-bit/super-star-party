@@ -14,8 +14,8 @@
  * everything that moves is a function of the clock handed to `update`.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 
 /** Height of the deck's walking surface. */
 export const DECK_Y = 0.9;

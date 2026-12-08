@@ -6,13 +6,15 @@
 import { isCpuLevel, storedCpuLevel, type CpuLevel } from "../config/cpuLevel";
 import { rng } from "./rng";
 import { settings } from "../config/settings";
-import { defaultSeatController, type SeatController } from "@ssp/shared/seat";
+import { defaultSeatController, type SeatController } from "./seat";
 import { resetMinigameTracking } from "../minigames/registry";
 import { assignPlayerPacks, blankPlayedByPack, readPersistedRules, syncPersistedRules } from "../minigames/packRules";
 import { bindLiveRules } from "../minigames/liveRules";
 import { restockShops } from "../game/shopStock";
 import { activeBoard, bindActiveBoard, DEFAULT_BOARD, isBoardId, resolveBoardRule, type BoardId } from "../board/registry";
 import type { CoinMultiplier, MinigamePackId } from "../minigames/packRules";
+import { pickWanderingBalloonStart } from "../game/wanderingBalloon";
+import { computeMallDoubleActive, type MallDoubleMode } from "../game/mallRules";
 
 export type SpaceType =
   | "blue"
@@ -45,6 +47,10 @@ export interface SpaceDef {
   stamp?: StampKind;
   /** Coin price shown on a minigame balloon (5 or 10). Paid on pass and land. */
   balloonCoins?: 5 | 10;
+  /** Optional level index for multi-floor boards like Bubble Gum Mall (1 or 2). */
+  floor?: 1 | 2;
+  /** Optional room label for Bubble Gum Mall shop rooms. */
+  room?: string;
 }
 
 /**
@@ -54,8 +60,12 @@ export interface SpaceDef {
 export interface PlayerItemFx {
   rollBonus: number;
   rollPenalty: number;
-  /** Next dice phase rolls two dice. */
+  /** Mushroom: keeps its classic 2-roll behavior (unchanged by dice overhaul). */
+  mushroomDice: boolean;
+  /** Double Dice: adds 2 more dice (3 + 2 = 5 dice total). */
   doubleDice: boolean;
+  /** Triple Dice: adds 3 more dice (3 + 3 = 6 dice total). */
+  tripleDice: boolean;
   /** Triple this player's pack weight on the next minigame roulette. */
   lucky: boolean;
   /** Next blue space pays one extra coin. */
@@ -68,7 +78,9 @@ export function blankItemFx(): PlayerItemFx {
   return {
     rollBonus: 0,
     rollPenalty: 0,
+    mushroomDice: false,
     doubleDice: false,
+    tripleDice: false,
     lucky: false,
     luckyBlue: false,
     skipTurn: false,
@@ -213,6 +225,23 @@ export interface MatchState {
    * turn loop's first start(), after the turn order, MP-style.
    */
   startCoinsDealt: boolean;
+  /** Current space of the wandering minigame balloon (0-coin free minigame balloon). */
+  wanderingBalloonPos: number;
+  /** True once final turns have swapped fixed minigame_balloon spaces into blue spaces. */
+  fixedBalloonsSwapped: boolean;
+  /** Mall-only 2x red/blue cadence ("every3" default, or "random"). */
+  mallDoubleMode: MallDoubleMode;
+  /** Mall-only: true on turns where red/blue spaces are doubled (±6 instead of ±3). */
+  mallDoubleActive: boolean;
+  /** Mid-round resume context when final-turns wandering balloon triggers an instant minigame. */
+  instantMinigameResume: {
+    turnIdx: number;
+    moverId: number;
+    remainingSteps: number;
+    phase: "moving" | "between" | "turn-start";
+  } | null;
+  /** Transient flag set when restoring a saved Solo Party match from localStorage. */
+  resumedFromSave?: boolean;
 }
 
 function makePlayer(id: number, kind: string, name: string, controller: SeatController, startSpace: number): PlayerState {
@@ -272,6 +301,11 @@ export const match: MatchState = {
   boardId: DEFAULT_BOARD,
   gateOpen: true,
   startCoinsDealt: false,
+  wanderingBalloonPos: -1,
+  fixedBalloonsSwapped: false,
+  mallDoubleMode: "every3",
+  mallDoubleActive: false,
+  instantMinigameResume: null,
 };
 
 bindLiveRules(match);
@@ -328,6 +362,11 @@ export function startMatch(
   match.itemUsedThisTurn = false;
   match.gateOpen = true;
   match.startCoinsDealt = false;
+  match.fixedBalloonsSwapped = false;
+  match.mallDoubleMode = "every3";
+  match.mallDoubleActive = computeMallDoubleActive(def, 1, match.mallDoubleMode);
+  match.instantMinigameResume = null;
+  match.resumedFromSave = false;
 
   // Pull the host's saved rotation onto this match, then deal packs.
   // Local seats keep the human pack; CPU and remote seats draw.
@@ -339,6 +378,25 @@ export function startMatch(
 
   // Round 1 gumball stock. Fixed draw count, same point on every peer.
   restockShops(match);
+
+  // Place the wandering minigame balloon on a legal spot via match rng.
+  match.wanderingBalloonPos = pickWanderingBalloonStart(def, match.starBalloonPos, () => rng.next());
+}
+
+/** Hydrate the live `match` object from a saved Party Resume snapshot. */
+export function restoreMatchState(saved: MatchState): void {
+  const clone = JSON.parse(JSON.stringify(saved)) as MatchState;
+  // Backfill any newly added fields for forward-compatibility.
+  for (const p of clone.players) {
+    p.itemFx = { ...blankItemFx(), ...(p.itemFx ?? {}) };
+  }
+  if (typeof clone.wanderingBalloonPos !== "number") clone.wanderingBalloonPos = -1;
+  if (typeof clone.fixedBalloonsSwapped !== "boolean") clone.fixedBalloonsSwapped = false;
+  if (!clone.mallDoubleMode) clone.mallDoubleMode = "every3";
+  if (typeof clone.mallDoubleActive !== "boolean") clone.mallDoubleActive = false;
+  if (clone.instantMinigameResume === undefined) clone.instantMinigameResume = null;
+  Object.assign(match, clone);
+  match.resumedFromSave = true;
 }
 
 /** Deep snapshot for the debug API / critics. */

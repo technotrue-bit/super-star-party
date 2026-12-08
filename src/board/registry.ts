@@ -9,9 +9,10 @@
 import { fizzyFairground, type BoardDef } from "./boardData";
 import { downtown } from "./boards/downtownData";
 import { cruiseShip } from "./boards/cruiseData";
+import { bubbleGumMall } from "./boards/mallData";
 
 /** Registered board ids. Adding a board = one union member + one BOARDS entry. */
-export type BoardId = "fizzy-fairground" | "downtown" | "cruise-ship";
+export type BoardId = "fizzy-fairground" | "downtown" | "cruise-ship" | "bubble-gum-mall";
 
 export interface BoardEntry {
   /** Graph and gameplay data. */
@@ -48,6 +49,13 @@ export const BOARDS: Record<BoardId, BoardEntry> = {
     blurb: "A party liner at sea: two decks, stairways, lifeboats, and a new Sea Report every round.",
     rev: 2,
   },
+  "bubble-gum-mall": {
+    def: bubbleGumMall,
+    name: "Bubble Gum Mall",
+    short: "Mall",
+    blurb: "A giant 2-floor shopping mall: 64 shops, a Food Court, Glass Balcony, escalators, elevators, and flash sales!",
+    rev: 1,
+  },
 };
 
 export const DEFAULT_BOARD: BoardId = "fizzy-fairground";
@@ -74,6 +82,9 @@ const BOARD_ALIASES: Record<string, string> = {
   cruise: "cruise-ship",
   ship: "cruise-ship",
   "cruise-ship": "cruise-ship",
+  mall: "bubble-gum-mall",
+  bubblegum: "bubble-gum-mall",
+  "bubble-gum-mall": "bubble-gum-mall",
 };
 
 /** Registered ids in BOARDS order. "random" and the seeded pick index into this. */

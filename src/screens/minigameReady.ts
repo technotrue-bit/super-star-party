@@ -10,14 +10,14 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../config/palette";
 import { match } from "../core/game";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
-import { characterColor } from "@ssp/shared/characters/roster";
+import { createCharacter, type Character } from "../characters/characterFactory";
+import { characterColor } from "../characters/roster";
 import { screens, type Screen } from "./screenManager";
-import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
+import { onViewportChange, viewportSize } from "../ui/viewport";
 import { loadMinigame, setPendingMinigame, type Minigame } from "../minigames/framework";
 import { minigameEntry } from "../minigames/registry";
 import { skipNextMinigamePreScreen } from "./minigameScreen";

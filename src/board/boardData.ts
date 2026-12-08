@@ -42,7 +42,7 @@ export interface BoardDef {
    */
   prizeStartRandom?: boolean;
   /** Scenery theme key; boardScene builds the carnival look for "carnival". */
-  theme: "carnival" | "downtown" | "cruise";
+  theme: "carnival" | "downtown" | "cruise" | "mall";
   /**
    * Open fork lanes on "graph" boards: `from` forks into `path`, whose last
    * tile steps onto `to`. Read by the fork popup label and the lane decal
@@ -59,6 +59,17 @@ export interface BoardDef {
    * open edge, so code that ignores the gate sees the board as it starts.
    */
   gate?: { from: number; open: number; closed: number; label: string };
+  /**
+   * Mall-only floor transitions (escalator, elevator, stairs). Absent on all
+   * other boards (Cruise Ship stairways stay completely free and untouched).
+   */
+  transitions?: Array<{
+    from: number;
+    to: number;
+    kind: "escalator" | "elevator" | "stairs";
+    fee: number;
+    label: string;
+  }>;
 }
 
 /** Board-flavoured display text. Text only: types, ids and rules never change. */

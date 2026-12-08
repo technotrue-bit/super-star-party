@@ -13,8 +13,8 @@
  * and the crowd's bounce is a function of time and seat index.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette, hex } from "../../config/palette";
+import { celGradient } from "../../characters/cel";
 import { buildKit, type BoardTextures } from "../../board/boardTextures";
 import {
   buildBalloons,

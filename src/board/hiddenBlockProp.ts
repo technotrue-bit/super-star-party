@@ -11,8 +11,8 @@
  * seeded match is identical with or without a renderer.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { palette } from "../config/palette";
+import { celGradient } from "../characters/cel";
 
 export type HiddenBlockLook = "mystery" | "dice" | "spent";
 export type HiddenBlockReveal = "star" | "item" | "coins";

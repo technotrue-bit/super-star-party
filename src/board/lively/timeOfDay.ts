@@ -7,7 +7,7 @@
  * palette keyframes. The day keyframe is the boot rig in main.ts exactly, so
  * turn 1 looks like a plain board.
  */
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../../config/palette";
 
 export type TimePhase = "day" | "dusk" | "night";
 

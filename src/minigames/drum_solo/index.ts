@@ -24,8 +24,8 @@ import * as THREE from "three";
 import { automatedSeatIds, cpuSkill, isPracticeBeat, localPlayerIndex, type Minigame, type MinigameContext } from "../framework";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { viewportSize } from "@ssp/shared/viewport";
-import { palette, hex } from "@ssp/shared/palette";
+import { viewportSize } from "../../ui/viewport";
+import { palette, hex } from "../../config/palette";
 import { isAutoplay } from "../../core/debug";
 import { buildChart } from "./patterns";
 

@@ -22,11 +22,11 @@ import * as THREE from "three";
 import { contactCpuFrozen, DASH_BURST, DASH_COOLDOWN, DASH_SPEED, dashDirection, isLocalPlayer, isPracticeBeat, localPlayerIndex, stickGround, takeContactPlace, tickTapCooldown, useSimTapClock, type Minigame, type MinigameContext } from "../framework";
 import { ease } from "../../core/rng";
 import { ui } from "../../ui/kit";
-import { viewportSize } from "@ssp/shared/viewport";
+import { viewportSize } from "../../ui/viewport";
 import { box as frameBox, frameMinigame } from "../framing";
-import { characterColor } from "@ssp/shared/characters/roster";
-import { celGradient } from "@ssp/shared/characters/cel";
-import { palette, hex } from "@ssp/shared/palette";
+import { characterColor } from "../../characters/roster";
+import { celGradient } from "../../characters/cel";
+import { palette, hex } from "../../config/palette";
 import { buildCoinField, ARENA_R, type FieldHandle } from "./field";
 import { createBallArena, type BallArena, type XzBody } from "../../physics/contact";
 

@@ -15,7 +15,7 @@
  */
 import { settings } from "../config/settings";
 import { mulberry32 } from "../core/rng";
-import { defaultSeatController, type SeatController } from "@ssp/shared/seat";
+import { defaultSeatController, type SeatController } from "../core/seat";
 import { liveRules, type LiveMatchRules } from "./liveRules";
 import { DEFAULT_BOARD, clearUrlBoardRule, parseBoardRule, urlBoardRule, type BoardRule } from "../board/registry";
 
@@ -73,6 +73,7 @@ export const PACK_OF_MINIGAME: Record<string, MinigamePackId> = {
   row_rumble: "bigtop",
   crank_coaster: "midway",
   chalk_trails: "sideshow",
+  tic_tac_toe: "sideshow",
 };
 
 export const LS_MINIGAME_PACKS = "ssp.minigamePacks";

@@ -18,18 +18,18 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../config/palette";
 import { startMatch } from "../core/game";
 import { setOnlineMatch } from "../net/mode";
-import type { SeatController } from "@ssp/shared/seat";
+import type { SeatController } from "../core/seat";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { roster, MATCH_SEATS, type CharacterKind } from "@ssp/shared/characters/roster";
-import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
-import { isFloater, floatHeight } from "@ssp/shared/characters/anims";
+import { roster, MATCH_SEATS, type CharacterKind } from "../characters/roster";
+import { createCharacter, type Character } from "../characters/characterFactory";
+import { isFloater, floatHeight } from "../characters/anims";
 import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
-import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
+import { onViewportChange, viewportSize } from "../ui/viewport";
 import { mountMatchSettings } from "../ui/packPicker";
 import { setSelectBoundsReader, type SelectBounds, type SelectRect } from "../core/debug";
 import { isFreeplay } from "../game/freeplay";

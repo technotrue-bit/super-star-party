@@ -81,9 +81,16 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   double_dice: {
     key: "double_dice",
     name: "Double Dice",
-    desc: "Roll two dice and move the total!",
+    desc: "Add 2 more dice — roll 5 dice and move the total!",
     price: 8,
     icon: "🎲",
+  },
+  triple_dice: {
+    key: "triple_dice",
+    name: "Triple Dice",
+    desc: "Add 3 more dice — roll 6 dice and move the total!",
+    price: 12,
+    icon: "🎰",
   },
   warp_whistle: {
     key: "warp_whistle",
@@ -259,6 +266,7 @@ export const ITEM_ORDER: string[] = [
   "golden_dash",
   "poison_mushroom",
   "double_dice",
+  "triple_dice",
   "warp_whistle",
   "warp_pipe",
   "zappy",
@@ -289,6 +297,7 @@ export const NEW_ITEM_KEYS: readonly string[] = [
   "golden_dash",
   "poison_mushroom",
   "double_dice",
+  "triple_dice",
   "warp_pipe",
   "dueling_glove",
   "lucky_card",
@@ -447,15 +456,17 @@ function stealStars(fromId: number, toId: number, count: number): number {
 
 /**
  * Buy an item for a player. Spends coins through economy.addCoins and
- * pushes the key into the player's inventory. Returns false when the
+ * pushes the key into the player's inventory. Optional `priceOverride`
+ * supports Bubble Gum Mall discounted vendor sales. Returns false when the
  * player can't afford it (or the key is unknown). Plays the shop sting.
  */
-export function buyItem(playerId: number, key: string): boolean {
+export function buyItem(playerId: number, key: string, priceOverride?: number): boolean {
   const def = ITEM_DEFS[key];
   const player = match.players[playerId];
   if (!def || !player) return false;
-  if (player.coins < def.price) return false; // can't afford
-  addCoins(playerId, -def.price); // spend through the economy
+  const cost = priceOverride !== undefined ? Math.max(0, Math.floor(priceOverride)) : def.price;
+  if (player.coins < cost) return false; // can't afford
+  if (cost > 0) addCoins(playerId, -cost); // spend through the economy
   player.items.push(key);
   audio.sfx.play("shop.buy");
   return true;
@@ -601,8 +612,10 @@ export interface UseItemResult {
   ok: boolean;
   label: string;
   message: string;
-  /** mushroom / double dice: turn loop rolls twice and moves the total. */
+  /** Dice-count modifier items (Mushroom = 2, Double Dice = 5, Triple Dice = 6). */
   extraDice?: boolean;
+  /** Explicit dice count set by a dice item (2 for Mushroom, 5 for Double Dice, 6 for Triple Dice). */
+  diceCount?: number;
   /** warp whistle / genie / star cannon: board space index to teleport to. */
   moveTo?: number;
   /** Teleport onto the Grand Prize: offer it on arrival, then the player still rolls. */
@@ -614,6 +627,16 @@ export interface UseItemResult {
   /** An orb was thrown onto this space. */
   placedOn?: number;
   targetId?: number;
+}
+
+/** Normal roll throws 3 dice. Mushroom stays 2; Double Dice = +2 (5); Triple Dice = +3 (6). */
+export const BASE_DICE_COUNT = 3;
+
+export function diceCountForItemFx(fx?: PlayerState["itemFx"]): number {
+  if (fx?.tripleDice) return BASE_DICE_COUNT + 3; // 6 dice
+  if (fx?.doubleDice) return BASE_DICE_COUNT + 2; // 5 dice
+  if (fx?.mushroomDice) return 2; // Mushroom stays the same (2 rolls)
+  return BASE_DICE_COUNT; // Normal roll: 3 dice
 }
 
 const failItem = (message: string): UseItemResult => ({ ok: false, label: "ITEM!", message });
@@ -631,6 +654,7 @@ export function canUseItem(playerId: number, key: string): boolean {
     key === "dash_mushroom" ||
     key === "golden_dash" ||
     key === "double_dice" ||
+    key === "triple_dice" ||
     key === "lucky_card" ||
     key === "poison_mushroom" ||
     key === "genie_lamp" ||
@@ -839,10 +863,37 @@ export function useItem(
 
   consumeOne(player, key);
 
-  if (key === "mushroom" || key === "double_dice") {
+  if (key === "mushroom") {
+    player.itemFx.mushroomDice = true;
+    return {
+      ok: true,
+      label: "MUSHROOM!",
+      message: "Roll twice and move the total!",
+      extraDice: true,
+      diceCount: 2,
+    };
+  }
+
+  if (key === "double_dice") {
     player.itemFx.doubleDice = true;
-    const name = key === "mushroom" ? "MUSHROOM!" : "DOUBLE DICE!";
-    return { ok: true, label: name, message: "Roll twice and move the total!", extraDice: true };
+    return {
+      ok: true,
+      label: "DOUBLE DICE!",
+      message: "+2 dice! Roll 5 dice and move the total!",
+      extraDice: true,
+      diceCount: BASE_DICE_COUNT + 2,
+    };
+  }
+
+  if (key === "triple_dice") {
+    player.itemFx.tripleDice = true;
+    return {
+      ok: true,
+      label: "TRIPLE DICE!",
+      message: "+3 dice! Roll 6 dice and move the total!",
+      extraDice: true,
+      diceCount: BASE_DICE_COUNT + 3,
+    };
   }
 
   if (key === "dash_mushroom" || key === "golden_dash") {

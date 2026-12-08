@@ -29,13 +29,15 @@
  */
 import { buildRulesGuide } from "../ui/rulesGuide";
 import { resetTips, setTipsEnabled, tipsEnabled } from "../ui/tips";
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { effectsQualityChoices, type EffectsQuality } from "../config/settings";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { getMusicGain, setMusicGain, getSfxGain, setSfxGain } from "../ui/sound";
 import { mountPackPicker } from "../ui/packPicker";
 import { getEffectsQuality, setEffectsQuality } from "../render/postFx";
+import { onlineMatch } from "../net/mode";
+import { listPartySaves, resolveAutoSaveSlot, type PartySaveSlot } from "../game/partySave";
 
 /* ------------------------------------------------------------------ */
 /*  localStorage keys (MUST match src/screens/titleScreen.ts)          */
@@ -200,7 +202,18 @@ function injectPauseStyles(): void {
       color: ${palette.ink}; line-height: 1.5;
       animation: sspPauseSubIn 220ms ease-out;
     }
-    .ssp-pause-confirm__btns { display: flex; gap: 12px; justify-content: center; }
+    .ssp-pause-confirm__btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .ssp-pause-slots { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; text-align: left; }
+    .ssp-pause-slot {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: ${palette.white}; border: 3px solid ${palette.ink}; border-radius: 14px;
+      padding: 8px 10px; box-shadow: 0 3px 0 ${palette.ink}; cursor: pointer;
+      font-family: inherit; color: ${palette.ink}; text-align: left; width: 100%;
+    }
+    .ssp-pause-slot:hover { background: ${palette.sun}; }
+    .ssp-pause-slot__meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ssp-pause-slot__name { font-weight: 700; font-size: 14px; }
+    .ssp-pause-slot__sub { font-size: 12px; font-weight: 600; color: ${palette.inkSoft}; }
     @media (prefers-reduced-motion: reduce) {
       .ssp-pause-overlay, .ssp-pause-panel, .ssp-pause-item, .ssp-pause-sub, .ssp-pause-confirm {
         animation-duration: 0.01ms !important;
@@ -234,8 +247,11 @@ export interface PauseOverlayHandle {
 export interface PauseOverlayOpts {
   /** Called when the user picks RESUME (or otherwise dismisses). */
   onResume: () => void;
-  /** Called when the user confirms QUIT (after the confirm step). */
-  onQuit: () => void;
+  /**
+   * Called when the user confirms QUIT.
+   * `saveSlot`: 0|1|2 to save to that slot before quitting, or null to quit without saving.
+   */
+  onQuit: (saveSlot: 0 | 1 | 2 | null) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -518,9 +534,80 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
     const confirm = document.createElement("div");
     confirm.className = "ssp-pause-confirm";
 
+    const canSave = !onlineMatch();
+    const autoSlot = canSave ? resolveAutoSaveSlot() : null;
+
+    if (canSave && autoSlot === null) {
+      // All 3 save slots are occupied by other parties — NEVER silently overwrite!
+      const msg = document.createElement("p");
+      msg.style.margin = "0 0 8px";
+      msg.textContent = "All 3 Party Resume slots are full! Pick a slot to replace, or quit without saving.";
+      confirm.appendChild(msg);
+
+      const slotsWrap = document.createElement("div");
+      slotsWrap.className = "ssp-pause-slots";
+      const saves = listPartySaves();
+      saves.forEach((s: PartySaveSlot | null, i: number) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ssp-pause-slot";
+        btn.dataset.replaceSlot = String(i);
+        const meta = document.createElement("div");
+        meta.className = "ssp-pause-slot__meta";
+        const nm = document.createElement("div");
+        nm.className = "ssp-pause-slot__name";
+        nm.textContent = `Slot ${i + 1}: ${s?.boardName ?? "Saved Party"}`;
+        const sub = document.createElement("div");
+        sub.className = "ssp-pause-slot__sub";
+        sub.textContent = s ? `Turn ${s.turn} / ${s.totalTurns}` : "Empty";
+        meta.append(nm, sub);
+        const tag = document.createElement("span");
+        tag.style.fontWeight = "700";
+        tag.textContent = "REPLACE ▶";
+        btn.append(meta, tag);
+        btn.addEventListener("click", () => {
+          audio.sfx.play("pop");
+          window.setTimeout(() => onQuit(i as 0 | 1 | 2), 160);
+        });
+        slotsWrap.appendChild(btn);
+      });
+      confirm.appendChild(slotsWrap);
+
+      const btns = document.createElement("div");
+      btns.className = "ssp-pause-confirm__btns";
+      const noBtn = ui.button({
+        label: "NO, STAY",
+        kind: "gold",
+        size: "sm",
+        sound: "pop",
+        ariaLabel: "Cancel quit",
+        onClick: () => {
+          audio.sfx.play("ui.back");
+          showMenu();
+        },
+      });
+      const skipBtn = ui.button({
+        label: "QUIT WITHOUT SAVING",
+        kind: "danger",
+        size: "sm",
+        sound: "pop",
+        ariaLabel: "Quit without saving",
+        onClick: () => {
+          audio.sfx.play("fanfare.lose");
+          window.setTimeout(() => onQuit(null), 180);
+        },
+      });
+      btns.append(noBtn.el, skipBtn.el);
+      confirm.appendChild(btns);
+      panel.appendChild(confirm);
+      return;
+    }
+
     const msg = document.createElement("p");
     msg.style.margin = "0 0 14px";
-    msg.textContent = "Quit this match? All progress is lost.";
+    msg.textContent = canSave
+      ? `Quit to title? Your party will auto-save to Slot ${(autoSlot ?? 0) + 1} so you can resume anytime!`
+      : "Quit this online match? All progress is lost.";
     confirm.appendChild(msg);
 
     const btns = document.createElement("div");
@@ -540,18 +627,17 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
     noBtn.el.style.width = "130px";
 
     const yesBtn = ui.button({
-      label: "YES, QUIT",
+      label: canSave ? "SAVE & QUIT" : "YES, QUIT",
       kind: "danger",
       size: "md",
       sound: "pop",
-      ariaLabel: "Confirm quit to title",
+      ariaLabel: canSave ? "Save and quit to title" : "Confirm quit to title",
       onClick: () => {
-        audio.sfx.play("fanfare.lose");
-        // Small delay so the player hears the "uh-oh" before the wipe.
-        window.setTimeout(() => onQuit(), 180);
+        audio.sfx.play(canSave ? "pop" : "fanfare.lose");
+        window.setTimeout(() => onQuit(canSave ? autoSlot : null), 180);
       },
     });
-    yesBtn.el.style.width = "130px";
+    yesBtn.el.style.width = "148px";
 
     btns.append(noBtn.el, yesBtn.el);
     confirm.appendChild(btns);

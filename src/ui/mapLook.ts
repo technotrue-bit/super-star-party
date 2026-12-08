@@ -3,8 +3,8 @@
  * (or mouse-drag) around the whole fairground, then hands the camera back.
  */
 import * as THREE from "three";
-import { palette } from "@ssp/shared/palette";
-import { viewportSize } from "@ssp/shared/viewport";
+import { palette } from "../config/palette";
+import { viewportSize } from "./viewport";
 
 export interface MapLook {
   open(): void;

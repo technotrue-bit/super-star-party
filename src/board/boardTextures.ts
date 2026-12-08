@@ -6,7 +6,7 @@
  * smoothly so their icons read from the party camera. Palette-only colors.
  */
 import * as THREE from "three";
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../config/palette";
 import type { SpaceType, StampKind } from "../core/game";
 
 const SIZE = 64;
@@ -147,15 +147,21 @@ function drawDiskBase(ctx: CanvasRenderingContext2D, base: string, deep: string,
       break;
   }
   ctx.restore();
-  // Deep-tone bevel band + ink keyline: separates the face from the rim and
-  // from the grass/path around it.
+  // Deep-tone bevel band + crisp specular arc + ink keyline: gives every
+  // space disk a polished medallion bevel without altering tile spacing.
   ctx.strokeStyle = deep;
-  ctx.lineWidth = 5;
-  circle(ctx, 32, 32, 29.5);
+  ctx.lineWidth = 5.4;
+  circle(ctx, 32, 32, 29.4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(32, 32, 27.6, Math.PI * 1.05, Math.PI * 1.65);
+  ctx.strokeStyle = "rgba(255,255,255,0.42)";
+  ctx.lineWidth = 2.0;
+  ctx.lineCap = "round";
   ctx.stroke();
   ctx.strokeStyle = palette.ink;
-  ctx.lineWidth = 1.6;
-  circle(ctx, 32, 32, 27);
+  ctx.lineWidth = 1.7;
+  circle(ctx, 32, 32, 26.8);
   ctx.stroke();
 }
 

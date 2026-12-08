@@ -8,7 +8,7 @@
  * behind a big "?". NEXT saves the board rule and lines the heroes up in
  * front of the board; BACK returns to character select.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { BOARDS, boardIds, type BoardId, type BoardRule } from "../board/registry";

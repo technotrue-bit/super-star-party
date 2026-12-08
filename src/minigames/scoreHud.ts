@@ -9,7 +9,7 @@
  * Nothing is drawn until a game calls score() or timer(), so a game that
  * never uses it shows nothing. No rng, no match writes.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import type { MinigameHud } from "./framework";
 
 export interface ScoreHudPlayer {

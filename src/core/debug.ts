@@ -5,16 +5,15 @@
  */
 import { decideFinalResults } from "../game/finalResults";
 import { match, snapshot, startMatch } from "./game";
-import type { SeatController } from "@ssp/shared/seat";
+import type { SeatController } from "./seat";
 import { rng } from "./rng";
 import { bus, type SSPEventMap } from "./events";
-import { sspLog } from "./log";
 import { audio } from "../audio/audioEngine";
 import { screens } from "../screens/screenManager";
 import { world } from "../main";
 import { openShop } from "../screens/shopScreen";
 import { resetWipeRotation } from "../ui/transitions";
-import { screenLockInstalled } from "@ssp/shared/screenLock";
+import { screenLockInstalled } from "../ui/screenLock";
 import { mgProbeState } from "../screens/minigameScreen";
 import { awardMinigameResult, minigameCoinAward, minigamePayout, playerCoins, type MinigameAward } from "../game/economy";
 import {
@@ -800,5 +799,5 @@ export function installDebugAPI(): void {
     bus.on(ev, () => markPhase(ev));
   }
   (window as unknown as { __SSP__: SSPDebug }).__SSP__ = api;
-  sspLog("[SSP] debug API installed — window.__SSP__");
+  console.log("[SSP] debug API installed — window.__SSP__");
 }

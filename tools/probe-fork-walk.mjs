@@ -22,7 +22,7 @@
  *
  * Exits 1 on any FAIL or page error. --ci drops the EXACT follow-up, MULTI and shots, self-fails > 240 s.
  */
-import { launch } from "./lib/browser.mjs";
+import { chromium } from "@playwright/test";
 import fs from "node:fs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
@@ -730,7 +730,7 @@ async function runBoard(browser, board, group) {
   await ctx.close();
 }
 
-const browser = await launch();
+const browser = await chromium.launch();
 try {
   const jobs = BOARDS.flatMap((b) => ["forkA", "forkB", "forkC", "itemA", "itemB", "itemC"].map((g) => [b, g]));
   await Promise.all(jobs.map(([b, g]) => runBoard(browser, b, g).catch((e) => check(`${b}/${g}:run`, false, String(e).slice(0, 250)))));

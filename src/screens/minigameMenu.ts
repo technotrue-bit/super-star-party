@@ -6,7 +6,7 @@
  * by tools/capture-minigame-clips.mjs), its name and format. Tap a card to
  * open the ready screen. BACK returns to the character select.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../config/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { screens, type Screen } from "./screenManager";

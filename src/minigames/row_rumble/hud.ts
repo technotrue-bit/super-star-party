@@ -9,7 +9,7 @@
  *
  * Everything is `pointer-events: none` so it never eats a touch meant for the pad.
  */
-import { palette } from "@ssp/shared/palette";
+import { palette } from "../../config/palette";
 import { GAP_IDEAL, GAP_MAX, GAP_MIN, PERFECT_BAND, type PressResult, type Side } from "./rules";
 
 const BAR_SPAN = 0.8;

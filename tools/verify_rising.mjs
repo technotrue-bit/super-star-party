@@ -2,7 +2,7 @@
 // gold blobs (G>190: popup gold, excludes sunDeep shards G~166) across rapid
 // frames; a blob whose centroid Y decreases (screen coords) over consecutive
 // frames is the popup. HUD strip excluded.
-import { launch } from "./lib/browser.mjs";
+import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import fs from 'fs';
 import path from 'path';
@@ -50,7 +50,7 @@ function goldBlobs(buf) {
 }
 
 async function main() {
-  const browser = await launch({ headless: true });
+  const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 700 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('PAGEERROR', String(e)));

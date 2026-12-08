@@ -19,9 +19,9 @@ import * as THREE from "three";
 import { cpuSkill, isLocalPlayer, isPracticeBeat, type Minigame, type MinigameContext } from "../framework";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { palette, hex } from "@ssp/shared/palette";
+import { palette, hex } from "../../config/palette";
 import { isAutoplay } from "../../core/debug";
-import { celGradient } from "@ssp/shared/characters/cel";
+import { celGradient } from "../../characters/cel";
 import { audio } from "../../audio/audioEngine";
 import { createRailCrate, type RailCrate } from "../../physics/contact";
 
