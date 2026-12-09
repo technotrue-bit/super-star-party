@@ -84,7 +84,11 @@ function same(a, b) {
 }
 
 const browser = await launch();
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+// Half the phone size, same aspect. The check compares match state and page
+// errors, never pixels, and software GL on a runner spends most of each frame
+// filling pixels: at 195×422 a page draws about twice the frames of 390×844,
+// so the match moves twice as fast against the cap. Same portrait framing.
+const context = await browser.newContext({ viewport: { width: 195, height: 422 }, hasTouch: true });
 const pageA = await context.newPage();
 const pageB = await context.newPage();
 
