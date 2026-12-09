@@ -20,7 +20,6 @@ import { celGradient } from "../../characters/cel";
 import {
   COUNTER_END,
   COUNTER_HALF_NEAR,
-  COUNTER_HALF_SLOPE,
   RAIL_MARGIN,
   counterHalfWidth,
 } from "./rules";

@@ -14,6 +14,7 @@ import { match, type MatchState } from "../core/game";
 import { rng } from "../core/rng";
 import { activeBoard } from "../board/registry";
 import { ITEM_ORDER } from "./items";
+import { computePacingAct, getActiveToybox, mutatorShopWeightScale } from "./toybox";
 
 /** Items shown per shop. */
 export const STOCK_SIZE = 3;
@@ -104,12 +105,17 @@ function cannonInSeason(state: MatchState): boolean {
 /** Eligible keys and weights in ITEM_ORDER. */
 function stockPool(state: MatchState): { keys: string[]; weights: number[] } {
   const phase = stockPhase(state);
+  const toy = getActiveToybox();
+  const act = computePacingAct(state.turn, state.totalTurns).act;
   const keys: string[] = [];
   const weights: number[] = [];
   for (const key of ITEM_ORDER) {
     let w = STOCK_WEIGHTS[key]?.[phase] ?? 0;
     if (key === "star_cannon" && !cannonInSeason(state)) w = 0;
     if (w <= 0) continue;
+    if (toy.isToyboxMatch) {
+      w = Math.max(1, Math.round(w * mutatorShopWeightScale(key, act, toy)));
+    }
     keys.push(key);
     weights.push(w);
   }

@@ -28,10 +28,40 @@ class ScreenManager {
   /** True only for the very first goto() — the boot render skips the wipe. */
   private _bootDone = false;
 
+  /** Monotonic navigation counter so stale async lazy loads never hijack a newer goto(). */
+  private _navToken = 0;
+
   /** Loads the screens that arrive after the title (see main.ts). Null when everything loaded at boot. */
   private _deferredLoader: (() => Promise<unknown>) | null = null;
   private _deferredRun: Promise<unknown> | null = null;
   private _deferredSettled = false;
+
+  /** Per-screen on-demand lazy loaders keyed by screen id. */
+  private _lazyLoaders = new Map<string, () => Promise<unknown>>();
+  private _lazyInFlight = new Map<string, Promise<unknown>>();
+
+  /** Register an on-demand loader for a single screen id (avoids loading all 15 screens at boot). */
+  registerLazy(id: string, loader: () => Promise<unknown>): void {
+    this._lazyLoaders.set(id, loader);
+  }
+
+  /** Preload a single lazy screen id quietly without navigating. */
+  prefetch(id: string): Promise<unknown> {
+    if (this.registry.has(id)) return Promise.resolve();
+    const existing = this._lazyInFlight.get(id);
+    if (existing) return existing;
+    const loader = this._lazyLoaders.get(id);
+    if (!loader) return Promise.resolve();
+    const run = loader()
+      .catch((err) => {
+        console.warn(`[screens] failed to load "${id}"`, err);
+      })
+      .finally(() => {
+        this._lazyInFlight.delete(id);
+      });
+    this._lazyInFlight.set(id, run);
+    return run;
+  }
 
   /**
    * The title shows first and the other screens load behind it. Hand the loader
@@ -69,10 +99,19 @@ class ScreenManager {
    * is stored and replayed once the current wipe finishes. Last-wins.
    */
   goto(id: string): void {
+    const token = ++this._navToken;
     const next = this.registry.get(id);
     if (!next) {
+      if (this._lazyLoaders.has(id)) {
+        void this.prefetch(id).then(() => {
+          if (this._navToken === token && this.registry.has(id)) this.goto(id);
+        });
+        return;
+      }
       if (this._deferredLoader && !this._deferredSettled) {
-        void this.loadDeferred().then(() => this.goto(id));
+        void this.loadDeferred().then(() => {
+          if (this._navToken === token) this.goto(id);
+        });
         return;
       }
       console.warn(`[screens] unknown screen "${id}"`);
@@ -83,11 +122,12 @@ class ScreenManager {
     // Boot render: skip the wipe, just enter immediately.
     if (!this._bootDone) {
       this._bootDone = true;
+      const fromId = this._entered ? (this._current?.id ?? "none") : "none";
       if (this._current && this._entered) this._current.exit();
       this._current = next;
       next.enter();
       this._entered = true;
-      bus.emit("screen:change", { from: this._current?.id ?? "none", to: id });
+      bus.emit("screen:change", { from: fromId, to: id });
       return;
     }
 
@@ -157,9 +197,12 @@ class ScreenManager {
     this._wiping = false;
     this._pendingGoto = null;
     this._bootDone = false;
+    this._navToken = 0;
     this._deferredLoader = null;
     this._deferredRun = null;
     this._deferredSettled = false;
+    this._lazyLoaders.clear();
+    this._lazyInFlight.clear();
   }
 
   // Only an entered screen is driven. The title is pre-registered as

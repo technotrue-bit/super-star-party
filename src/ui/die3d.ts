@@ -24,11 +24,12 @@ import { match } from "../core/game";
 import { mulberry32, ease } from "../core/rng";
 import { palette } from "../config/palette";
 import { settings } from "../config/settings";
-import { buildKit, type BoardTextures } from "../board/boardTextures";
+import { buildKit } from "../board/boardTextures";
 import { outline } from "../board/boardScenery";
 import type { BoardScene } from "../board/boardScene";
 import type { DiceView } from "../game/turnLoop";
 import { PLAYER_OFFSETS } from "../game/turnLoop";
+import { getProfile, type DiceSkinId } from "../game/profile";
 
 /* ---------------- geometry / timing ---------------- */
 
@@ -156,17 +157,54 @@ function toTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   return t;
 }
 
-/** Red body (#FF5A3C) + white pips (white texel * white material = crisp readable pips). */
-function pipTexture(_kit: BoardTextures, face: number): THREE.CanvasTexture {
+interface DiceSkinStyle {
+  body: string;
+  pip: string;
+  stroke: string;
+  trim?: string;
+  speckle?: string;
+}
+
+const DICE_SKIN_STYLES: Record<DiceSkinId, DiceSkinStyle> = {
+  dice_classic: { body: palette.lava, pip: palette.white, stroke: palette.ink },
+  dice_mint: { body: palette.mint, pip: palette.cream, stroke: palette.ink, trim: palette.bubble },
+  dice_candy: { body: palette.candy, pip: palette.sun, stroke: palette.ink, trim: palette.cream },
+  dice_gold: { body: palette.sun, pip: palette.ink, stroke: palette.sunDeep, trim: palette.cream },
+  dice_galaxy: { body: palette.berry, pip: palette.bubble, stroke: palette.ink, speckle: palette.sun },
+  dice_midnight: { body: palette.ink, pip: palette.sun, stroke: palette.berry, trim: palette.sun },
+};
+
+/** Procedural die face texture supporting unlockable Dice Skins. */
+export function createDiceFaceTexture(face: number, skinId: DiceSkinId = "dice_classic"): THREE.CanvasTexture {
+  const style = DICE_SKIN_STYLES[skinId] ?? DICE_SKIN_STYLES.dice_classic;
   const [c, ctx] = makeCanvas(PIP_TEX, PIP_TEX);
-  ctx.fillStyle = palette.lava;
+  ctx.fillStyle = style.body;
   ctx.fillRect(0, 0, PIP_TEX, PIP_TEX);
-  const r = PIP_TEX * 0.16;
-  ctx.fillStyle = palette.white;
-  ctx.strokeStyle = palette.ink;
-  ctx.lineWidth = PIP_TEX * 0.018;
+  if (style.trim) {
+    ctx.strokeStyle = style.trim;
+    ctx.lineWidth = PIP_TEX * 0.05;
+    ctx.strokeRect(PIP_TEX * 0.045, PIP_TEX * 0.045, PIP_TEX * 0.91, PIP_TEX * 0.91);
+  }
+  if (style.speckle) {
+    ctx.fillStyle = style.speckle;
+    const stars = [
+      [0.14, 0.5],
+      [0.86, 0.48],
+      [0.5, 0.12],
+      [0.5, 0.88],
+    ];
+    for (const [sx, sy] of stars) {
+      ctx.beginPath();
+      ctx.arc(sx * PIP_TEX, sy * PIP_TEX, PIP_TEX * 0.025, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const r = PIP_TEX * 0.155;
+  ctx.fillStyle = style.pip;
+  ctx.strokeStyle = style.stroke;
+  ctx.lineWidth = PIP_TEX * 0.02;
   ctx.textRendering = "optimizeSpeed";
-  for (const [u, v] of PIP_POS[face]) {
+  for (const [u, v] of PIP_POS[face] ?? PIP_POS[1]) {
     ctx.beginPath();
     ctx.arc(u * PIP_TEX, v * PIP_TEX, r, 0, Math.PI * 2);
     ctx.fill();
@@ -202,6 +240,8 @@ export interface Die3DHandle extends DiceView {
   dispose(): void;
   /** Trigger a full-screen colour flash rendered via the WebGL canvas. */
   flash(color: string): void;
+  /** Swap the cosmetic dice skin live (procedural CanvasTextures). */
+  setSkin(skinId: DiceSkinId): void;
 }
 
 interface DieSlot {
@@ -221,15 +261,29 @@ interface DieSlot {
 export function createDie3d(scene: THREE.Scene, camera: THREE.Camera, board: BoardScene): Die3DHandle {
   const kit = buildKit();
   const geo = new THREE.BoxGeometry(DIE, DIE, DIE);
+  let activeSkin: DiceSkinId = getProfile().equipped.diceSkinId;
   const mats = GROUP_FACE.map((f) => {
-    // MeshBasicMaterial keeps red body + white pips razor-sharp at every angle and viewport width.
+    // MeshBasicMaterial keeps body + pips razor-sharp at every angle and viewport width.
     return new THREE.MeshBasicMaterial({
       color: palette.white,
-      map: pipTexture(kit, f),
+      map: createDiceFaceTexture(f, activeSkin),
       toneMapped: false,
       side: THREE.FrontSide,
     });
   });
+
+  const setSkin = (skinId: DiceSkinId): void => {
+    if (skinId === activeSkin) return;
+    activeSkin = skinId;
+    GROUP_FACE.forEach((f, idx) => {
+      const mat = mats[idx];
+      if (!mat) return;
+      const old = mat.map;
+      mat.map = createDiceFaceTexture(f, skinId);
+      mat.needsUpdate = true;
+      old?.dispose();
+    });
+  };
 
   const root = new THREE.Group();
   root.name = "ssp-dice-group";
@@ -567,6 +621,7 @@ export function createDie3d(scene: THREE.Scene, camera: THREE.Camera, board: Boa
     setFace,
     hover,
     flash,
+    setSkin,
     update,
     dispose: () => {
       state = "hidden";

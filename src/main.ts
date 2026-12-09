@@ -12,14 +12,24 @@ import { rng } from "./core/rng";
 import { screens } from "./screens/screenManager";
 import { installDebugAPI, tickFrame, tickRender, instrumentRenderer, autoplayTick, isAutoplay } from "./core/debug";
 import { bus } from "./core/events";
-import { audio, unlock } from "./audio/audioEngine";
+import { unlock } from "./audio/audioEngine";
 import { fitAppToViewport, onViewportChange, viewportSize } from "./ui/viewport";
 import { installScreenLock } from "./ui/screenLock";
-import { installPostFx, renderPostFx, resizePostFx } from "./render/postFx";
+import { installPostFx, renderPostFx, resetCameraHistory, resizePostFx } from "./render/postFx";
+import { subscribeGraphics, surfaceState, tickSharedSurfaceTime } from "./render/graphicsState";
+import { applyStageLighting, bindWorldLighting } from "./render/lightingDirector";
+import { applyTextureFilteringState, setRendererMaxAnisotropy } from "./render/pbrTextures";
+import { ensureStudioEnvironment } from "./render/stylizedPbr";
 import { warmPortraits } from "./characters/portrait";
+import { gameFeel } from "./game/gameFeel";
+import { spatialAudio } from "./audio/spatialAudio";
+import { applySceneLodAndCulling, perfEngine } from "./render/performanceEngine";
+import { qualityMonitor } from "./core/productionStudio";
+import { applyA11yDom } from "./ui/accessibilityAndLocale";
 
 import "./analytics";
 import { markGameReady } from "./ready";
+import { installProgressionListener } from "./game/progressionListener";
 
 export const world = {
   renderer: null as THREE.WebGLRenderer | null,
@@ -27,6 +37,14 @@ export const world = {
   camera: null as THREE.PerspectiveCamera | null,
   clock: new THREE.Clock(),
 };
+
+function dismissBootSplash(): void {
+  const splash = document.getElementById("ssp-boot-splash");
+  if (!splash || splash.dataset.dismissed === "1") return;
+  splash.dataset.dismissed = "1";
+  splash.classList.add("is-hidden");
+  window.setTimeout(() => splash.remove(), 260);
+}
 
 function boot(): void {
   installScreenLock();
@@ -41,8 +59,13 @@ function boot(): void {
   renderer.setSize(boot.w, boot.h, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.NoToneMapping; // cel look: keep raw colors
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.94;
   container.appendChild(renderer.domElement);
+  renderer.domElement.addEventListener("webglcontextlost", () => {
+    qualityMonitor.recordCrash("webgl-lost", "WebGL2 rendering context lost");
+  });
+  applyA11yDom();
   instrumentRenderer(renderer);
 
   const scene = new THREE.Scene();
@@ -50,21 +73,16 @@ function boot(): void {
 
   const camera = new THREE.PerspectiveCamera(45, boot.w / boot.h, 0.1, 400);
 
-  // Basic lights — screens may add their own; these guarantee nothing is black.
-  // Named so the lively board's time of day (board/lively/night.ts) can find,
-  // drive, and restore them.
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x2b1d4e, 1.1);
-  hemi.name = "world:hemi";
-  scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.name = "world:key";
-  key.position.set(6, 14, 8);
-  key.castShadow = true;
-  scene.add(key);
+  // Canonical calibrated 3-point lighting rig (world:hemi, world:key, world:rim)
+  // managed by the central Lighting Director & layered by board time-of-day.
+  bindWorldLighting(scene, renderer);
+  applyStageLighting("board", surfaceState.lightingMood, scene, renderer);
 
   world.renderer = renderer;
   world.scene = scene;
   world.camera = camera;
+  setRendererMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+  subscribeGraphics(applyTextureFilteringState);
   installPostFx(renderer, scene, camera);
 
   // URL params for critics: ?seed=N&screen=NAME&autoplay=1&audio=0&speed=2
@@ -99,55 +117,59 @@ function boot(): void {
   window.addEventListener("pointerdown", unlockOnce);
   window.addEventListener("keydown", unlockOnce);
 
-  // Register screens (lazy imports so every screen can be added independently).
-  // A normal start loads the title alone and shows it, then loads the rest behind it
-  // (idle, or at once on the first touch, or when a goto() needs one). A start on
-  // another screen (?screen=, ?shop=1, tests) waits for all of them, as before.
-  const screenLoaders: Array<() => Promise<unknown>> = [
-    () => import("./screens/titleScreen").then((m) => screens.register(m.titleScreen)),
-    () => import("./screens/showcaseScreen").then((m) => screens.register(m.showcaseScreen)),
-    () => import("./screens/boardScreenPlaceholder").then((m) => screens.register(m.boardScreenPlaceholder)),
-    () => import("./screens/minigameScreen").then((m) => screens.register(m.minigameScreen)),
-    () => import("./screens/characterSelect").then((m) => screens.register(m.characterSelect)),
-    () => import("./screens/friendsScreen").then((m) => screens.register(m.friendsScreen)),
-    () => import("./screens/howToPlay").then((m) => screens.register(m.howToPlay)),
-    () => import("./screens/matchFinale").then((m) => screens.register(m.matchFinale)),
-    () => import("./screens/minigameMenu").then((m) => screens.register(m.minigameMenuScreen)),
-    () => import("./screens/minigameReady").then((m) => screens.register(m.minigameReadyScreen)),
-    () => import("./screens/modeMenu").then((m) => screens.register(m.modeMenuScreen)),
-    () => import("./screens/boardMenu").then((m) => screens.register(m.boardMenuScreen)),
-    () => import("./screens/partyLineup").then((m) => screens.register(m.partyLineupScreen)),
+  // Per-screen lazy registry: boot loads ONLY the target screen (zero 15-chunk storm at startup!).
+  const screenEntries: Array<[string, () => Promise<unknown>]> = [
+    ["title", () => import("./screens/titleScreen").then((m) => screens.register(m.titleScreen))],
+    ["board", () => import("./screens/boardScreenPlaceholder").then((m) => screens.register(m.boardScreenPlaceholder))],
+    ["minigame", () => import("./screens/minigameScreen").then((m) => screens.register(m.minigameScreen))],
+    ["select", () => import("./screens/characterSelect").then((m) => screens.register(m.characterSelect))],
+    ["friends", () => import("./screens/friendsScreen").then((m) => screens.register(m.friendsScreen))],
+    ["howto", () => import("./screens/howToPlay").then((m) => screens.register(m.howToPlay))],
+    ["finale", () => import("./screens/matchFinale").then((m) => screens.register(m.matchFinale))],
+    ["minigames", () => import("./screens/minigameMenu").then((m) => screens.register(m.minigameMenuScreen))],
+    ["mgready", () => import("./screens/minigameReady").then((m) => screens.register(m.minigameReadyScreen))],
+    ["mode", () => import("./screens/modeMenu").then((m) => screens.register(m.modeMenuScreen))],
+    ["boards", () => import("./screens/boardMenu").then((m) => screens.register(m.boardMenuScreen))],
+    ["lineup", () => import("./screens/partyLineup").then((m) => screens.register(m.partyLineupScreen))],
+    ["club", () => import("./screens/partyClubScreen").then((m) => screens.register(m.partyClubScreen))],
+    ["toybox", () => import("./screens/toyboxScreen").then((m) => screens.register(m.toyboxScreen))],
+    ["lab", () => import("./screens/graphicsLabScreen").then((m) => screens.register(m.graphicsLabScreen))],
   ];
+  for (const [id, loader] of screenEntries) {
+    screens.registerLazy(id, loader);
+  }
+  screens.setDeferredLoader(() => Promise.all(screenEntries.map(([id]) => screens.prefetch(id))));
+
+  installProgressionListener();
   const enterBootScreen = () => {
-    // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
-    // every screen chunk has loaded. That goto already took the wipe-free first
-    // render; going to the boot screen now would wipe it away and cancel it.
     if (!screens.booted) screens.goto(screen);
   };
-  // Deep links used by the test probes (?screen=, ?minigame=, ?autoplay=, ?shop=)
-  // need every screen registered before the first goto, same as before this change.
-  // A normal visit still shows the title first, then loads the rest behind it.
-  const loadAllFirst =
-    screen !== "title" ||
+
+  // Load ONLY the requested boot screen first (title, or deep-linked ?screen=board / ?screen=lab).
+  // Deep links with ?minigame=, ?autoplay=, or ?quickend= also prefetch their companion screens.
+  const needsCompanionScreens =
     params.get("minigame") != null ||
     params.get("autoplay") === "1" ||
     params.get("quickend") === "1";
-  if (!loadAllFirst) {
-    const [loadTitle, ...loadRest] = screenLoaders;
-    screens.setDeferredLoader(() => Promise.all(loadRest.map((load) => load())));
-    void loadTitle().then(() => {
+
+  const bootLoad = needsCompanionScreens
+    ? screens.loadDeferred()
+    : screens.prefetch(screen);
+
+  void bootLoad
+    .then(() => {
       enterBootScreen();
-      const startRest = () => void screens.loadDeferred();
-      window.addEventListener("pointerdown", startRest, { once: true, passive: true });
-      window.addEventListener("keydown", startRest, { once: true });
-      requestAnimationFrame(() => {
-        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(startRest, { timeout: 800 });
-        else setTimeout(startRest, 200);
+    })
+    .catch((err) => {
+      console.error("[SSP] boot screen load failed, retrying title:", err);
+      void screens.prefetch("title").then(() => {
+        if (!screens.booted) screens.goto("title");
+        dismissBootSplash();
       });
     });
-  } else {
-    void Promise.all(screenLoaders.map((load) => load())).then(enterBootScreen);
-  }
+
+  // Safety failsafe so the splash screen can never linger even on slow devices
+  window.setTimeout(dismissBootSplash, 6000);
 
   // Resize to the visible phone viewport (Safari toolbar), not the layout viewport.
   const fit = () => {
@@ -174,33 +196,101 @@ function boot(): void {
   let readySent = false;
   bus.on("screen:change", ({ to }) => {
     console.log(`[SSP] screen -> ${to}`);
+    resetCameraHistory();
+    dismissBootSplash();
     // The first screen has been entered: two frames later it is drawn and usable.
     if (readySent) return;
     readySent = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => markGameReady("super-star-party")));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        markGameReady("super-star-party");
+        // Defer GPU-heavy PMREM IBL generation, hero portrait ReadPixels warmup, and next-menu prefetch
+        // until AFTER the first screen is interactive on screen!
+        window.setTimeout(() => {
+          void ensureStudioEnvironment(renderer, scene);
+        }, 180);
+        warmPortraits(renderer, 1400);
+        if (to === "title") {
+          window.setTimeout(() => void screens.prefetch("mode"), 900);
+        }
+      }),
+    );
   });
 
-  // Main loop.
+  // Main loop with frame-pacing jitter smoother, tab-return spike guard & smooth DRS sync.
   let last = performance.now();
+  let smoothDelta = 1 / 60;
+  let lastAppliedDpr = renderer.getPixelRatio();
+  let frameCounter = 0;
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      last = performance.now();
+      smoothDelta = 1 / 60;
+    }
+  });
+
   function frame(now: number): void {
-    const rawDelta = (now - last) / 1000;
+    perfEngine.beginFrame();
+    const rawDelta = Math.max(0.001, (now - last) / 1000);
     last = now;
-    // ?fixedstep=1 is a probe-only switch (probe-lively-shots): every frame
-    // advances the same game time, so two runs of a seed hit each turn-loop
-    // beat on the same frame. Without the param the dt is unchanged.
-    const dt = (fixedStep ? 1 / 60 : Math.min(rawDelta, settings.maxDelta)) * speed;
+
+    // Gentle exponential smoothing on normal frame intervals eliminates rAF timestamp jitter
+    // without adding latency on real frame spikes or deterministic fixedstep runs.
+    let pacedDelta = Math.min(rawDelta, settings.maxDelta);
+    if (!fixedStep && pacedDelta < 0.045) {
+      smoothDelta += (pacedDelta - smoothDelta) * 0.45;
+      pacedDelta = smoothDelta;
+    } else {
+      smoothDelta = pacedDelta;
+    }
+
+    const rawDt = (fixedStep ? 1 / 60 : pacedDelta) * speed;
+    const dt = fixedStep ? rawDt : gameFeel.step(rawDt);
     tickFrame(rawDelta * 1000, dt);
     if (isAutoplay()) autoplayTick();
+    tickSharedSurfaceTime(dt);
     screens.update(dt);
+
+    const shake = fixedStep ? null : gameFeel.getCameraShakeOffset(0.16);
+    const hasShake = shake !== null && (shake.x !== 0 || shake.y !== 0 || shake.z !== 0);
+    if (hasShake) {
+      shake.applyQuaternion(camera.quaternion);
+      camera.position.add(shake);
+    }
+
+    // Sync 3D HRTF audio listener smoothly at 30 Hz (imperceptible latency, half WebAudio writes)
+    frameCounter += 1;
+    if ((frameCounter & 1) === 0) spatialAudio.syncListener(camera);
+
     screens.render();
-    renderPostFx();
+    renderPostFx(rawDt);
+
+    if (hasShake) camera.position.sub(shake);
+
+    // Sync smooth DRS pixelRatio cleanly when adaptive resolution changes
+    const baseDpr = Math.min(window.devicePixelRatio || 1, settings.maxDpr);
+    const desiredDpr = perfEngine.drsEnabled ? Math.max(0.75, +(baseDpr * perfEngine.drsScale).toFixed(2)) : baseDpr;
+    if (Math.abs(desiredDpr - lastAppliedDpr) >= 0.05) {
+      lastAppliedDpr = desiredDpr;
+      renderer.setPixelRatio(desiredDpr);
+      const { w, h } = viewportSize();
+      resizePostFx(w, h);
+    }
+
+    // Amortized scene LOD/culling metrics every 24 frames (time-sliced inside PerformanceEngine)
+    if (frameCounter % 24 === 0) {
+      perfEngine.scheduler.enqueue(() => {
+        perfEngine.recordLodStats(applySceneLodAndCulling(scene, camera));
+        return true;
+      });
+    }
+
+    perfEngine.endFrame(renderer, rawDelta);
     tickRender();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  // Hero face avatars for the HUD and cards: drawn by this renderer into an
-  // offscreen target, one per idle moment.
-  warmPortraits(renderer);
 
   console.log(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
 }

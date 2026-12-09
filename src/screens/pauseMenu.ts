@@ -38,6 +38,29 @@ import { mountPackPicker } from "../ui/packPicker";
 import { getEffectsQuality, setEffectsQuality } from "../render/postFx";
 import { onlineMatch } from "../net/mode";
 import { listPartySaves, resolveAutoSaveSlot, type PartySaveSlot } from "../game/partySave";
+import {
+  cameraState,
+  surfaceState,
+  updateCameraState,
+  updateSurfaceState,
+  type AntiAliasMode,
+  type CameraDebugMode,
+  type SurfaceDebugMode,
+  type ToneMapMode,
+  type VisualStyleMode,
+} from "../render/graphicsState";
+import {
+  LIGHTING_MOODS,
+  LIGHTING_MOOD_ORDER,
+  type LightingMoodId,
+} from "../render/lightingDirector";
+import {
+  a11yState,
+  updateA11y,
+  type ColorBlindMode,
+  type LocaleCode,
+} from "../ui/accessibilityAndLocale";
+import { perfEngine } from "../render/performanceEngine";
 
 /* ------------------------------------------------------------------ */
 /*  localStorage keys (MUST match src/screens/titleScreen.ts)          */
@@ -62,8 +85,7 @@ function injectPauseStyles(): void {
   style.textContent = `
     .ssp-pause-overlay {
       position: fixed; inset: 0; z-index: 210;
-      background: rgba(43, 29, 78, 0.72);
-      backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+      background: rgba(28, 19, 52, 0.56);
       display: flex; align-items: center; justify-content: center;
       padding: 20px;
       opacity: 0; pointer-events: none; visibility: hidden;
@@ -170,6 +192,35 @@ function injectPauseStyles(): void {
       box-shadow: 0 3px 0 ${palette.ink};
     }
     .ssp-pause-speedbtn--sel { background: ${palette.sun}; transform: scale(1.06); }
+    .ssp-pause-moodbar {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 10px 12px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 3px solid ${palette.ink};
+      box-shadow: 0 3px 0 ${palette.ink};
+    }
+    .ssp-pause-moodbar__head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.6px; color: ${palette.ink};
+    }
+    .ssp-pause-moodbar__active {
+      color: ${palette.candyDeep}; font-size: 12px; font-weight: 700;
+    }
+    .ssp-pause-moodbar__row {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+    }
+    .ssp-pause-moodbtn {
+      font-family: inherit; font-weight: 700; font-size: 12px;
+      padding: 6px 4px; border-radius: 12px;
+      border: 2.5px solid ${palette.ink}; background: ${palette.white};
+      color: ${palette.ink}; cursor: pointer; white-space: nowrap;
+      box-shadow: 0 2.5px 0 ${palette.ink};
+      transition: transform .12s cubic-bezier(.34,1.56,.64,1), background .12s;
+    }
+    .ssp-pause-moodbtn--sel {
+      background: ${palette.sun};
+      transform: translateY(-1px);
+    }
     .ssp-pause-note {
       font-size: 12px; font-weight: 600; color: ${palette.inkSoft};
       text-align: center; margin: 0; line-height: 1.4;
@@ -263,8 +314,27 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
 
   let open = false;
   let view: PauseView = "menu";
+  let quitTimer: number | null = null;
+  let quitting = false;
   const onResume = opts.onResume;
   const onQuit = opts.onQuit;
+
+  const cancelPendingQuit = (): void => {
+    if (quitTimer !== null) {
+      window.clearTimeout(quitTimer);
+      quitTimer = null;
+    }
+    quitting = false;
+  };
+
+  const scheduleQuit = (slot: 0 | 1 | 2 | null, delayMs: number): void => {
+    if (quitting) return;
+    quitting = true;
+    quitTimer = window.setTimeout(() => {
+      quitTimer = null;
+      onQuit(slot);
+    }, delayMs);
+  };
 
   // ---- scrim ----
   const scrim = document.createElement("div");
@@ -383,6 +453,48 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
       items.appendChild(el);
     }
     panel.appendChild(items);
+
+    // Quick 1-tap Lighting Mood switcher right on the pause card for live board preview
+    const moodBar = document.createElement("div");
+    moodBar.className = "ssp-pause-moodbar";
+    const moodHead = document.createElement("div");
+    moodHead.className = "ssp-pause-moodbar__head";
+    const moodTitle = document.createElement("span");
+    moodTitle.textContent = "LIGHTING MOOD";
+    const moodActive = document.createElement("span");
+    moodActive.className = "ssp-pause-moodbar__active";
+    moodActive.textContent = LIGHTING_MOODS[surfaceState.lightingMood].label;
+    moodHead.append(moodTitle, moodActive);
+
+    const moodRow = document.createElement("div");
+    moodRow.className = "ssp-pause-moodbar__row";
+    const moodBtns: HTMLButtonElement[] = [];
+    for (const moodId of LIGHTING_MOOD_ORDER) {
+      const profile = LIGHTING_MOODS[moodId];
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ssp-pause-moodbtn";
+      b.dataset.lightingMood = moodId;
+      b.textContent = profile.shortLabel;
+      b.setAttribute("aria-label", `Lighting mood ${profile.label}`);
+      const isSel = moodId === surfaceState.lightingMood;
+      b.classList.toggle("ssp-pause-moodbtn--sel", isSel);
+      b.setAttribute("aria-pressed", isSel ? "true" : "false");
+      b.addEventListener("click", () => {
+        audio.sfx.play("pop");
+        updateSurfaceState({ lightingMood: moodId });
+        moodActive.textContent = profile.label;
+        for (const el of moodBtns) {
+          const on = el.dataset.lightingMood === moodId;
+          el.classList.toggle("ssp-pause-moodbtn--sel", on);
+          el.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+      });
+      moodBtns.push(b);
+      moodRow.appendChild(b);
+    }
+    moodBar.append(moodHead, moodRow);
+    panel.appendChild(moodBar);
   };
 
   const showSettings = (): void => {
@@ -476,11 +588,207 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
     fxRow.appendChild(fxBtns);
     sub.appendChild(fxRow);
 
+    // ---- Live Materials & Camera Pipeline Controls ----
+    const makeChoiceRow = <T extends string>(
+      rowLabel: string,
+      choices: ReadonlyArray<[T, string]>,
+      current: T,
+      onSelect: (val: T) => void,
+    ): HTMLDivElement => {
+      const row = document.createElement("div");
+      row.className = "ssp-pause-speed";
+      row.style.flexWrap = "wrap";
+      const lbl = document.createElement("span");
+      lbl.textContent = rowLabel;
+      row.appendChild(lbl);
+      const wrap = document.createElement("div");
+      wrap.className = "ssp-pause-speedbtns";
+      const buttons: HTMLButtonElement[] = [];
+      for (const [val, text] of choices) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ssp-pause-speedbtn";
+        b.textContent = text;
+        if (val === current) b.classList.add("ssp-pause-speedbtn--sel");
+        b.addEventListener("click", () => {
+          audio.sfx.play("pop");
+          for (const el of buttons) el.classList.remove("ssp-pause-speedbtn--sel");
+          b.classList.add("ssp-pause-speedbtn--sel");
+          onSelect(val);
+        });
+        buttons.push(b);
+        wrap.appendChild(b);
+      }
+      row.appendChild(wrap);
+      return row;
+    };
+
+    sub.appendChild(
+      makeChoiceRow<LightingMoodId>(
+        "☀️ LIGHTING MOOD",
+        LIGHTING_MOOD_ORDER.map((id) => [id, LIGHTING_MOODS[id].shortLabel]),
+        surfaceState.lightingMood,
+        (lightingMood) => updateSurfaceState({ lightingMood }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<VisualStyleMode>(
+        "🎨 VISUAL STYLE",
+        [
+          ["pbr", "Stylized PBR"],
+          ["cel", "Classic Cel"],
+        ],
+        surfaceState.style,
+        (style) => updateSurfaceState({ style }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<ToneMapMode>(
+        "🎞 TONE MAP",
+        [
+          ["agx", "AgX"],
+          ["aces", "ACES"],
+          ["neutral", "Neutral"],
+          ["off", "Off"],
+        ],
+        cameraState.toneMap,
+        (toneMap) => updateCameraState({ toneMap }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<AntiAliasMode>(
+        "🔍 ANTI-ALIAS",
+        [
+          ["taa", "TAA"],
+          ["taau", "TAAU"],
+          ["fxaa", "FXAA"],
+          ["smaa", "SMAA"],
+          ["msaa", "MSAA"],
+          ["off", "Off"],
+        ],
+        cameraState.aaMode,
+        (aaMode) => updateCameraState({ aaMode }),
+      ),
+    );
+
+    sub.appendChild(
+      sliderRow("💧 WETNESS & PUDDLES", surfaceState.wetness, "", (wetness: number) => {
+        updateSurfaceState({ wetness });
+      }),
+    );
+
+    sub.appendChild(
+      sliderRow("❄️ SNOW / DUST", surfaceState.snowDust, "", (snowDust: number) => {
+        updateSurfaceState({ snowDust });
+      }),
+    );
+
+    type CombinedOverlay = "off" | "texel" | "vt" | "motion" | "disocclusion";
+    const curOverlay: CombinedOverlay =
+      cameraState.cameraDebug === "motion"
+        ? "motion"
+        : cameraState.cameraDebug === "disocclusion"
+        ? "disocclusion"
+        : surfaceState.surfaceDebug === "texel"
+        ? "texel"
+        : surfaceState.surfaceDebug === "vt"
+        ? "vt"
+        : "off";
+
+    sub.appendChild(
+      makeChoiceRow<CombinedOverlay>(
+        "🧭 DEBUG OVERLAY",
+        [
+          ["off", "Off"],
+          ["texel", "Texel"],
+          ["vt", "VT Cache"],
+          ["motion", "Motion"],
+          ["disocclusion", "Disocc"],
+        ],
+        curOverlay,
+        (ov) => {
+          const sDbg: SurfaceDebugMode = ov === "texel" || ov === "vt" ? ov : "none";
+          const cDbg: CameraDebugMode = ov === "motion" || ov === "disocclusion" ? ov : "none";
+          updateSurfaceState({ surfaceDebug: sDbg });
+          updateCameraState({ cameraDebug: cDbg });
+        },
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<ColorBlindMode>(
+        "COLOR VISION",
+        [
+          ["none", "Default"],
+          ["protanopia", "Protan"],
+          ["deuteranopia", "Deutan"],
+          ["tritanopia", "Tritan"],
+        ],
+        a11yState.colorBlind,
+        (colorBlind) => updateA11y({ colorBlind }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<"off" | "on">(
+        "SUBTITLES",
+        [
+          ["off", "Off"],
+          ["on", "On"],
+        ],
+        a11yState.subtitles ? "on" : "off",
+        (v) => updateA11y({ subtitles: v === "on" }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<"off" | "on">(
+        "MOTION COMFORT",
+        [
+          ["off", "Standard"],
+          ["on", "Reduced"],
+        ],
+        a11yState.motionComfort ? "on" : "off",
+        (v) => updateA11y({ motionComfort: v === "on" }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<LocaleCode>(
+        "LANGUAGE",
+        [
+          ["en", "EN"],
+          ["es", "ES"],
+          ["fr", "FR"],
+          ["ja", "JA"],
+        ],
+        a11yState.locale,
+        (locale) => updateA11y({ locale }),
+      ),
+    );
+
+    sub.appendChild(
+      makeChoiceRow<"off" | "on">(
+        "DYNAMIC RES",
+        [
+          ["off", "Native"],
+          ["on", "Auto DRS"],
+        ],
+        perfEngine.drsEnabled ? "on" : "off",
+        (v) => {
+          perfEngine.drsEnabled = v === "on";
+        },
+      ),
+    );
+
     sub.appendChild(mountPackPicker().el);
 
     const note = document.createElement("p");
     note.className = "ssp-pause-note";
-    note.textContent = "Game speed applies at the start of the next match. Effects apply right away: Off is the lightest, High adds a soft glow.";
+    note.textContent = "Visual style, tone mapping, accessibility, language, and debug overlays apply live.";
     sub.appendChild(note);
 
     panel.appendChild(sub);
@@ -566,8 +874,9 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
         tag.textContent = "REPLACE ▶";
         btn.append(meta, tag);
         btn.addEventListener("click", () => {
+          if (quitting) return;
           audio.sfx.play("pop");
-          window.setTimeout(() => onQuit(i as 0 | 1 | 2), 160);
+          scheduleQuit(i as 0 | 1 | 2, 160);
         });
         slotsWrap.appendChild(btn);
       });
@@ -593,8 +902,9 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
         sound: "pop",
         ariaLabel: "Quit without saving",
         onClick: () => {
+          if (quitting) return;
           audio.sfx.play("fanfare.lose");
-          window.setTimeout(() => onQuit(null), 180);
+          scheduleQuit(null, 180);
         },
       });
       btns.append(noBtn.el, skipBtn.el);
@@ -633,8 +943,9 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
       sound: "pop",
       ariaLabel: canSave ? "Save and quit to title" : "Confirm quit to title",
       onClick: () => {
+        if (quitting) return;
         audio.sfx.play(canSave ? "pop" : "fanfare.lose");
-        window.setTimeout(() => onQuit(canSave ? autoSlot : null), 180);
+        scheduleQuit(canSave ? autoSlot : null, 180);
       },
     });
     yesBtn.el.style.width = "148px";
@@ -708,12 +1019,14 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
     open() {
       if (open) return;
       open = true;
+      cancelPendingQuit();
       // Re-render the menu so the staggered pop-in replays every open.
       showMenu();
       void scrim.offsetHeight;
       scrim.classList.add("ssp-pause-overlay--open");
     },
     close() {
+      cancelPendingQuit();
       if (!open) return;
       open = false;
       scrim.classList.remove("ssp-pause-overlay--open");
@@ -722,6 +1035,7 @@ export function createPauseOverlay(opts: PauseOverlayOpts): PauseOverlayHandle {
       return open;
     },
     destroy() {
+      cancelPendingQuit();
       // Remove scrim + panel from the DOM and detach their listeners. The
       // scrim node clones cleanly because the handler closures only touch
       // local state — no external subscriptions to unregister.

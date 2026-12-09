@@ -509,16 +509,10 @@ function buildBackdrop(st: State): void {
     outline(st, disc);
   }
 
-  // Multi-directional fills keep every surface in the lit cel band.
-  const fill = new THREE.DirectionalLight(0xffffff, 1.15);
-  fill.position.set(2, 10, 16);
+  // Subtle bounce fill accent over the calibrated 3-point world rig.
+  const fill = new THREE.DirectionalLight(0xdceaff, 0.24);
+  fill.position.set(-4, 9, 14);
   root.add(fill);
-  const fillBack = new THREE.DirectionalLight(0xffffff, 0.9);
-  fillBack.position.set(0, 12, -16);
-  root.add(fillBack);
-  const fillSide = new THREE.DirectionalLight(0xffffff, 0.55);
-  fillSide.position.set(-12, 7, 2);
-  root.add(fillSide);
 }
 
 function buildLanes(st: State): void {

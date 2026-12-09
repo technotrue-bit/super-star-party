@@ -30,6 +30,10 @@ import { partySetup } from "../game/partySetup";
 import { readTurnsRule } from "../minigames/packRules";
 import { onViewportChange, viewportSize } from "../ui/viewport";
 import { screens, type Screen } from "./screenManager";
+import { getActiveToybox, setActiveToybox, type ComebackMode } from "../game/toybox";
+import { getProfile } from "../game/profile";
+import { surfaceState } from "../render/graphicsState";
+import { applyStageLighting } from "../render/lightingDirector";
 
 const STYLE_ID = "ssp-lineup-styles";
 const FOV = 40;
@@ -60,8 +64,13 @@ function injectStyles(): void {
       text-shadow:3px 3px 0 ${palette.ink},-2px -2px 0 ${palette.ink},2px -2px 0 ${palette.ink},-2px 2px 0 ${palette.ink}}
     .ssp-lu__pick{margin-top:4px;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:${palette.candy};
       border:3px solid ${palette.ink};letter-spacing:1px}
-    .ssp-lu__foot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;
+    .ssp-lu__foot{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:8px;
       padding:0 16px calc(14px + env(safe-area-inset-bottom,0px))}
+    .ssp-lu__comeback{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;background:${palette.cream};
+      border:3px solid ${palette.ink};box-shadow:0 4px 0 ${palette.ink};color:${palette.ink};font-size:13px;font-weight:700}
+    .ssp-lu__cb-btn{font-family:inherit;font-weight:700;font-size:12px;padding:4px 10px;border-radius:10px;
+      border:2.5px solid ${palette.ink};background:#fff;color:${palette.ink};cursor:pointer;white-space:nowrap}
+    .ssp-lu__cb-btn.is-on{background:${palette.sun}}
     .ssp-lu__play{width:min(320px,86vw)}
     .ssp-lu__play.is-ready{animation:sspLuPulse 1.1s ease-in-out infinite}
     /* A glow, not a scale: the button stays put for taps (and test clicks). */
@@ -210,6 +219,38 @@ const lineupImpl: LineupState & Screen = {
 
     const foot = document.createElement("div");
     foot.className = "ssp-lu__foot";
+
+    // Comeback Mode selector right on the lineup stage
+    const cbRow = document.createElement("div");
+    cbRow.className = "ssp-lu__comeback";
+    const cbLabel = document.createElement("span");
+    cbLabel.textContent = "Comeback:";
+    cbRow.appendChild(cbLabel);
+    const cbChoices: Array<{ id: ComebackMode; label: string }> = [
+      { id: "gentle", label: "Gentle" },
+      { id: "off", label: "Off" },
+      { id: "wild", label: "Wild" },
+    ];
+    const cbBtns: HTMLButtonElement[] = [];
+    const syncCb = () => {
+      const cur = getActiveToybox().comebackMode;
+      cbBtns.forEach((b, idx) => b.classList.toggle("is-on", cbChoices[idx].id === cur));
+    };
+    for (const c of cbChoices) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ssp-lu__cb-btn";
+      b.textContent = c.label;
+      b.addEventListener("click", () => {
+        audio.sfx.play("pop");
+        setActiveToybox({ comebackMode: c.id });
+        syncCb();
+      });
+      cbBtns.push(b);
+      cbRow.appendChild(b);
+    }
+    syncCb();
+
     const play = ui.button({
       label: "PLAY!",
       kind: "gold",
@@ -219,7 +260,7 @@ const lineupImpl: LineupState & Screen = {
       ariaLabel: "Play: jump into the board",
     });
     play.el.classList.add("ssp-lu__play", "is-ready");
-    foot.appendChild(play.el);
+    foot.append(cbRow, play.el);
     root.appendChild(foot);
     this._foot = foot;
     this._play = play;
@@ -277,7 +318,9 @@ const lineupImpl: LineupState & Screen = {
       if (s && Number.isFinite(Number(s))) seed = Number(s);
     }
     setOnlineMatch(false);
-    startMatch(kinds, names, readTurnsRule(), seed, controllers);
+    const toy = getActiveToybox();
+    const turns = toy.isToyboxMatch ? toy.turns : readTurnsRule();
+    startMatch(kinds, names, turns, seed, controllers);
   },
 
   _buildStage() {
@@ -287,7 +330,8 @@ const lineupImpl: LineupState & Screen = {
       scene.add(o);
     };
 
-    add(new THREE.HemisphereLight(0xffffff, hex(palette.ink), 0.7));
+    // Use the shared calibrated 3-point rig in showcase mode.
+    applyStageLighting("showcase", surfaceState.lightingMood, scene, world.renderer);
 
     // Big-top backdrop: candy and cream tent stripes behind the screen.
     const stripes = document.createElement("canvas");
@@ -370,9 +414,11 @@ const lineupImpl: LineupState & Screen = {
     add(spot.target);
 
     // Heroes, feet on the stage top (y = 0).
+    const equippedHat = getProfile().equipped.hatId;
     const kinds = match.players.map((p) => p.kind);
-    for (const key of kinds) {
+    kinds.forEach((key, idx) => {
       const ch = createCharacter(key);
+      if (match.players[idx]?.controller === "local") ch.setHat(equippedHat);
       ch.setFacing(0);
       ch.anim.idle();
       ch.group.updateWorldMatrix(true, true);
@@ -390,7 +436,7 @@ const lineupImpl: LineupState & Screen = {
         leaveAt: 0,
         phase: "stand",
       });
-    }
+    });
   },
 
   /** Size the screen and space the row for this aspect (portrait stands closer and shows a smaller screen). */

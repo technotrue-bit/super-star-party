@@ -21,6 +21,7 @@ import {
   type PartySaveSlot,
 } from "../game/partySave";
 import { setOnlineMatch } from "../net/mode";
+import { resetActiveToybox } from "../game/toybox";
 import type { PopupHandle } from "../ui/popup";
 
 const STYLE_ID = "ssp-mode-styles";
@@ -42,25 +43,29 @@ function injectStyles(): void {
     .ssp-mode__top{width:100%;max-width:820px;display:flex;align-items:center;justify-content:space-between;gap:10px}
     .ssp-mode__title{font-size:clamp(24px,6vw,40px);font-weight:700;letter-spacing:1px;text-align:center;
       text-shadow:3px 3px 0 ${palette.ink},-2px -2px 0 ${palette.ink},2px -2px 0 ${palette.ink},-2px 2px 0 ${palette.ink}}
-    .ssp-mode__cards{flex:1 0 auto;width:100%;max-width:820px;display:flex;flex-direction:column;justify-content:safe center;
-      gap:clamp(14px,3vh,24px);padding:clamp(12px,3vh,28px) 0}
-    @media (orientation:landscape){.ssp-mode__cards{flex-direction:row;align-items:stretch}}
-    .ssp-mode-card{font-family:inherit;flex:1 1 0;min-height:clamp(150px,30vh,300px);position:relative;overflow:hidden;
-      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:18px 16px;
-      border:5px solid ${palette.ink};border-radius:28px;box-shadow:0 8px 0 ${palette.ink};cursor:pointer;
+    .ssp-mode__cards{flex:1 0 auto;width:100%;max-width:920px;display:grid;grid-template-columns:1fr;align-content:center;
+      gap:clamp(12px,2.4vh,20px);padding:clamp(10px,2.4vh,22px) 0}
+    @media (orientation:landscape){.ssp-mode__cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .ssp-mode-card{font-family:inherit;min-height:clamp(132px,26vh,230px);position:relative;overflow:hidden;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px 16px;
+      border:5px solid ${palette.ink};border-radius:26px;box-shadow:0 8px 0 ${palette.ink};cursor:pointer;
       color:${palette.ink};text-align:center;touch-action:manipulation;
       transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .14s ease-out}
     .ssp-mode-card--party{background:linear-gradient(160deg,${palette.sun} 0%,${palette.sunDeep} 100%)}
     .ssp-mode-card--games{background:linear-gradient(160deg,${palette.bubble} 0%,${palette.bubbleDeep} 100%)}
+    .ssp-mode-card--toybox{background:linear-gradient(160deg,${palette.mint} 0%,${palette.mintDeep} 100%)}
+    .ssp-mode-card--club{background:linear-gradient(160deg,${palette.candy} 0%,${palette.candyDeep} 100%)}
     .ssp-mode-card:hover{transform:scale(1.03)}
     .ssp-mode-card:active{transform:scale(.97) translateY(4px);box-shadow:0 3px 0 ${palette.ink}}
-    .ssp-mode-card.is-sel{transform:scale(1.05);box-shadow:0 8px 0 ${palette.ink},0 0 0 5px ${palette.cream},0 0 28px rgba(255,210,63,.7)}
-    .ssp-mode-card__icon{font-size:clamp(44px,11vw,84px);line-height:1;filter:drop-shadow(3px 4px 0 rgba(43,29,78,.55));
+    .ssp-mode-card.is-sel{transform:scale(1.04);box-shadow:0 8px 0 ${palette.ink},0 0 0 5px ${palette.cream},0 0 28px rgba(255,210,63,.7)}
+    .ssp-mode-card__icon{font-size:clamp(36px,7.5vw,60px);line-height:1;filter:drop-shadow(3px 4px 0 rgba(43,29,78,.55));
       animation:sspModeBob 2.2s ease-in-out infinite}
-    .ssp-mode-card--games .ssp-mode-card__icon{animation-delay:-1.1s}
-    .ssp-mode-card__name{font-size:clamp(28px,7vw,48px);font-weight:700;letter-spacing:2px;color:${palette.cream};
+    .ssp-mode-card--games .ssp-mode-card__icon{animation-delay:-0.55s}
+    .ssp-mode-card--toybox .ssp-mode-card__icon{animation-delay:-1.1s}
+    .ssp-mode-card--club .ssp-mode-card__icon{animation-delay:-1.65s}
+    .ssp-mode-card__name{font-size:clamp(22px,4.8vw,34px);font-weight:700;letter-spacing:1.5px;color:${palette.cream};
       text-shadow:3px 3px 0 ${palette.ink},-2px -2px 0 ${palette.ink},2px -2px 0 ${palette.ink},-2px 2px 0 ${palette.ink}}
-    .ssp-mode-card__blurb{font-size:clamp(14px,3.6vw,18px);font-weight:600;max-width:30ch;line-height:1.2}
+    .ssp-mode-card__blurb{font-size:clamp(13px,2.4vw,15px);font-weight:600;max-width:30ch;line-height:1.25}
     .ssp-mode-card::before{content:"";position:absolute;inset:-40%;pointer-events:none;
       background:repeating-conic-gradient(from 0deg, rgba(255,255,255,.16) 0 10deg, transparent 10deg 20deg);
       animation:sspModeSpin 26s linear infinite}
@@ -89,23 +94,24 @@ function injectStyles(): void {
 interface ModeState {
   _root?: HTMLElement;
   _back?: ReturnType<typeof ui.button>;
+  _lab?: ReturnType<typeof ui.button>;
   _cards?: HTMLButtonElement[];
   _sel?: number;
   _onKey?: (e: KeyboardEvent) => void;
   _resumePopup?: PopupHandle;
   _highlight(): void;
-  _pick(mode: "party" | "minigames"): void;
+  _pick(mode: "party" | "minigames" | "toybox" | "club"): void;
   _openPartyResume(): void;
 }
 
 /** Remembered for the session, so BACK from character select lands on the card you chose. */
 let lastMode = 0;
 
-function card(kind: "party" | "games", icon: string, name: string, blurb: string): HTMLButtonElement {
+function card(kind: "party" | "games" | "toybox" | "club", icon: string, name: string, blurb: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.className = `ssp-mode-card ssp-mode-card--${kind}`;
-  b.dataset.sspMode = kind === "party" ? "party" : "minigames";
+  b.dataset.sspMode = kind === "games" ? "minigames" : kind;
   const i = document.createElement("div");
   i.className = "ssp-mode-card__icon";
   i.textContent = icon;
@@ -148,30 +154,40 @@ const modeImpl: ModeState & Screen = {
     const title = document.createElement("div");
     title.className = "ssp-mode__title";
     title.textContent = "HOW DO YOU WANT TO PLAY?";
-    top.append(back.el, title, document.createElement("span"));
+    const labBtn = ui.button({
+      label: "GRAPHICS LAB",
+      kind: "primary",
+      size: "sm",
+      sound: "pop",
+      onClick: () => screens.goto("lab"),
+      ariaLabel: "Open 3D Graphics & Material Lab",
+    });
+    top.append(back.el, title, labBtn.el);
 
     const cards = document.createElement("div");
     cards.className = "ssp-mode__cards";
     const party = card("party", "🎲", "PARTY", "Race around a board for stars. 10 turns, a minigame every round.");
     const games = card("games", "🎮", "MINIGAMES", "Skip the board and play any minigame you like.");
-    party.addEventListener("click", () => this._pick("party"));
-    games.addEventListener("click", () => this._pick("minigames"));
-    party.addEventListener("pointerenter", () => {
-      this._sel = 0;
-      this._highlight();
+    const toybox = card("toybox", "🧰", "TOYBOX", "Build wild custom matches with presets, mutators & physics twists.");
+    const club = card("club", "🏆", "PARTY CLUB", "Equip hats, hop trails & dice skins, browse stickers and saved photos.");
+    const modes: Array<"party" | "minigames" | "toybox" | "club"> = ["party", "minigames", "toybox", "club"];
+    const cardEls = [party, games, toybox, club];
+    cardEls.forEach((el, idx) => {
+      el.addEventListener("click", () => this._pick(modes[idx]));
+      el.addEventListener("pointerenter", () => {
+        this._sel = idx;
+        this._highlight();
+      });
     });
-    games.addEventListener("pointerenter", () => {
-      this._sel = 1;
-      this._highlight();
-    });
-    cards.append(party, games);
+    cards.append(party, games, toybox, club);
 
     root.append(top, cards);
     document.body.appendChild(root);
     this._root = root;
     this._back = back;
-    this._cards = [party, games];
-    this._sel = lastMode;
+    this._lab = labBtn;
+    this._cards = cardEls;
+    this._sel = Math.min(lastMode, cardEls.length - 1);
     this._highlight();
 
     this._onKey = (e: KeyboardEvent) => {
@@ -183,14 +199,20 @@ const modeImpl: ModeState & Screen = {
         }
         return;
       }
-      if (["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(e.key)) {
+      const total = this._cards?.length ?? 4;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
         e.preventDefault();
-        this._sel = 1 - (this._sel ?? 0);
+        this._sel = ((this._sel ?? 0) + 1) % total;
+        this._highlight();
+        audio.sfx.play("pop");
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        this._sel = ((this._sel ?? 0) - 1 + total) % total;
         this._highlight();
         audio.sfx.play("pop");
       } else if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        this._pick(this._sel === 1 ? "minigames" : "party");
+        this._pick(modes[this._sel ?? 0] ?? "party");
       } else if (e.key === "Escape") {
         e.preventDefault();
         audio.sfx.play("ui.back");
@@ -205,8 +227,23 @@ const modeImpl: ModeState & Screen = {
   },
 
   _pick(mode) {
-    lastMode = mode === "party" ? 0 : 1;
+    lastMode = mode === "party" ? 0 : mode === "minigames" ? 1 : mode === "toybox" ? 2 : 3;
+    if (mode === "toybox") {
+      setFreeplay(false);
+      audio.sfx.play("pop");
+      screens.goto("toybox");
+      return;
+    }
+    if (mode === "club") {
+      setFreeplay(false);
+      audio.sfx.play("pop");
+      screens.goto("club");
+      return;
+    }
     setFreeplay(mode === "minigames");
+    if (mode === "party") {
+      resetActiveToybox(true);
+    }
     if (mode === "party" && hasAnyPartySave()) {
       audio.sfx.play("pop");
       this._openPartyResume();
@@ -351,6 +388,8 @@ const modeImpl: ModeState & Screen = {
     this._onKey = undefined;
     this._back?.destroy();
     this._back = undefined;
+    this._lab?.destroy();
+    this._lab = undefined;
     this._root?.remove();
     this._root = undefined;
     this._cards = undefined;

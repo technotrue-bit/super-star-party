@@ -148,17 +148,25 @@ export function createOpening(d: OpeningDeps): Opening {
   });
   const headY = d.chars.map((ch) => new THREE.Box3().setFromObject(ch.group).max.y - ch.group.position.y);
 
-  // ---- camera: glides toward a target pose ------------------------------------------
-  // A critically damped spring (position and look on the same clock): every
-  // move starts gently, never overshoots, and settles at rest.
+  // ---- camera: glides gracefully with subtle crane arc, FOV breath & tour drift -----
   const camPos = d.from.pos.clone();
   const camLook = d.from.look.clone();
   const camVel = new THREE.Vector3();
   const lookVel = new THREE.Vector3();
-  const CAM_GLIDE = 0.55;
+  let curFov = d.camera.fov;
+  let tgtFov = 44.5;
+  let fovVel = 0;
+  let tourArcT = 1;
+  let tourArcLift = 0;
+  let tourHoldT = 0;
+  let tourOrbitDist = 0;
+  let tourOrbitH = 0;
+  let tourOrbitAz = Math.PI;
+  let tourOrbiting = false;
+  const tourCenter = new THREE.Vector3();
+  const CAM_GLIDE = 0.52;
   const glide = (cur: THREE.Vector3, target: THREE.Vector3, vel: THREE.Vector3, dt: number): void => {
-    // Long moves take a little longer, so a far hop is a glide, not a whip.
-    const st = Math.min(1.2, Math.max(CAM_GLIDE, cur.distanceTo(target) * 0.012 + 0.3));
+    const st = Math.min(1.15, Math.max(CAM_GLIDE, cur.distanceTo(target) * 0.012 + 0.28));
     const omega = 2 / st;
     const x = omega * dt;
     const k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
@@ -169,12 +177,31 @@ export function createOpening(d: OpeningDeps): Opening {
       cur[a] = target[a] + (change + temp) * k;
     }
   };
+  const glideFov = (dt: number): void => {
+    const omega = 2 / 0.48;
+    const x = omega * dt;
+    const k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = curFov - tgtFov;
+    const temp = (fovVel + omega * change) * dt;
+    fovVel = (fovVel - omega * temp) * k;
+    curFov = tgtFov + (change + temp) * k;
+    if (Math.abs(d.camera.fov - curFov) > 0.01) {
+      d.camera.fov = curFov;
+      d.camera.updateProjectionMatrix();
+    }
+  };
   const tgtPos = linePos.clone();
   const tgtLook = lineLook.clone();
   const out = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-  const aimAt = (pos: THREE.Vector3, look: THREE.Vector3): void => {
+  const aimAt = (pos: THREE.Vector3, look: THREE.Vector3, fov = 44.5): void => {
+    const dist = camPos.distanceTo(pos);
+    tourArcLift = dist > 8 ? Math.min(6.5, dist * 0.16) : 0;
+    tourArcT = 0;
+    tourHoldT = 0;
+    tourOrbiting = false;
     tgtPos.copy(pos);
     tgtLook.copy(look);
+    tgtFov = fov;
   };
 
   // ---- characters: hop from A to B ------------------------------------------------
@@ -254,6 +281,8 @@ export function createOpening(d: OpeningDeps): Opening {
   // does the text scroll, and the NEXT / SKIP row stays pinned below it.
   const cardBody = document.createElement("div");
   cardBody.style.cssText = "flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;";
+  const cardHint = document.createElement("div");
+  cardHint.style.cssText = `flex:0 0 auto;margin-top:8px;padding:7px 11px;border-radius:12px;background:rgba(255,210,63,0.22);border:2px dashed rgba(43,29,78,0.4);font:600 13.5px/1.35 Fredoka,sans-serif;color:${palette.ink};display:none;`;
   const cardRow = document.createElement("div");
   cardRow.style.cssText = "flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;";
   const cardCount = document.createElement("div");
@@ -261,7 +290,7 @@ export function createOpening(d: OpeningDeps): Opening {
   const cardBtns = document.createElement("div");
   cardBtns.style.cssText = "display:flex;gap:8px;";
   cardRow.append(cardCount, cardBtns);
-  card.append(cardTitle, cardBody, cardRow);
+  card.append(cardTitle, cardBody, cardHint, cardRow);
   layer.appendChild(card);
   fitLayer();
 
@@ -323,24 +352,47 @@ export function createOpening(d: OpeningDeps): Opening {
   const focusPose = (s: GuideStop): void => {
     const f = s.focus;
     let target: THREE.Vector3 | null = null;
-    if (f.kind === "space") target = d.board.spaceWorldPos(f.index);
-    else if (f.kind === "prize") target = d.board.spaceWorldPos(match.starBalloonPos);
-    else if (f.kind === "point") target = new THREE.Vector3(f.x, d.board.spaceWorldPos(d.def.startIndex).y, f.z);
+    let isSecret = false;
+    if (f.kind === "space") {
+      target = d.board.spaceWorldPos(f.index);
+      d.board.highlight(f.index);
+    } else if (f.kind === "prize") {
+      target = d.board.spaceWorldPos(match.starBalloonPos);
+      d.board.highlight(match.starBalloonPos);
+    } else if (f.kind === "point") {
+      target = new THREE.Vector3(f.x, d.board.spaceWorldPos(d.def.startIndex).y, f.z);
+    } else if (f.kind === "secret") {
+      const idx = Math.max(0, Math.min(d.def.spaces.length - 1, f.space));
+      target = d.board.spaceWorldPos(idx).add(new THREE.Vector3(f.offset[0], f.offset[1] + 0.6, f.offset[2]));
+      d.board.highlight(idx);
+      isSecret = true;
+    }
     if (!target) {
-      aimAt(d.overview.pos, d.overview.look);
+      aimAt(d.overview.pos, d.overview.look, 45);
       return;
     }
-    const look = target.clone().add(new THREE.Vector3(0, 1.2, 0));
-    // High and fairly close: above the lively cloud lanes (y ~6-9 just
-    // outside the loop) so a shot of an edge space never sits inside a cloud.
-    const pos = look.clone().addScaledVector(viewDir, 7.5).add(new THREE.Vector3(0, 11, 0));
-    aimAt(pos, look);
+    const look = target.clone().add(new THREE.Vector3(0, isSecret ? 0.6 : 1.3, 0));
+    const dist = isSecret ? 10.4 : 12.2;
+    const h = isSecret ? 8.2 : 10.6;
+    const pos = look.clone().addScaledVector(viewDir, dist).add(new THREE.Vector3(0, h, 0));
+    aimAt(pos, look, isSecret ? 38.0 : 40.5);
+    tourCenter.copy(look);
+    tourOrbitDist = dist;
+    tourOrbitH = h;
+    tourOrbitAz = Math.atan2(viewDir.x, viewDir.z);
+    tourOrbiting = true;
   };
 
   const showStop = (): void => {
     const s = tour[stop];
     cardTitle.textContent = s.title;
     cardBody.textContent = s.body;
+    if (s.hint) {
+      cardHint.textContent = s.hint;
+      cardHint.style.display = "block";
+    } else {
+      cardHint.style.display = "none";
+    }
     cardCount.textContent = `${stop + 1} / ${tour.length}`;
     cardBtns.replaceChildren();
     const last = stop === tour.length - 1;
@@ -471,7 +523,10 @@ export function createOpening(d: OpeningDeps): Opening {
     d.onDone();
   };
 
+  let disposed = false;
   function dispose(): void {
+    if (disposed) return;
+    disposed = true;
     (globalThis as { __SSP_OPENING?: unknown }).__SSP_OPENING = undefined;
     window.removeEventListener("keydown", onKey);
     offViewport();
@@ -507,9 +562,21 @@ export function createOpening(d: OpeningDeps): Opening {
         const wasLine = tgtPos.distanceToSquared(linePos) < 1e-6;
         fitLinePose();
         if (wasLine) tgtPos.copy(linePos);
+      } else if (tourOrbiting) {
+        // Gentle slow showcase sway while the player reads the tour card
+        tourHoldT += dt;
+        const az = tourOrbitAz + Math.sin(tourHoldT * 0.42) * 0.16;
+        tgtPos.set(
+          tourCenter.x + Math.sin(az) * tourOrbitDist,
+          tourCenter.y + tourOrbitH,
+          tourCenter.z + Math.cos(az) * tourOrbitDist,
+        );
       }
+      tourArcT = Math.min(1, tourArcT + dt / 0.9);
+      const lift = Math.sin(Math.PI * tourArcT) * tourArcLift;
       glide(camPos, tgtPos, camVel, dt);
       glide(camLook, tgtLook, lookVel, dt);
+      glideFov(dt);
 
       switch (phase) {
         case "lineup":
@@ -598,6 +665,7 @@ export function createOpening(d: OpeningDeps): Opening {
       if (phase === "order" || phase === "roll") placeChips();
 
       out.pos.copy(camPos);
+      out.pos.y += lift;
       out.look.copy(camLook);
       return out;
     },

@@ -18,7 +18,7 @@
  * human's roll via the autoplay hook.
  */
 import * as THREE from "three";
-import { match, playerController, ranking, type TrapKind } from "../core/game";
+import { match, playerController, ranking } from "../core/game";
 import { decisions, isPending } from "./decisions";
 import { rng, ease } from "../core/rng";
 import { settings } from "../config/settings";
@@ -95,7 +95,7 @@ import { tryPickMinigame } from "../minigames/registry";
 import { setPendingMinigame } from "../minigames/framework";
 import { getMinigameDescription, showMinigamePreview, skipNextMinigamePreScreen } from "../screens/minigameScreen";
 import { screens } from "../screens/screenManager";
-import { consumeTrap, resolveTrap, trapAt, payCircusToll, growTrees, ageCircuses, placeTrap } from "./traps";
+import { consumeTrap, resolveTrap, trapAt, payCircusToll, growTrees, ageCircuses } from "./traps";
 import { onlineMatch, partyAssist, setCpuPlayout } from "../net/mode";
 import { markMatchStarted } from "../analytics";
 import { playerLabel, isYou, labelPossessive, labelDoes } from "../ui/labels";
@@ -107,6 +107,9 @@ import {
   publishChoice,
   shiftChoice,
 } from "../net/session";
+import { activeBaseDiceCount, activeStartCoins, getActiveToybox, isComebackEligible } from "./toybox";
+import { summarizeForkBranch } from "../board/lively/diegeticWorld";
+import { markFtueStep } from "./profile";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -208,6 +211,12 @@ export interface TurnLoop {
   readonly phase: LoopPhase;
   /** Display only: hops still to walk in the current rolled walk, or null (teleports, landed, ceremonies). */
   readonly moveCountdown: { pid: number; left: number } | null;
+  /** Display only: true while the active player is actively hopping/gliding along spaces. */
+  readonly isWalking: boolean;
+  /** Display only: smooth horizontal look-ahead vector along the upcoming board path (or null). */
+  readonly walkLookAhead: THREE.Vector3 | null;
+  /** Display only: active character's true tile ground Y (free of hop-arc vertical bounce). */
+  readonly activeGroundY: number;
   dispose(): void;
 }
 
@@ -233,7 +242,7 @@ export interface CeremonyDeps {
   /** Gold vignette pulse for background reaction (MP7 ceremony spectacle). */
   vignettePulse(color: string, intensity: number, duration: number): void;
   /** Lock camera to a sustained closer position for cinematic moments. */
-  holdCamera(pos: THREE.Vector3, look: THREE.Vector3, fov: number): void;
+  holdCamera(pos: THREE.Vector3, look: THREE.Vector3, fov: number, kind?: "star-ceremony" | "star-reveal" | "custom"): void;
   /** Restore the camera to its default position after a holdCamera. */
   releaseCamera(): void;
   /**
@@ -289,7 +298,7 @@ setAutoplayHook(() => {
 /* ------------------------------------------------------------------ */
 
 export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
-  const { board, chars, hud, rollButton, dice, itemBar, punchCamera, ceremony, projectToScreen, flashOverlay } = deps;
+  const { board, chars, hud, rollButton, dice, itemBar, punchCamera, ceremony, projectToScreen } = deps;
 
   /** One Hidden Block, from popping out of the air to vanishing. */
   interface BlockRun {
@@ -998,15 +1007,25 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
    * and only when a gift is actually given.
    */
   const offerFizzyPity = (pid: number, then: () => void): void => {
-    if (turnsLeft() > settings.pityLastTurns) {
+    const toy = getActiveToybox();
+    if (toy.comebackMode === "off") {
       then();
       return;
     }
     const order = ranking();
     const last = order[order.length - 1];
-    if (last !== pid) {
-      then();
-      return;
+    const eligibleWild =
+      toy.comebackMode === "wild" &&
+      isComebackEligible(match.players, pid, match.turn, toy.comebackMode);
+    if (!eligibleWild) {
+      if (turnsLeft() > settings.pityLastTurns) {
+        then();
+        return;
+      }
+      if (last !== pid) {
+        then();
+        return;
+      }
     }
     const key = grantFizzyPity(pid);
     if (!key) {
@@ -1166,8 +1185,17 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     audio.music.intensity(0.5);
     const pid = match.currentPlayer;
     const player = match.players[pid];
+    const toy = getActiveToybox();
+    if (toy.isToyboxMatch && toy.bonusItemsPerTurn > 0 && player && player.items.length < 3) {
+      const bonusKey = (match.turn + pid) % 2 === 0 ? "mushroom" : "double_dice";
+      player.items.push(bonusKey);
+      refreshHud();
+    }
     S.diceFaces = [];
-    S.rollsNeeded = diceCountForItemFx(player?.itemFx);
+    const hasRollMod = Boolean(player?.itemFx.mushroomDice || player?.itemFx.doubleDice || player?.itemFx.tripleDice);
+    S.rollsNeeded = hasRollMod
+      ? diceCountForItemFx(player?.itemFx)
+      : activeBaseDiceCount(match.turn, toy);
     if (player) {
       player.itemFx.mushroomDice = false;
       player.itemFx.doubleDice = false;
@@ -1178,6 +1206,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     S.itemResolving = false;
     S.rollIdleT = 0;
     itemBarCleared = false;
+    if (playerController(pid) === "local") markFtueStep("firstRoll");
     dice.hover(pid, S.rollsNeeded);
     const gate = netGate(pid);
     if (gate === "assist") {
@@ -1353,7 +1382,32 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       return;
     }
     const content = document.createElement("div");
-    content.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+    content.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:4px;";
+    const stayInfo = summarizeForkBranch(stay, match.starBalloonPos);
+    const branchInfo = summarizeForkBranch(branchTo, match.starBalloonPos);
+    const makeRouteHint = (title: string, info: ReturnType<typeof summarizeForkBranch>, recommended: boolean) => {
+      const row = document.createElement("div");
+      row.style.cssText =
+        `display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;` +
+        `border-radius:12px;border:2.5px solid ${palette.ink};background:${recommended ? "#FFF5CC" : "#FFFFFF"};` +
+        `font-size:13px;font-weight:700;color:${palette.ink};text-align:left;`;
+      const left = document.createElement("span");
+      left.textContent = recommended ? `★ ${title}` : title;
+      const right = document.createElement("span");
+      right.style.cssText = `font-size:12px;font-weight:600;color:${palette.inkSoft};font-variant-numeric:tabular-nums;`;
+      const distTxt = info.stepsToStar !== null && info.stepsToStar < 99 ? `${info.stepsToStar} to Star` : "Scenic route";
+      const poiTxt = info.poiTags.length > 0 ? ` · ${info.poiTags.join(", ")}` : "";
+      right.textContent = `${distTxt}${poiTxt}`;
+      row.append(left, right);
+      return row;
+    };
+    const stayD = stayInfo.stepsToStar ?? 99;
+    const branchD = branchInfo.stepsToStar ?? 99;
+    content.append(
+      makeRouteHint("Stay", stayInfo, stayD < branchD),
+      makeRouteHint("Branch", branchInfo, branchD <= stayD),
+    );
+    markFtueStep("firstFork");
     bus.emit("tip:moment", { id: "fork", player: pid });
     S.forkPopupOpen = true;
     S.forkIdleT = 0;
@@ -2677,11 +2731,11 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const buyerPos = charPos(pid);
     const midPoint = starPos.clone().lerp(buyerPos, 0.5);
     ceremony.holdCamera(
-      starPos.clone().setY(starPos.y + 12).add(new THREE.Vector3(0, 0, 14)),
-      midPoint,
-      42
+      starPos.clone().setY(starPos.y + 10.2).add(new THREE.Vector3(0, 0, -11.5)),
+      midPoint.clone().add(new THREE.Vector3(0, 1.4, 0)),
+      40.5,
+      "star-ceremony"
     );
-    ceremony.focusCamera(starPos, 0.45);
     // Background reaction: gold vignette pulse swells under the fanfare.
     ceremony.vignettePulse(palette.sun, 0.45, 4.8);
     // The star physically travels from its space to the buying player's token.
@@ -2773,8 +2827,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         const newIdx = match.starBalloonPos;
         const newPos = board.spaceWorldPos(newIdx);
         const look = newPos.clone().add(new THREE.Vector3(0, 2.0, 0));
-        ceremony.releaseCamera();
-        ceremony.holdCamera(look.clone().add(new THREE.Vector3(0, 9.0, 11.0)), look, 40);
+        ceremony.holdCamera(look.clone().add(new THREE.Vector3(0, 10.6, -12.6)), look, 39.5, "star-reveal");
         audio.sfx.play("whoosh", { volume: 0.7 });
       }
       if (t >= STAR_CEREMONY_POP_AT && !S.starCeremonyPopDone) {
@@ -3424,9 +3477,11 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
           // Floaters (Jack, Wisp) and Pip's cartwheel keep a steady speed so the
           // spaces chain into one smooth motion; hoppers surge and settle on each space.
           const e = travelsSmoothly(ch.kind.key) ? p : ease.outCubic(p);
+          const toy = getActiveToybox();
+          const lowGravArc = toy.isToyboxMatch && toy.lowGravityHops ? Math.sin(p * Math.PI) * 1.45 : 0;
           ch.group.position.set(
             a.x + (b.x - a.x) * e + off[0],
-            a.y + (b.y - a.y) * e,
+            a.y + (b.y - a.y) * e + lowGravArc,
             a.z + (b.z - a.z) * e + off[1]
           );
         }
@@ -3573,7 +3628,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       mode: onlineMatch() ? "friends" : "solo",
       players: match.players.length,
     });
-    const amount = settings.startCoins;
+    const amount = activeStartCoins();
     for (const p of match.players) {
       p.coins += amount;
       bus.emit("coins:change", { player: p.id, delta: amount, total: p.coins });
@@ -3597,7 +3652,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const idx = match.starBalloonPos;
     const pos = board.spaceWorldPos(idx);
     const look = pos.clone().add(new THREE.Vector3(0, 2.0, 0));
-    ceremony.holdCamera(look.clone().add(new THREE.Vector3(0, 8.5, 10.5)), look, 40);
+    ceremony.holdCamera(look.clone().add(new THREE.Vector3(0, 10.6, -12.6)), look, 39.5, "star-reveal");
     board.highlight(idx);
     audio.sfx.play("happening.magic");
     // High priority: it shows while the camera is on the star, not after
@@ -3651,6 +3706,9 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     liveLoop = null;
   };
 
+  const _walkAhead = new THREE.Vector3();
+  const _walkSeg = new THREE.Vector3();
+
   const loop: TurnLoop = {
     start,
     update,
@@ -3676,6 +3734,49 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       if (S.phase !== "moving" || !countedWalk || S.shopOpen || S.starCeremony || S.starPopup) return null;
       const left = S.moveQueue.length - S.moveIdx + (S.hopActive ? 1 : 0);
       return left > 0 ? { pid: match.currentPlayer, left } : null;
+    },
+    get isWalking(): boolean {
+      return (
+        S.phase === "moving" &&
+        !S.shopOpen &&
+        !S.starCeremony &&
+        !S.starPopup &&
+        !S.forkPopupOpen &&
+        (S.hopActive || S.moveIdx < S.moveQueue.length)
+      );
+    },
+    get walkLookAhead(): THREE.Vector3 | null {
+      if (!loop.isWalking) return null;
+      const fromPos = board.spaceWorldPos(S.hopActive ? S.hopFrom : (match.players[match.currentPlayer]?.space ?? 0));
+      const toIdx = S.hopActive ? S.hopTo : S.moveQueue[S.moveIdx];
+      if (toIdx === undefined) return null;
+      const toPos = board.spaceWorldPos(toIdx);
+      _walkAhead.subVectors(toPos, fromPos).setY(0);
+      const nextIdx = S.moveQueue[S.moveIdx];
+      if (S.hopActive && nextIdx !== undefined && nextIdx !== toIdx) {
+        const nextPos = board.spaceWorldPos(nextIdx);
+        _walkSeg.subVectors(nextPos, toPos).setY(0);
+        if (_walkSeg.lengthSq() > 1e-4) {
+          _walkSeg.normalize();
+          if (_walkAhead.lengthSq() > 1e-4) _walkAhead.normalize();
+          _walkAhead.multiplyScalar(0.55).addScaledVector(_walkSeg, 0.45);
+        }
+      }
+      if (_walkAhead.lengthSq() < 1e-4) return null;
+      return _walkAhead.normalize().multiplyScalar(2.6);
+    },
+    get activeGroundY(): number {
+      const pid = match.currentPlayer;
+      if (S.hopActive) {
+        const tr = S.hopTransition;
+        const hopDur = tr?.kind === "elevator" ? 1.45 : tr?.kind === "escalator" ? 1.15 : settings.hopDuration;
+        const p = Math.min(1, Math.max(0, S.hopT / Math.max(1e-3, hopDur)));
+        const ay = board.spaceWorldPos(S.hopFrom).y;
+        const by = board.spaceWorldPos(S.hopTo).y;
+        return ay + (by - ay) * p;
+      }
+      const sp = match.players[pid]?.space ?? 0;
+      return board.spaceWorldPos(sp).y;
     },
     dispose,
   };

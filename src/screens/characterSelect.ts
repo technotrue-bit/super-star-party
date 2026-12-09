@@ -1,24 +1,23 @@
 /**
  * SUPER STAR PARTY — character select screen ('select').
  *
- * MP-style: the selected hero stands centre-stage on a podium under one
- * spotlight, idling, with ◀ ▶ at the slot edges (or swipe) and a name +
- * tagline plate under it. The three CPU rivals sit in a small row of DOM
- * cards; tapping one opens a "pick a rival" sheet (rivals.ts keeps the
- * lineup valid: nobody twice, never the hero). One "Match settings" card and
- * one big NEXT row finish the column. In a party, NEXT saves the chosen hero
- * as the local seat and the rivals as the CPU seats, then opens the board
- * menu (the line-up after it starts the match). In minigame free play it
- * starts a throwaway match and opens the minigame menu. BACK returns to the
- * mode menu.
+ * A warm, joyful Starlight Pavilion showcase where picking your hero feels
+ * effortless and crystal clear:
+ *   - Living 3D fairground background stage (sky dome, carnival star archway,
+ *     turning Ferris wheel, bunting, drifting clouds, multi-tier podium)
+ *   - Interactive hero preview: drag to spin 360°, tap the hero to make them
+ *     cheer, or use ◀ ▶ / keyboard arrows to step through the cast
+ *   - Direct 10-hero portrait grid + "Surprise Me" button so you can see
+ *     every hero at once and jump straight to your favorite in one tap
+ *   - Plain-language guidance: step indicator, hero bio + fair 1–6 dice note,
+ *     clear 3-CPU-rivals bar with one-tap Shuffle & Swap modal, and a tidy
+ *     collapsible Match Rules drawer so the screen stays spacious & calm
  *
- * The camera is fitted to the DOM hero slot every resize/selection: the
- * hero's projected box sits inside the slot with an 8% margin, so no phone
- * shape can clip the model or hide it behind the cards.
+ * Zero gameplay RNG draws (all UI shuffles use Math.random()).
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "../config/palette";
+import { palette } from "../config/palette";
 import { startMatch } from "../core/game";
 import { setOnlineMatch } from "../net/mode";
 import type { SeatController } from "../core/seat";
@@ -31,11 +30,16 @@ import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
 import { onViewportChange, viewportSize } from "../ui/viewport";
 import { mountMatchSettings } from "../ui/packPicker";
+import { getHumanPack, getMinigameCoinMultiplier, MINIGAME_PACKS } from "../minigames/packRules";
+import { CPU_LEVEL_DEFS, storedCpuLevel } from "../config/cpuLevel";
 import { setSelectBoundsReader, type SelectBounds, type SelectRect } from "../core/debug";
 import { isFreeplay } from "../game/freeplay";
+import { subscribeGraphics, surfaceState } from "../render/graphicsState";
+import { applyStageLighting, LIGHTING_MOODS } from "../render/lightingDirector";
 import { setPartySetup } from "../game/partySetup";
 import { chooseRival, defaultRivals, reconcileRivals } from "./rivals";
 import { trackEvent } from "../analytics";
+import { createCharacterSelectStage, PODIUM_H, type CharacterSelectStage } from "./characterSelectStage";
 
 const SLOT_COUNT = roster.length;
 /** CPU seats after the hero. */
@@ -43,29 +47,36 @@ const RIVALS = MATCH_SEATS - 1;
 
 /**
  * The rivals picked last time on this screen (roster indices), so coming back
- * to select in the same session keeps the lineup. Starts as the first three
- * other heroes in roster order, as before.
+ * to select in the same session keeps the lineup.
  */
 let rememberedRivals: number[] | null = null;
+
 const PARTY_FOV = 45;
-/** Lens for the hero shot: long enough that the model isn't fish-eyed. */
-const HERO_FOV = 30;
-/**
- * Clip planes for the hero shot. The camera is shared with every screen and
- * the title's far orbit pushes near out past 20 units, so the fit sets its
- * own: the hero stands a few units away.
- */
+/** Lens for the hero shot: long enough that the model isn't fish-eyed while still framing the background archway. */
+const HERO_FOV = 34;
 const HERO_NEAR = 0.1;
 const HERO_FAR = 400;
 /** Fraction of the slot kept clear around the hero box. */
-const FIT_MARGIN = 0.08;
-/** Camera looks down on the hero by this much (radians). */
-const CAM_ELEV = 0.22;
-const PODIUM_H = 0.26;
-const SWIPE_PX = 40;
+const FIT_MARGIN = 0.09;
+/** Camera looks slightly down on the hero so the fairground archway & Ferris wheel shine behind them. */
+const CAM_ELEV = 0.14;
+
+/** Warm, friendly character notes that give each hero personality without fake stats. */
+const HERO_BIOS: Record<string, string> = {
+  pip: "Bright, lucky, and always cheering for a dramatic last-turn comeback.",
+  bounce: "Full of springy energy — never stands still before a minigame starts.",
+  glimmer: "Playful trickster who loves secret blocks and sneaky shortcuts.",
+  tusk: "Warm-hearted gentle giant who stays calm when the coin race heats up.",
+  mallow: "Cozy, cheerful, and happiest when everyone is laughing together.",
+  rumble: "Tiny dino with a giant competitive spirit and a victory stomp.",
+  jack: "Glowing autumn spirit who floats along with a mischievous grin.",
+  wisp: "Shy little cloud-ghost who turns bold the second the dice block drops.",
+  rattle: "Silly party skeleton with a lucky scarf and unstoppable rhythm.",
+  pops: "Sweet, breezy, and effortlessly cool even on the final turn.",
+};
 
 // ------------------------------------------------------------------
-//  Scoped styles (injected once; every color from the palette)
+//  Scoped styles (injected once; palette tokens, zero backdrop-filter)
 // ------------------------------------------------------------------
 
 let stylesInjected = false;
@@ -77,120 +88,331 @@ function injectSelectStyles(): void {
   const style = document.createElement("style");
   style.id = "ssp-select-styles";
   style.textContent = `
-    .ssp-sel-stage{position:fixed;inset:0;max-height:100vh;max-height:100dvh;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;z-index:10;padding:calc(10px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));box-sizing:border-box;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-    .ssp-sel-top{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:520px;pointer-events:auto;flex:none}
-    .ssp-sel-title{font-size:22px;font-weight:700;color:${palette.cream};text-shadow:3px 3px 0 ${palette.ink},6px 6px 0 rgba(43,29,78,.35);pointer-events:none;letter-spacing:1px}
-    .ssp-sel-hero{position:relative;flex:1 1 auto;min-height:150px;width:100%;max-width:520px;pointer-events:auto;touch-action:none;user-select:none}
-    .ssp-sel-arrow{position:absolute;top:calc(50% - 25px);min-width:48px;padding-left:0;padding-right:0;z-index:2}
+    .ssp-sel-stage{
+      position:fixed;inset:0;max-height:100vh;max-height:100dvh;
+      display:flex;flex-direction:column;align-items:center;gap:8px;
+      pointer-events:none;z-index:10;
+      padding:calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+      box-sizing:border-box;overflow:hidden;
+      font-family:'Fredoka',system-ui,sans-serif;
+    }
+
+    /* ---- Top navigation bar ---- */
+    .ssp-sel-top{
+      display:flex;justify-content:space-between;align-items:center;gap:12px;
+      width:100%;max-width:560px;pointer-events:auto;flex:none;
+    }
+    .ssp-sel-head{
+      display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:0;
+      pointer-events:none;
+    }
+    .ssp-sel-title{
+      font-size:clamp(20px, 3vw, 26px);font-weight:700;line-height:1.05;
+      color:${palette.cream};
+      text-shadow:2px 2px 0 ${palette.ink},0 4px 12px rgba(43,29,78,.42);
+      letter-spacing:.4px;white-space:nowrap;
+    }
+    .ssp-sel-step{
+      font-size:12.5px;font-weight:600;line-height:1.2;
+      color:${palette.cream};
+      text-shadow:1px 1px 0 ${palette.ink},0 2px 6px rgba(43,29,78,.5);
+      white-space:nowrap;
+    }
+
+    /* ---- 3D Hero Stage Slot (interactive spin + tap-to-cheer) ---- */
+    .ssp-sel-hero{
+      position:relative;flex:1 1 auto;min-height:175px;width:100%;max-width:560px;
+      pointer-events:auto;touch-action:none;user-select:none;cursor:grab;
+    }
+    .ssp-sel-hero:active{cursor:grabbing}
+    .ssp-sel-arrow{
+      position:absolute;top:calc(50% - 24px);min-width:48px;min-height:48px;
+      padding-left:0;padding-right:0;z-index:2;
+    }
     .ssp-sel-arrow--l{left:0}
     .ssp-sel-arrow--r{right:0}
-    /* side = scrolling body (plate, rivals, settings) + START pinned under it, outside the scroller */
-    .ssp-sel-side{display:flex;flex-direction:column;gap:8px;width:100%;max-width:520px;flex:0 1 auto;min-height:0;pointer-events:none}
-    .ssp-sel-body{display:flex;flex-direction:column;gap:8px;flex:0 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto;padding:2px 6px 6px 2px;margin:-2px -6px -6px -2px;scrollbar-width:thin}
-    .ssp-sel-plate{align-self:center;display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 22px 6px;border-radius:16px;background:${palette.cream};border:4px solid var(--sel-color);box-shadow:0 0 0 3px ${palette.ink},4px 5px 0 3px ${palette.ink};pointer-events:none;max-width:92%;box-sizing:border-box}
-    .ssp-sel-plate__name{font-size:24px;font-weight:700;line-height:1.05;color:var(--sel-color);-webkit-text-stroke:1.5px ${palette.ink};paint-order:stroke fill;text-shadow:2px 2px 0 ${palette.ink};letter-spacing:.5px}
-    .ssp-sel-plate__tag{font-size:14px;font-weight:600;line-height:1.15;color:${palette.inkSoft};text-align:center}
-    .ssp-sel-cards{display:flex;gap:8px;width:100%;pointer-events:auto}
-    .ssp-sel-card{font-family:inherit;flex:1 1 0;min-width:0;display:flex;align-items:center;gap:5px;padding:6px 5px;border-radius:16px;border:3px solid ${palette.ink};box-shadow:3px 3px 0 ${palette.ink};cursor:pointer;user-select:none;color:${palette.ink};transition:transform .12s cubic-bezier(.34,1.56,.64,1)}
-    .ssp-sel-card:active{transform:scale(.94) translateY(2px);box-shadow:1px 1px 0 ${palette.ink}}
-    .ssp-sel-card:focus-visible{outline:4px solid ${palette.sun};outline-offset:2px}
-    .ssp-sel-card .ssp-avatar{width:30px;height:30px;font-size:15px;flex:none;border-width:3px}
-    .ssp-sel-card .ssp-avatar::after{top:4px;left:6px;width:8px;height:5px}
-    .ssp-sel-card__text{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
-    .ssp-sel-card__name{font-size:14.5px;font-weight:700;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-    .ssp-sel-card__cpu{font-size:10px;font-weight:700;line-height:1;letter-spacing:.6px;padding:3px 6px;border-radius:8px;background:${palette.ink};color:${palette.cream}}
-    .ssp-sel-rivals{align-self:flex-start;font-size:12px;font-weight:700;letter-spacing:.8px;color:${palette.cream};text-shadow:2px 2px 0 ${palette.ink};margin:2px 0 -4px 4px;pointer-events:none}
-    .ssp-sel-card__cpu::after{content:" ▾"}
-    .ssp-sel-pick{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(43,29,78,.55);pointer-events:auto}
-    .ssp-sel-pick__panel{width:min(100%,440px);max-height:100%;overflow-y:auto;box-sizing:border-box;padding:14px;border-radius:20px;background:${palette.cream};border:4px solid ${palette.ink};box-shadow:5px 6px 0 ${palette.ink};display:flex;flex-direction:column;gap:10px}
-    .ssp-sel-pick__head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .ssp-sel-pick__title{font-size:20px;font-weight:700;color:${palette.ink};letter-spacing:.5px}
-    .ssp-sel-pick__close{font-family:inherit;font-size:20px;font-weight:700;width:44px;height:44px;flex:none;border-radius:14px;border:3px solid ${palette.ink};background:${palette.white};color:${palette.ink};cursor:pointer}
+    .ssp-sel-hint{
+      position:absolute;left:50%;bottom:4px;transform:translateX(-50%);
+      padding:4px 12px;border-radius:10px;
+      background:rgba(43,29,78,.72);color:${palette.cream};
+      font-size:12px;font-weight:600;letter-spacing:.2px;white-space:nowrap;
+      pointer-events:none;z-index:2;
+      transition:opacity .25s ease;
+    }
+
+    /* ---- Right / Bottom Selection Panel ---- */
+    .ssp-sel-side{
+      display:flex;flex-direction:column;gap:8px;
+      width:100%;max-width:560px;flex:0 1 auto;min-height:0;
+      max-height:58dvh;
+      pointer-events:auto;
+      background:rgba(255,246,229,.96);
+      border:4px solid ${palette.ink};
+      border-radius:22px;
+      box-shadow:0 6px 0 ${palette.ink},0 14px 28px rgba(43,29,78,.28);
+      padding:12px 14px 12px;
+      box-sizing:border-box;
+    }
+    .ssp-sel-body{
+      display:flex;flex-direction:column;gap:12px;
+      flex:1 1 auto;min-height:0;
+      overflow-x:hidden;overflow-y:auto;
+      -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+      touch-action:pan-y;padding:2px 4px 4px 2px;margin:-2px -4px -4px -2px;
+      scrollbar-width:thin;
+    }
+
+    /* ---- Hero Info Header (inside panel) ---- */
+    .ssp-sel-plate{
+      display:flex;flex-direction:column;gap:4px;
+      padding-bottom:10px;
+      border-bottom:2px solid rgba(43,29,78,.12);
+    }
+    .ssp-sel-plate__row{
+      display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    }
+    .ssp-sel-plate__namewrap{
+      display:flex;align-items:baseline;gap:8px;min-width:0;
+    }
+    .ssp-sel-plate__swatch{
+      width:14px;height:14px;border-radius:50%;flex:none;align-self:center;
+      background:var(--sel-color);border:2.5px solid ${palette.ink};
+    }
+    .ssp-sel-plate__name{
+      font-size:26px;font-weight:700;line-height:1.05;
+      color:${palette.ink};letter-spacing:.3px;
+    }
+    .ssp-sel-plate__count{
+      font-size:13px;font-weight:600;color:${palette.inkSoft};
+      font-variant-numeric:tabular-nums;white-space:nowrap;
+    }
+    .ssp-sel-plate__tag{
+      font-size:14.5px;font-weight:700;line-height:1.25;color:${palette.ink};
+    }
+    .ssp-sel-plate__bio{
+      font-size:13px;font-weight:500;line-height:1.35;color:${palette.inkSoft};
+    }
+    .ssp-sel-plate__fair{
+      font-size:12px;font-weight:600;line-height:1.3;color:${palette.inkSoft};
+      margin-top:2px;
+    }
+
+    /* ---- Section header row ---- */
+    .ssp-sel-sec{
+      display:flex;flex-direction:column;gap:6px;
+    }
+    .ssp-sel-sec__head{
+      display:flex;align-items:center;justify-content:space-between;gap:8px;
+    }
+    .ssp-sel-sec__title{
+      font-size:14px;font-weight:700;color:${palette.ink};line-height:1.15;
+    }
+    .ssp-sel-sec__sub{
+      font-size:12px;font-weight:500;color:${palette.inkSoft};line-height:1.3;
+    }
+    .ssp-sel-linkbtn{
+      font-family:inherit;font-size:12.5px;font-weight:700;
+      padding:5px 11px;min-height:34px;border-radius:11px;
+      border:2.5px solid ${palette.ink};background:${palette.white};color:${palette.ink};
+      box-shadow:2px 2px 0 ${palette.ink};cursor:pointer;white-space:nowrap;flex:none;
+      transition:transform .12s cubic-bezier(.16,1,.3,1),background .12s ease;
+    }
+    .ssp-sel-linkbtn:hover{background:${palette.sun}}
+    .ssp-sel-linkbtn:active{transform:translateY(2px);box-shadow:0 0 0 ${palette.ink}}
+    .ssp-sel-linkbtn:focus-visible{outline:3px solid ${palette.berry};outline-offset:2px}
+
+    /* ---- Direct 10-Hero Roster Grid ---- */
+    .ssp-sel-roster{
+      display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;
+    }
+    .ssp-sel-heroTile{
+      position:relative;font-family:inherit;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+      padding:6px 3px 5px;min-height:60px;
+      border-radius:14px;border:2.5px solid rgba(43,29,78,.28);
+      background:${palette.white};color:${palette.ink};
+      cursor:pointer;user-select:none;
+      transition:transform .14s cubic-bezier(.16,1,.3,1),border-color .14s ease,box-shadow .14s ease,background .14s ease;
+    }
+    .ssp-sel-heroTile:hover{
+      transform:translateY(-2px);border-color:${palette.ink};
+      box-shadow:0 3px 0 ${palette.ink};
+    }
+    .ssp-sel-heroTile:active{transform:scale(.95)}
+    .ssp-sel-heroTile:focus-visible{outline:3px solid ${palette.berry};outline-offset:2px}
+    .ssp-sel-heroTile--sel{
+      background:var(--tile-tint);
+      border:3px solid ${palette.ink};
+      box-shadow:0 3px 0 ${palette.ink},0 0 0 2.5px ${palette.sun};
+      transform:translateY(-2px);
+    }
+    .ssp-sel-heroTile .ssp-avatar{
+      width:30px;height:30px;font-size:15px;flex:none;border-width:2.5px;
+    }
+    .ssp-sel-heroTile .ssp-avatar::after{top:4px;left:6px;width:8px;height:5px}
+    .ssp-sel-heroTile__name{
+      font-size:11.5px;font-weight:700;line-height:1.05;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+    }
+    .ssp-sel-heroTile__mark{
+      position:absolute;top:3px;right:4px;
+      font-size:9px;font-weight:700;line-height:1;
+      color:${palette.inkSoft};opacity:.85;
+    }
+    .ssp-sel-heroTile--sel .ssp-sel-heroTile__mark{
+      color:${palette.ink};opacity:1;
+    }
+
+    /* ---- 3 CPU Rivals Row ---- */
+    .ssp-sel-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%}
+    .ssp-sel-card{
+      font-family:inherit;min-width:0;min-height:52px;
+      display:flex;align-items:center;gap:6px;padding:6px 7px;
+      border-radius:14px;border:3px solid ${palette.ink};
+      box-shadow:2px 3px 0 ${palette.ink};cursor:pointer;user-select:none;
+      color:${palette.ink};text-align:left;
+      transition:transform .14s cubic-bezier(.16,1,.3,1);
+    }
+    .ssp-sel-card:hover{transform:translateY(-1px)}
+    .ssp-sel-card:active{transform:scale(.95) translateY(1px);box-shadow:1px 1px 0 ${palette.ink}}
+    .ssp-sel-card:focus-visible{outline:3px solid ${palette.berry};outline-offset:2px}
+    .ssp-sel-card .ssp-avatar{width:28px;height:28px;font-size:14px;flex:none;border-width:2.5px}
+    .ssp-sel-card .ssp-avatar::after{top:4px;left:5px;width:7px;height:4px}
+    .ssp-sel-card__text{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}
+    .ssp-sel-card__name{
+      font-size:13.5px;font-weight:700;line-height:1.1;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+    }
+    .ssp-sel-card__cpu{
+      font-size:11px;font-weight:600;line-height:1.1;
+      color:${palette.ink};opacity:.82;white-space:nowrap;
+    }
+
+    /* ---- Collapsible Match Rules Drawer ---- */
+    .ssp-sel-rules{
+      border-top:2px solid rgba(43,29,78,.12);
+      padding-top:10px;display:flex;flex-direction:column;gap:8px;
+    }
+    .ssp-sel-rules__bar{
+      display:flex;align-items:center;justify-content:space-between;gap:8px;
+    }
+    .ssp-sel-rules__info{
+      display:flex;flex-direction:column;gap:1px;min-width:0;
+    }
+    .ssp-sel-rules__summary{
+      font-size:12.5px;font-weight:600;color:${palette.inkSoft};
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .ssp-sel-rules__drawer{
+      display:none;flex-direction:column;gap:6px;
+    }
+    .ssp-sel-rules__drawer--open{display:flex}
+    .ssp-sel-rules__help{
+      font-size:12px;font-weight:500;line-height:1.35;color:${palette.inkSoft};margin:0;
+    }
+    /* Flatten the nested card look inside our panel (whitespace + hairline instead of card-in-card) */
+    .ssp-sel-rules__drawer .ssp-ms{
+      background:rgba(255,255,255,.72);
+      border:2px solid rgba(43,29,78,.18);
+      box-shadow:none;border-radius:14px;padding:8px 10px;
+    }
+    .ssp-sel-rules__drawer .ssp-ms__title{display:none}
+
+    /* ---- Rival Picker Modal ---- */
+    .ssp-sel-pick{
+      position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
+      padding:16px;box-sizing:border-box;background:rgba(43,29,78,.58);pointer-events:auto;
+    }
+    .ssp-sel-pick__panel{
+      width:min(100%,460px);max-height:100%;overflow-y:auto;box-sizing:border-box;
+      padding:16px;border-radius:22px;background:${palette.cream};
+      border:4px solid ${palette.ink};box-shadow:0 8px 0 ${palette.ink};
+      display:flex;flex-direction:column;gap:10px;
+    }
+    .ssp-sel-pick__head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+    .ssp-sel-pick__titles{display:flex;flex-direction:column;gap:2px}
+    .ssp-sel-pick__title{font-size:20px;font-weight:700;color:${palette.ink};line-height:1.1}
+    .ssp-sel-pick__sub{font-size:13px;font-weight:500;color:${palette.inkSoft};line-height:1.3}
+    .ssp-sel-pick__close{
+      font-family:inherit;font-size:19px;font-weight:700;width:44px;height:44px;flex:none;
+      border-radius:14px;border:3px solid ${palette.ink};background:${palette.white};color:${palette.ink};
+      box-shadow:2px 2px 0 ${palette.ink};cursor:pointer;
+    }
+    .ssp-sel-pick__close:active{transform:translateY(2px);box-shadow:none}
     .ssp-sel-pick__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-    .ssp-sel-pick__opt{font-family:inherit;display:flex;align-items:center;gap:6px;min-height:52px;padding:6px 8px;border-radius:14px;border:3px solid ${palette.ink};box-shadow:3px 3px 0 ${palette.ink};color:${palette.ink};cursor:pointer;text-align:left;transition:transform .12s cubic-bezier(.34,1.56,.64,1)}
-    .ssp-sel-pick__opt:active{transform:scale(.95) translateY(2px);box-shadow:1px 1px 0 ${palette.ink}}
-    .ssp-sel-pick__opt:focus-visible{outline:4px solid ${palette.sun};outline-offset:2px}
-    .ssp-sel-pick__opt .ssp-avatar{width:30px;height:30px;font-size:15px;flex:none;border-width:3px}
-    .ssp-sel-pick__opt[aria-pressed="true"]{outline:4px solid ${palette.sun};outline-offset:2px}
-    .ssp-sel-pick__name{display:flex;flex-direction:column;gap:2px;font-size:15px;font-weight:700;line-height:1.05;min-width:0}
-    .ssp-sel-pick__tag{font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 5px;border-radius:7px;background:${palette.ink};color:${palette.cream};align-self:flex-start;white-space:nowrap}
-    .ssp-sel-start{width:100%;flex:none;pointer-events:auto;min-height:60px;font-size:28px;letter-spacing:1px;position:relative;z-index:1}
-    @media (max-height:720px) and (orientation:portrait){.ssp-ms-tile__blurb{font-size:10px}.ssp-sel-start{min-height:52px;font-size:24px}.ssp-sel-plate__name{font-size:20px}}
-    @media (max-height:840px) and (orientation:portrait){.ssp-sel-hero{min-height:140px}}
-    /* Short phones (XS / SE Safari with toolbars): tighter gaps, smaller plate + START, smaller hero slot. */
-    @media (max-height:700px){
-      .ssp-sel-stage{gap:6px;padding-top:calc(6px + env(safe-area-inset-top, 0px));padding-bottom:calc(8px + env(safe-area-inset-bottom, 0px))}
-      .ssp-sel-side,.ssp-sel-body{gap:6px}
-      .ssp-sel-title{font-size:19px}
-      .ssp-sel-top .ssp-btn--sm{min-height:44px}
-      .ssp-sel-hero{min-height:130px}
-      .ssp-sel-plate{padding:3px 18px 4px}
-      .ssp-sel-plate__name{font-size:20px}
-      .ssp-sel-plate__tag{font-size:12.5px}
-      .ssp-sel-start{min-height:48px;font-size:22px;padding-top:8px;padding-bottom:8px}
+    .ssp-sel-pick__opt{
+      font-family:inherit;display:flex;align-items:center;gap:8px;min-height:54px;
+      padding:7px 9px;border-radius:14px;border:3px solid ${palette.ink};
+      box-shadow:2px 3px 0 ${palette.ink};color:${palette.ink};cursor:pointer;text-align:left;
+      transition:transform .12s cubic-bezier(.16,1,.3,1);
     }
-    @media (max-height:600px){
-      .ssp-sel-hero{min-height:110px}
-      .ssp-sel-card{padding:4px 5px}
-      .ssp-sel-card .ssp-avatar{width:26px;height:26px}
-      .ssp-sel-plate__tag{font-size:11.5px}
-      .ssp-sel-body .ssp-ms-tile__blurb{display:none}
-      .ssp-sel-body .ssp-ms-chip{min-height:26px}
-      .ssp-sel-body .ssp-ms-mult{min-height:34px}
+    .ssp-sel-pick__opt:hover{transform:translateY(-1px)}
+    .ssp-sel-pick__opt:active{transform:scale(.96);box-shadow:1px 1px 0 ${palette.ink}}
+    .ssp-sel-pick__opt:focus-visible{outline:3px solid ${palette.berry};outline-offset:2px}
+    .ssp-sel-pick__opt .ssp-avatar{width:32px;height:32px;font-size:15px;flex:none;border-width:2.5px}
+    .ssp-sel-pick__opt[aria-pressed="true"]{box-shadow:0 0 0 3px ${palette.sun},2px 3px 0 3px ${palette.ink}}
+    .ssp-sel-pick__name{display:flex;flex-direction:column;gap:1px;font-size:15px;font-weight:700;line-height:1.1;min-width:0}
+    .ssp-sel-pick__tag{font-size:11px;font-weight:600;color:${palette.ink};opacity:.78;white-space:nowrap}
+
+    /* ---- Primary CTA (always pinned) ---- */
+    .ssp-sel-start{
+      width:100%;flex:none;pointer-events:auto;min-height:54px;
+      font-size:21px;letter-spacing:.5px;position:relative;z-index:1;
+      white-space:nowrap;
     }
-    @media (orientation:landscape){
-      .ssp-sel-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,400px);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top" "hero side";column-gap:12px;row-gap:6px;justify-items:stretch}
+
+    /* ---- Responsive: Landscape & Desktop split layout ---- */
+    @media (orientation:landscape) and (min-width:740px){
+      .ssp-sel-stage{
+        display:grid;
+        grid-template-columns:minmax(0,1.2fr) minmax(350px,460px);
+        grid-template-rows:auto minmax(0,1fr);
+        grid-template-areas:"top top" "hero side";
+        column-gap:16px;row-gap:8px;justify-items:stretch;align-items:stretch;
+        padding:14px 20px 16px;
+      }
       .ssp-sel-top{grid-area:top;max-width:none}
       .ssp-sel-hero{grid-area:hero;max-width:none;min-height:0;align-self:stretch}
-      /* bounded by its grid row, so the body scrolls inside it and START stays pinned at the column's foot */
-      .ssp-sel-side{grid-area:side;max-width:none;min-height:0;max-height:100%;align-self:center;box-sizing:border-box}
+      .ssp-sel-side{grid-area:side;max-width:none;max-height:100%;min-height:0;align-self:stretch;padding:16px 18px 14px}
+      .ssp-sel-heroTile{min-height:66px;padding:7px 4px 6px}
+      .ssp-sel-heroTile .ssp-avatar{width:34px;height:34px}
+      .ssp-sel-start{min-height:58px;font-size:22px}
     }
-    @media (orientation:landscape) and (max-height:500px){
-      .ssp-sel-stage{row-gap:4px;column-gap:10px}
-      .ssp-sel-top .ssp-btn--sm{min-height:40px;padding-top:4px;padding-bottom:4px}
-      .ssp-sel-title{font-size:18px}
-      .ssp-sel-side{align-self:stretch}
-      .ssp-sel-body .ssp-ms-tile__blurb{display:none}
+
+    @media (orientation:landscape) and (max-width:739px){
+      .ssp-sel-stage{
+        display:grid;
+        grid-template-columns:minmax(0,1fr) minmax(300px,360px);
+        grid-template-rows:auto minmax(0,1fr);
+        grid-template-areas:"top top" "hero side";
+        column-gap:10px;row-gap:6px;justify-items:stretch;align-items:stretch;
+      }
+      .ssp-sel-top{grid-area:top;max-width:none}
+      .ssp-sel-hero{grid-area:hero;max-width:none;min-height:0;align-self:stretch}
+      .ssp-sel-side{grid-area:side;max-width:none;max-height:100%;min-height:0;padding:10px 12px}
+      .ssp-sel-plate__bio{display:none}
+    }
+
+    /* ---- Short mobile portrait screens ---- */
+    @media (max-height:700px) and (orientation:portrait){
+      .ssp-sel-stage{gap:6px;padding:calc(6px + env(safe-area-inset-top, 0px)) 10px calc(8px + env(safe-area-inset-bottom, 0px))}
+      .ssp-sel-hero{min-height:145px}
+      .ssp-sel-side{max-height:60dvh;padding:10px 11px;border-radius:18px;gap:6px}
+      .ssp-sel-body{gap:8px}
+      .ssp-sel-plate__name{font-size:22px}
+      .ssp-sel-plate__bio{display:none}
+      .ssp-sel-heroTile{min-height:52px;padding:4px 2px}
+      .ssp-sel-heroTile .ssp-avatar{width:26px;height:26px}
+      .ssp-sel-start{min-height:48px;font-size:18px;padding-top:8px;padding-bottom:8px}
+    }
+
+    @media (prefers-reduced-motion: reduce){
+      .ssp-sel-heroTile,.ssp-sel-card,.ssp-sel-linkbtn,.ssp-sel-pick__opt,.ssp-sel-hint{
+        transition:none !important;
+      }
     }
   `;
   document.head.appendChild(style);
-}
-
-// ------------------------------------------------------------------
-//  Spotlight cone (additive, fades toward the lamp and at the rim)
-// ------------------------------------------------------------------
-
-function makeLightCone(height: number, radius: number): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(radius * 0.12, radius, height, 40, 1, true);
-  geo.translate(0, height / 2, 0);
-  const mat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: { uColor: { value: new THREE.Color(hex(palette.lampHot)) } },
-    vertexShader: `
-      varying float vH;
-      varying float vRim;
-      void main(){
-        vH = uv.y;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vec3 n = normalize(normalMatrix * normal);
-        vRim = abs(dot(n, normalize(-mv.xyz)));
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform vec3 uColor;
-      varying float vH;
-      varying float vRim;
-      void main(){
-        float a = 0.30 * pow(1.0 - vH, 1.4) * pow(vRim, 1.6);
-        gl_FragColor = vec4(uColor * a, a);
-      }`,
-  });
-  const cone = new THREE.Mesh(geo, mat);
-  cone.renderOrder = 5;
-  return cone;
 }
 
 // ------------------------------------------------------------------
@@ -230,11 +452,6 @@ function projectBox(box: THREE.Box3, cam: THREE.PerspectiveCamera, w: number, h:
   return { x: x0 + o.x, y: y0 + o.y, w: x1 - x0, h: y1 - y0 };
 }
 
-/**
- * True when part of a world box lies outside the camera's near..far depth
- * range. A projected box can sit neatly in the slot and still draw nothing
- * when the near plane is past the hero.
- */
 function clipsHero(box: THREE.Box3, cam: THREE.PerspectiveCamera): boolean {
   cam.updateMatrixWorld(true);
   for (let i = 0; i < 8; i++) {
@@ -244,6 +461,26 @@ function clipsHero(box: THREE.Box3, cam: THREE.PerspectiveCamera): boolean {
     if (depth < cam.near || depth > cam.far) return true;
   }
   return false;
+}
+
+/** Soft pastel tint of a hero hex color for the selected tile background. */
+function softTint(hexStr: string): string {
+  const clean = hexStr.replace("#", "");
+  if (clean.length !== 6) return palette.sun;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const mix = (c: number) => Math.round(c * 0.34 + 255 * 0.66);
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
+/** Builds a concise, human-friendly summary of the active match settings. */
+function formatRulesSummary(): string {
+  const packId = getHumanPack();
+  const pack = MINIGAME_PACKS.find((p) => p.id === packId)?.short ?? "Classic";
+  const cpu = CPU_LEVEL_DEFS[storedCpuLevel()].name;
+  const mult = getMinigameCoinMultiplier();
+  return `${pack} mix · ${cpu} CPUs · ×${mult} coins`;
 }
 
 // ------------------------------------------------------------------
@@ -263,26 +500,37 @@ interface SelectScreenState {
   _picker?: HTMLDivElement;
   _time?: number;
   _popT?: number;
-  _podium?: THREE.Group;
-  _spot?: THREE.SpotLight;
-  _cone?: THREE.Mesh;
-  _hemi?: THREE.HemisphereLight;
+  /** Interactive drag-spin angle + target (radians), damped smoothly in update(). */
+  _spinAngle?: number;
+  _spinTarget?: number;
+  _isDragging?: boolean;
+  _cheerTimer?: number | null;
+  _stage3d?: CharacterSelectStage;
   _stage?: HTMLDivElement;
   _slot?: HTMLDivElement;
+  _hintEl?: HTMLDivElement;
   _plate?: HTMLDivElement;
+  _rosterGrid?: HTMLDivElement;
   _cardRow?: HTMLDivElement;
+  _rulesSummaryEl?: HTMLDivElement;
   _settingsEl?: HTMLElement;
   _startEl?: HTMLButtonElement;
   _arrowEls?: HTMLButtonElement[];
   _slotObserver?: ResizeObserver;
   _offResize?: () => void;
+  _offGraphics?: () => void;
+  _prevFog?: THREE.Scene["fog"];
   _existing?: Set<THREE.Object3D>;
   _onKeyDown?: (e: KeyboardEvent) => void;
   _applySelection: () => void;
+  _renderRosterGrid: () => void;
   _renderCards: () => void;
+  _triggerCheer: (idx: number) => void;
   _fitCamera: () => void;
   _bounds: () => SelectBounds | null;
   _doSelect: (idx: number) => void;
+  _shuffleRivals: () => void;
+  _surpriseHero: () => void;
   _openRivalPicker: (slot: number) => void;
   _closeRivalPicker: () => void;
   _confirmStart: () => void;
@@ -304,6 +552,10 @@ const characterSelectImpl: SelectScreenState & Screen = {
     this._rivals = reconcileRivals(rememberedRivals ?? defaultRivals(0, RIVALS, SLOT_COUNT), 0, null, RIVALS, SLOT_COUNT);
     this._time = 0;
     this._popT = 1;
+    this._spinAngle = 0;
+    this._spinTarget = 0;
+    this._isDragging = false;
+    this._cheerTimer = null;
     this._chars = [];
     this._holders = [];
     this._restBox = [];
@@ -311,53 +563,28 @@ const characterSelectImpl: SelectScreenState & Screen = {
     // Snapshot existing scene children so exit() only sweeps what we add.
     this._existing = new Set(world.scene?.children ?? []);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, hex(palette.ink), 0.75);
-    world.scene?.add(hemi);
-    this._hemi = hemi;
+    // Calibrated 3-point showcase lighting + gentle horizon-matched atmospheric fog.
+    applyStageLighting("showcase", surfaceState.lightingMood, world.scene, world.renderer);
+    this._prevFog = world.scene?.fog ?? null;
+    if (world.scene) {
+      world.scene.fog = new THREE.Fog(LIGHTING_MOODS[surfaceState.lightingMood].skyHorizon, 26, 92);
+    }
 
-    // Candy floor disk around the stage.
-    const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(14, 48),
-      new THREE.MeshToonMaterial({ color: hex(palette.grassA) })
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -PODIUM_H - 0.01;
-    world.scene?.add(floor);
-    const floorRing = new THREE.Mesh(
-      new THREE.RingGeometry(13.2, 14, 48),
-      new THREE.MeshToonMaterial({ color: hex(palette.grassB) })
-    );
-    floorRing.rotation.x = -Math.PI / 2;
-    floorRing.position.y = -PODIUM_H;
-    world.scene?.add(floorRing);
+    // Rich 3D Starlight Pavilion stage behind the character.
+    const stage3d = createCharacterSelectStage(surfaceState.lightingMood, world.renderer);
+    world.scene?.add(stage3d.group);
+    this._stage3d = stage3d;
 
-    // Podium: top is y = 0, the hero's feet stand on it. Scaled per hero.
-    const podium = new THREE.Group();
-    const top = new THREE.Mesh(
-      new THREE.CylinderGeometry(1, 1.06, PODIUM_H * 0.62, 40),
-      new THREE.MeshToonMaterial({ color: hex(palette.sun) })
-    );
-    top.position.y = -PODIUM_H * 0.31;
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.16, PODIUM_H * 0.38, 40),
-      new THREE.MeshToonMaterial({ color: hex(palette.berry) })
-    );
-    base.position.y = -PODIUM_H * 0.81;
-    podium.add(top, base);
-    world.scene?.add(podium);
-    this._podium = podium;
+    this._offGraphics = subscribeGraphics(() => {
+      if (!this._active) return;
+      applyStageLighting("showcase", surfaceState.lightingMood, world.scene, world.renderer);
+      this._stage3d?.setLightingMood(surfaceState.lightingMood);
+      if (world.scene?.fog instanceof THREE.Fog) {
+        world.scene.fog.color.setHex(LIGHTING_MOODS[surfaceState.lightingMood].skyHorizon);
+      }
+    });
 
-    // One spotlight from above-front, plus a soft additive beam.
-    const spot = new THREE.SpotLight(0xffffff, 40, 0, Math.PI / 7, 0.5, 1.2);
-    spot.position.set(0, 5.5, 2.2);
-    spot.target.position.set(0, 0.4, 0);
-    world.scene?.add(spot, spot.target);
-    this._spot = spot;
-    const cone = makeLightCone(5.2, 1.2);
-    world.scene?.add(cone);
-    this._cone = cone;
-
-    // Every hero loads now so a swap is instant; only the selected one shows.
+    // Load all heroes up-front so every swap is instant; only the active hero is shown.
     roster.forEach((charKind) => {
       const ch = createCharacter(charKind.key);
       ch.setFacing(0);
@@ -372,16 +599,13 @@ const characterSelectImpl: SelectScreenState & Screen = {
       world.scene?.add(holder);
       holder.updateWorldMatrix(true, true);
       const rest = new THREE.Box3().setFromObject(holder);
-      // Room for the idle sway (rotation about Y) and squash.
       const size = rest.getSize(new THREE.Vector3());
-      const pad = Math.max(size.x, size.z) * 0.12;
+      const pad = Math.max(size.x, size.z) * 0.14;
       rest.min.x -= pad;
       rest.max.x += pad;
       rest.min.z -= pad;
       rest.max.z += pad;
-      rest.max.y += size.y * 0.06;
-      // Floaters (Wisp, Jack) hover above their feet and bob in idle; the box above
-      // is measured before any pose runs, so add the hover plus the bob on top.
+      rest.max.y += size.y * 0.08;
       if (isFloater(charKind.key)) rest.max.y += floatHeight(charKind.key) + 0.08;
       this._chars!.push(ch);
       this._holders!.push(holder);
@@ -394,21 +618,32 @@ const characterSelectImpl: SelectScreenState & Screen = {
     document.body.appendChild(stage);
     this._stage = stage;
 
+    const freeplay = isFreeplay();
+
+    // Top bar: Back + Title & Step breadcrumb
     const topBar = document.createElement("div");
     topBar.className = "ssp-sel-top";
     const backBtn = ui.button({
-      label: "◀ BACK",
+      label: "◀ Back",
       kind: "ghost",
       size: "sm",
       onClick: () => this._goBack(),
       sound: "ui.back",
     });
+    const headWrap = document.createElement("div");
+    headWrap.className = "ssp-sel-head";
     const titleEl = document.createElement("div");
     titleEl.className = "ssp-sel-title";
-    titleEl.textContent = "PICK A HERO!";
-    topBar.append(backBtn.el, titleEl);
+    titleEl.textContent = "Pick Your Hero";
+    const stepEl = document.createElement("div");
+    stepEl.className = "ssp-sel-step";
+    stepEl.textContent = freeplay
+      ? "Step 1 of 2 · Next: Pick a Minigame"
+      : "Step 1 of 2 · Next: Pick a Board";
+    headWrap.append(titleEl, stepEl);
+    topBar.append(backBtn.el, headWrap);
 
-    // Hero slot: the 3D hero is fitted into this rect. Arrows at its edges.
+    // 3D Hero Viewport Slot with ◀ ▶ arrows + drag-to-spin + tap-to-cheer
     const slot = document.createElement("div");
     slot.className = "ssp-sel-hero";
     this._slot = slot;
@@ -428,28 +663,63 @@ const characterSelectImpl: SelectScreenState & Screen = {
     });
     arrowL.el.classList.add("ssp-sel-arrow", "ssp-sel-arrow--l");
     arrowR.el.classList.add("ssp-sel-arrow", "ssp-sel-arrow--r");
-    slot.append(arrowL.el, arrowR.el);
+
+    const hintEl = document.createElement("div");
+    hintEl.className = "ssp-sel-hint";
+    hintEl.textContent = "Drag to spin · Tap hero to cheer";
+    this._hintEl = hintEl;
+
+    slot.append(arrowL.el, arrowR.el, hintEl);
     this._arrowEls = [arrowL.el, arrowR.el];
 
-    // Swipe on the slot: |dx| > 40px steps one hero.
-    let downX: number | null = null;
-    let downId = -1;
+    // Interactive pointer gestures on the 3D hero viewport:
+    //   - Drag horizontally to spin the 3D hero smoothly 360°
+    //   - Tap without dragging to make the hero jump/cheer happily
+    let pointerId = -1;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let moved = false;
     slot.addEventListener("pointerdown", (e) => {
       if ((e.target as HTMLElement).closest("button")) return;
-      downX = e.clientX;
-      downId = e.pointerId;
+      pointerId = e.pointerId;
+      startX = lastX = e.clientX;
+      startY = e.clientY;
+      moved = false;
+      this._isDragging = true;
+      try {
+        slot.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore if synthetic event */
+      }
     });
-    const endSwipe = (e: PointerEvent): void => {
-      if (downX === null || e.pointerId !== downId) return;
-      const dx = e.clientX - downX;
-      downX = null;
-      if (Math.abs(dx) > SWIPE_PX) this._doSelect((this._selected ?? 0) + (dx < 0 ? 1 : -1));
+    slot.addEventListener("pointermove", (e) => {
+      if (!this._isDragging || e.pointerId !== pointerId) return;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) {
+        moved = true;
+      }
+      this._spinTarget = (this._spinTarget ?? 0) + dx * 0.013;
+    });
+    const finishPointer = (e: PointerEvent): void => {
+      if (!this._isDragging || e.pointerId !== pointerId) return;
+      this._isDragging = false;
+      pointerId = -1;
+      if (!moved) {
+        audio.sfx.play("boing");
+        this._triggerCheer(this._selected ?? 0);
+        this._stage3d?.pulseCelebration();
+      }
+      if (this._hintEl) this._hintEl.style.opacity = "0";
     };
-    slot.addEventListener("pointerup", endSwipe);
+    slot.addEventListener("pointerup", finishPointer);
     slot.addEventListener("pointercancel", () => {
-      downX = null;
+      this._isDragging = false;
+      pointerId = -1;
     });
 
+    // ---- Selection Control Panel ----
     const side = document.createElement("div");
     side.className = "ssp-sel-side";
 
@@ -457,38 +727,126 @@ const characterSelectImpl: SelectScreenState & Screen = {
     plate.className = "ssp-sel-plate";
     this._plate = plate;
 
-    const rivalsLabel = document.createElement("div");
-    rivalsLabel.className = "ssp-sel-rivals";
-    rivalsLabel.textContent = "RIVALS · TAP ONE TO CHANGE";
+    // Section 1: All 10 Heroes Direct Picker Grid
+    const rosterSec = document.createElement("div");
+    rosterSec.className = "ssp-sel-sec";
+    const rosterHead = document.createElement("div");
+    rosterHead.className = "ssp-sel-sec__head";
+    const rosterTitleWrap = document.createElement("div");
+    const rosterTitle = document.createElement("div");
+    rosterTitle.className = "ssp-sel-sec__title";
+    rosterTitle.textContent = "Choose Your Character";
+    const rosterSub = document.createElement("div");
+    rosterSub.className = "ssp-sel-sec__sub";
+    rosterSub.textContent = "Tap any hero below to preview them on stage.";
+    rosterTitleWrap.append(rosterTitle, rosterSub);
+
+    const surpriseBtn = document.createElement("button");
+    surpriseBtn.type = "button";
+    surpriseBtn.className = "ssp-sel-linkbtn";
+    surpriseBtn.textContent = "Surprise Me";
+    surpriseBtn.setAttribute("aria-label", "Pick a random hero");
+    surpriseBtn.addEventListener("click", () => this._surpriseHero());
+    rosterHead.append(rosterTitleWrap, surpriseBtn);
+
+    const rosterGrid = document.createElement("div");
+    rosterGrid.className = "ssp-sel-roster";
+    this._rosterGrid = rosterGrid;
+    rosterSec.append(rosterHead, rosterGrid);
+
+    // Section 2: Your 3 CPU Rivals
+    const rivalsSec = document.createElement("div");
+    rivalsSec.className = "ssp-sel-sec";
+    const rivalsHead = document.createElement("div");
+    rivalsHead.className = "ssp-sel-sec__head";
+    const rivalsTitleWrap = document.createElement("div");
+    const rivalsTitle = document.createElement("div");
+    rivalsTitle.className = "ssp-sel-sec__title";
+    rivalsTitle.textContent = "Your 3 CPU Rivals";
+    const rivalsSub = document.createElement("div");
+    rivalsSub.className = "ssp-sel-sec__sub";
+    rivalsSub.textContent = "These 3 join your match as opponents. Tap any card to swap.";
+    rivalsTitleWrap.append(rivalsTitle, rivalsSub);
+
+    const shuffleRivalsBtn = document.createElement("button");
+    shuffleRivalsBtn.type = "button";
+    shuffleRivalsBtn.className = "ssp-sel-linkbtn";
+    shuffleRivalsBtn.textContent = "Shuffle";
+    shuffleRivalsBtn.setAttribute("aria-label", "Shuffle all 3 CPU rivals");
+    shuffleRivalsBtn.addEventListener("click", () => this._shuffleRivals());
+    rivalsHead.append(rivalsTitleWrap, shuffleRivalsBtn);
 
     const cardRow = document.createElement("div");
     cardRow.className = "ssp-sel-cards";
     this._cardRow = cardRow;
+    rivalsSec.append(rivalsHead, cardRow);
 
-    // The board is picked on the next screen (the board menu).
+    // Section 3: Collapsible Match Rules (clean summary by default; expands on tap)
+    const rulesSec = document.createElement("div");
+    rulesSec.className = "ssp-sel-rules";
+
+    const rulesBar = document.createElement("div");
+    rulesBar.className = "ssp-sel-rules__bar";
+    const rulesInfo = document.createElement("div");
+    rulesInfo.className = "ssp-sel-rules__info";
+    const rulesTitle = document.createElement("div");
+    rulesTitle.className = "ssp-sel-sec__title";
+    rulesTitle.textContent = "Match Rules";
+    const rulesSummary = document.createElement("div");
+    rulesSummary.className = "ssp-sel-rules__summary";
+    rulesSummary.textContent = formatRulesSummary();
+    this._rulesSummaryEl = rulesSummary;
+    rulesInfo.append(rulesTitle, rulesSummary);
+
+    const rulesToggle = document.createElement("button");
+    rulesToggle.type = "button";
+    rulesToggle.className = "ssp-sel-linkbtn";
+    rulesToggle.textContent = "Customize ▾";
+    rulesToggle.setAttribute("aria-expanded", "false");
+
+    const rulesDrawer = document.createElement("div");
+    rulesDrawer.className = "ssp-sel-rules__drawer";
+    const rulesHelp = document.createElement("p");
+    rulesHelp.className = "ssp-sel-rules__help";
+    rulesHelp.textContent =
+      "Pick your favorite minigame pack for bonus payouts, set coin rewards, and choose how tough CPU rivals play.";
+
     const settingsCard = mountMatchSettings({ board: false }).el;
     this._settingsEl = settingsCard;
+    settingsCard.addEventListener("click", () => {
+      requestAnimationFrame(() => {
+        if (this._rulesSummaryEl) this._rulesSummaryEl.textContent = formatRulesSummary();
+      });
+    });
 
+    rulesDrawer.append(rulesHelp, settingsCard);
+    rulesToggle.addEventListener("click", () => {
+      audio.sfx.play("pop");
+      const open = rulesDrawer.classList.toggle("ssp-sel-rules__drawer--open");
+      rulesToggle.setAttribute("aria-expanded", String(open));
+      rulesToggle.textContent = open ? "Done ▴" : "Customize ▾";
+    });
+    rulesBar.append(rulesInfo, rulesToggle);
+    rulesSec.append(rulesBar, rulesDrawer);
+
+    if (freeplay) {
+      rulesSec.style.display = "none";
+    }
+
+    // Primary CTA pinned at the foot of the panel
     const okBtn = ui.button({
-      label: "NEXT ▶",
+      label: freeplay ? "Next: Pick a Minigame ▶" : "Next: Pick a Board ▶",
       kind: "gold",
       size: "lg",
       onClick: () => this._confirmStart(),
-      ariaLabel: "Next: pick a board",
+      ariaLabel: freeplay ? "Next: pick a minigame" : "Next: pick a board",
     });
     okBtn.el.classList.add("ssp-sel-start");
     this._startEl = okBtn.el;
 
-    // Minigame free play: no board or match rules to set.
-    if (isFreeplay()) {
-      settingsCard.style.display = "none";
-      okBtn.el.setAttribute("aria-label", "Next: pick a minigame");
-    }
-    // The body scrolls when the settings don't fit (short phones, landscape);
-    // START sits outside it so it is always on screen.
     const body = document.createElement("div");
     body.className = "ssp-sel-body";
-    body.append(plate, rivalsLabel, cardRow, settingsCard);
+    body.append(plate, rosterSec, rivalsSec, rulesSec);
     side.append(body, okBtn.el);
     stage.append(topBar, slot, side);
 
@@ -496,8 +854,6 @@ const characterSelectImpl: SelectScreenState & Screen = {
 
     // Keyboard: arrows cycle, Enter/Space confirms, Escape goes back.
     this._onKeyDown = (e: KeyboardEvent) => {
-      // The rival sheet owns the keyboard while it is open: Escape closes it,
-      // Tab and Enter work its buttons, and nothing reaches the hero behind.
       if (this._picker) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -513,7 +869,6 @@ const characterSelectImpl: SelectScreenState & Screen = {
         this._doSelect((this._selected ?? 0) + 1);
       } else if (e.key === "Enter" || e.key === " ") {
         const target = e.target as HTMLElement | null;
-        // A focused button handles its own Enter/Space.
         if (target?.closest?.("[data-ssp-pack-picker], button")) return;
         e.preventDefault();
         this._confirmStart();
@@ -530,12 +885,24 @@ const characterSelectImpl: SelectScreenState & Screen = {
       this._slotObserver = new ResizeObserver(() => this._fitCamera());
       this._slotObserver.observe(slot);
     }
-    // Last resort on very short screens the whole stage scrolls: keep the hero on its slot.
-    stage.addEventListener("scroll", () => this._fitCamera(), { passive: true });
     void document.fonts?.ready.then(() => this._fitCamera());
     requestAnimationFrame(() => this._fitCamera());
 
     setSelectBoundsReader(() => this._bounds());
+  },
+
+  _triggerCheer(idx: number) {
+    if (this._cheerTimer !== null && this._cheerTimer !== undefined) {
+      window.clearTimeout(this._cheerTimer);
+      this._cheerTimer = null;
+    }
+    const ch = this._chars?.[idx];
+    if (!ch) return;
+    ch.anim.cheer();
+    this._cheerTimer = window.setTimeout(() => {
+      this._cheerTimer = null;
+      if (this._active) ch.anim.idle();
+    }, 820);
   },
 
   _applySelection() {
@@ -546,28 +913,85 @@ const characterSelectImpl: SelectScreenState & Screen = {
     });
 
     const rest = this._restBox?.[sel];
-    if (rest && this._podium) {
+    if (rest && this._stage3d) {
       const size = rest.getSize(new THREE.Vector3());
-      const r = Math.max(size.x, size.z) * 0.5;
-      this._podium.scale.set(r, 1, r);
-      (this._podium.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>).material.color.set(
-        hex(kind.color)
-      );
-      this._cone?.scale.set(r / 1.2 + 0.1, 1, r / 1.2 + 0.1);
+      const r = Math.max(size.x, size.z) * 0.54;
+      this._stage3d.setHeroStyle(kind.color, r);
     }
 
     if (this._plate) {
       this._plate.style.setProperty("--sel-color", kind.color);
+
+      const topRow = document.createElement("div");
+      topRow.className = "ssp-sel-plate__row";
+
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "ssp-sel-plate__namewrap";
+      const swatch = document.createElement("span");
+      swatch.className = "ssp-sel-plate__swatch";
       const name = document.createElement("div");
       name.className = "ssp-sel-plate__name";
       name.textContent = kind.name;
+      nameWrap.append(swatch, name);
+
+      const count = document.createElement("div");
+      count.className = "ssp-sel-plate__count";
+      count.textContent = `${sel + 1} of ${SLOT_COUNT}`;
+      topRow.append(nameWrap, count);
+
       const tag = document.createElement("div");
       tag.className = "ssp-sel-plate__tag";
       tag.textContent = kind.tagline;
-      this._plate.replaceChildren(name, tag);
+
+      const bio = document.createElement("div");
+      bio.className = "ssp-sel-plate__bio";
+      bio.textContent = HERO_BIOS[kind.key] ?? "";
+
+      const fair = document.createElement("div");
+      fair.className = "ssp-sel-plate__fair";
+      fair.textContent = "Fair 1–6 dice · Every hero has the exact same odds — pick your favorite!";
+
+      this._plate.replaceChildren(topRow, tag, bio, fair);
     }
+
+    this._renderRosterGrid();
     this._renderCards();
     this._fitCamera();
+  },
+
+  _renderRosterGrid() {
+    const grid = this._rosterGrid;
+    if (!grid) return;
+    const sel = this._selected ?? 0;
+    const rivals = this._rivals ?? [];
+    grid.replaceChildren();
+
+    roster.forEach((charKind, i) => {
+      const isHero = i === sel;
+      const isRival = rivals.includes(i);
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = `ssp-sel-heroTile${isHero ? " ssp-sel-heroTile--sel" : ""}`;
+      tile.style.setProperty("--tile-tint", softTint(charKind.color));
+      tile.setAttribute("aria-pressed", String(isHero));
+      tile.setAttribute(
+        "aria-label",
+        `${charKind.name}${isHero ? " (selected hero)" : isRival ? " (currently a CPU rival)" : ""}`,
+      );
+      tile.dataset.sspRosterPick = charKind.key;
+
+      const mark = document.createElement("span");
+      mark.className = "ssp-sel-heroTile__mark";
+      mark.textContent = isHero ? "YOU" : isRival ? "CPU" : "";
+
+      const label = document.createElement("span");
+      label.className = "ssp-sel-heroTile__name";
+      label.textContent = charKind.name;
+
+      tile.append(mark, ui.playerAvatar(charKind.key, charKind.color), label);
+      tile.addEventListener("click", () => this._doSelect(i));
+      grid.appendChild(tile);
+    });
   },
 
   _renderCards() {
@@ -579,8 +1003,8 @@ const characterSelectImpl: SelectScreenState & Screen = {
       const card = document.createElement("button");
       card.type = "button";
       card.className = "ssp-sel-card";
-      card.style.background = charKind.color;
-      card.setAttribute("aria-label", `Rival ${slot + 1}: ${charKind.name}. Change rival`);
+      card.style.background = softTint(charKind.color);
+      card.setAttribute("aria-label", `Rival ${slot + 1}: ${charKind.name}. Tap to swap rival`);
       card.dataset.sspHero = charKind.key;
       card.dataset.sspRivalSlot = String(slot);
 
@@ -591,7 +1015,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
       name.textContent = charKind.name;
       const cpu = document.createElement("div");
       cpu.className = "ssp-sel-card__cpu";
-      cpu.textContent = "CPU";
+      cpu.textContent = "CPU · Swap ▾";
       text.append(name, cpu);
 
       card.append(ui.playerAvatar(charKind.key, charKind.color), text);
@@ -601,6 +1025,29 @@ const characterSelectImpl: SelectScreenState & Screen = {
       });
       row.appendChild(card);
     });
+  },
+
+  _surpriseHero() {
+    const cur = this._selected ?? 0;
+    const pool = roster.map((_, i) => i).filter((i) => i !== cur);
+    const pick = pool[Math.floor(Math.random() * pool.length)] ?? 0;
+    this._doSelect(pick);
+  },
+
+  _shuffleRivals() {
+    const hero = this._selected ?? 0;
+    const pool = roster.map((_, i) => i).filter((i) => i !== hero);
+    // Fisher-Yates using Math.random() (pure UI convenience, zero gameplay RNG)
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    this._rivals = pool.slice(0, RIVALS);
+    audio.sfx.play("pop");
+    this._renderRosterGrid();
+    this._renderCards();
   },
 
   /**
@@ -628,9 +1075,16 @@ const characterSelectImpl: SelectScreenState & Screen = {
 
     const head = document.createElement("div");
     head.className = "ssp-sel-pick__head";
+    const titles = document.createElement("div");
+    titles.className = "ssp-sel-pick__titles";
     const title = document.createElement("div");
     title.className = "ssp-sel-pick__title";
-    title.textContent = `PICK RIVAL ${slot + 1}`;
+    title.textContent = `Choose Rival ${slot + 1}`;
+    const sub = document.createElement("div");
+    sub.className = "ssp-sel-pick__sub";
+    sub.textContent = "Pick any character below. Choosing someone already seated swaps seats.";
+    titles.append(title, sub);
+
     const close = document.createElement("button");
     close.type = "button";
     close.className = "ssp-sel-pick__close";
@@ -640,7 +1094,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
       audio.sfx.play("ui.back");
       this._closeRivalPicker();
     });
-    head.append(title, close);
+    head.append(titles, close);
 
     const grid = document.createElement("div");
     grid.className = "ssp-sel-pick__grid";
@@ -650,21 +1104,30 @@ const characterSelectImpl: SelectScreenState & Screen = {
       const opt = document.createElement("button");
       opt.type = "button";
       opt.className = "ssp-sel-pick__opt";
-      opt.style.background = charKind.color;
+      opt.style.background = softTint(charKind.color);
       opt.dataset.sspRivalPick = charKind.key;
       const inSlot = rivals.indexOf(i);
       opt.setAttribute("aria-pressed", String(inSlot === slot));
       const name = document.createElement("div");
       name.className = "ssp-sel-pick__name";
       name.append(charKind.name);
-      if (inSlot >= 0 && inSlot !== slot) {
-        // Already playing in another seat: picking them swaps the two.
+      if (inSlot === slot) {
         const tag = document.createElement("span");
         tag.className = "ssp-sel-pick__tag";
-        tag.textContent = `⇄ RIVAL ${inSlot + 1}`;
+        tag.textContent = "Currently in this seat";
         name.append(tag);
-        opt.setAttribute("aria-label", `${charKind.name}, now rival ${inSlot + 1}: swap seats`);
+        opt.setAttribute("aria-label", `${charKind.name}, currently rival ${slot + 1}`);
+      } else if (inSlot >= 0) {
+        const tag = document.createElement("span");
+        tag.className = "ssp-sel-pick__tag";
+        tag.textContent = `⇄ Swap with Rival ${inSlot + 1}`;
+        name.append(tag);
+        opt.setAttribute("aria-label", `${charKind.name}, currently rival ${inSlot + 1}: swap seats`);
       } else {
+        const tag = document.createElement("span");
+        tag.className = "ssp-sel-pick__tag";
+        tag.textContent = charKind.tagline;
+        name.append(tag);
         opt.setAttribute("aria-label", charKind.name);
       }
       opt.prepend(ui.playerAvatar(charKind.key, charKind.color));
@@ -674,8 +1137,8 @@ const characterSelectImpl: SelectScreenState & Screen = {
         audio.sfx.play("pop");
         audio.sfx.play("boing");
         this._closeRivalPicker();
+        this._renderRosterGrid();
         this._renderCards();
-        // Keep keyboard focus on the seat that just changed.
         (this._cardRow?.querySelector(`[data-ssp-rival-slot="${slot}"]`) as HTMLElement | null)?.focus();
       });
       if (inSlot === slot) current = opt;
@@ -695,10 +1158,8 @@ const characterSelectImpl: SelectScreenState & Screen = {
   },
 
   /**
-   * Point the camera so the hero (plus its podium) fills the DOM slot with
-   * an 8% margin. A view offset moves the projection centre onto the slot;
-   * a few passes of "scale distance by box/target, shift by centre error"
-   * converge in well under a millisecond.
+   * Point the camera so the hero (plus its podium) fills the DOM slot cleanly
+   * while keeping the Starlight Pavilion archway & skyline visible behind them.
    */
   _fitCamera() {
     const cam = world.camera;
@@ -711,7 +1172,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     const o = canvasOrigin();
 
     const arrowW = this._arrowEls?.[0]?.getBoundingClientRect().width ?? 48;
-    const mx = Math.max(r.width * FIT_MARGIN, arrowW + 6);
+    const mx = Math.max(r.width * FIT_MARGIN, arrowW + 8);
     const my = r.height * FIT_MARGIN;
     const target = {
       x: r.left - o.x + mx,
@@ -720,9 +1181,8 @@ const characterSelectImpl: SelectScreenState & Screen = {
       h: Math.max(8, r.height - 2 * my),
     };
 
-    // Fit box: the hero's rest box (sway room included) plus the podium top.
     const box = rest.clone();
-    const podR = this._podium?.scale.x ?? 1;
+    const podR = this._stage3d?.podium.scale.x ?? 1;
     box.union(new THREE.Box3(new THREE.Vector3(-podR, -PODIUM_H, -podR), new THREE.Vector3(podR, 0, podR)));
     const centre = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
@@ -732,7 +1192,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     cam.far = HERO_FAR;
     cam.aspect = w / h;
     const dir = new THREE.Vector3(0, Math.sin(CAM_ELEV), Math.cos(CAM_ELEV));
-    let dist = (size.y * 0.5) / Math.tan(THREE.MathUtils.degToRad(HERO_FOV / 2)) / 0.8 + size.z;
+    let dist = (size.y * 0.5) / Math.tan(THREE.MathUtils.degToRad(HERO_FOV / 2)) / 0.72 + size.z;
     let ox = w / 2 - (target.x + target.w / 2);
     let oy = h / 2 - (target.y + target.h / 2);
 
@@ -746,7 +1206,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
       p.x -= o.x;
       p.y -= o.y;
       const s = Math.max(p.w / target.w, p.h / target.h);
-      dist = Math.max(1, dist * s);
+      dist = Math.max(1.2, dist * s);
       ox += p.x + p.w / 2 - (target.x + target.w / 2);
       oy += p.y + p.h / 2 - (target.y + target.h / 2);
     }
@@ -788,17 +1248,25 @@ const characterSelectImpl: SelectScreenState & Screen = {
   _doSelect(idx: number) {
     const wrapped = ((idx % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT;
     if (wrapped === this._selected) {
-      audio.sfx.play("pop");
+      audio.sfx.play("boing");
+      this._triggerCheer(wrapped);
+      this._stage3d?.pulseCelebration();
       return;
     }
-    // A rival who becomes the hero trades places with the old hero.
+    // Reset any idle cheer on the previous character
     const prev = this._selected ?? null;
+    if (prev !== null) this._chars?.[prev]?.anim.idle();
+
+    // A rival who becomes the hero trades places with the old hero.
     this._rivals = reconcileRivals(this._rivals ?? [], wrapped, prev, RIVALS, SLOT_COUNT);
     this._selected = wrapped;
     this._popT = 0;
+    this._spinTarget = 0;
+    this._spinAngle = 0;
     audio.sfx.play("pop");
     audio.sfx.play("boing");
     this._applySelection();
+    this._triggerCheer(wrapped);
   },
 
   _confirmStart() {
@@ -821,14 +1289,12 @@ const characterSelectImpl: SelectScreenState & Screen = {
     }
 
     if (isFreeplay()) {
-      // The match only seats the four players for the minigames.
       setOnlineMatch(false);
       startMatch(kinds, names, 10, urlSeed, controllers);
       audio.sfx.play("pop");
       screens.goto("minigames");
       return;
     }
-    // A party: pick the board next; the line-up starts the match.
     setPartySetup({ kinds, names, controllers, seed: urlSeed });
     audio.sfx.play("pop");
     screens.goto("boards");
@@ -841,10 +1307,16 @@ const characterSelectImpl: SelectScreenState & Screen = {
 
   exit() {
     this._active = false;
+    if (this._cheerTimer !== null && this._cheerTimer !== undefined) {
+      window.clearTimeout(this._cheerTimer);
+      this._cheerTimer = null;
+    }
     this._closeRivalPicker();
     setSelectBoundsReader(null);
     this._offResize?.();
     this._offResize = undefined;
+    this._offGraphics?.();
+    this._offGraphics = undefined;
     this._slotObserver?.disconnect();
     this._slotObserver = undefined;
     if (world.camera) {
@@ -863,12 +1335,18 @@ const characterSelectImpl: SelectScreenState & Screen = {
     this._holders = undefined;
     this._chars = undefined;
     this._restBox = undefined;
-    this._podium = undefined;
-    this._spot = undefined;
-    this._cone = undefined;
-    this._hemi = undefined;
 
-    // Sweep every scene object added since enter (floor, podium, light, beam).
+    if (this._stage3d) {
+      world.scene?.remove(this._stage3d.group);
+      this._stage3d.dispose();
+      this._stage3d = undefined;
+    }
+    if (world.scene) {
+      world.scene.fog = this._prevFog ?? null;
+    }
+    this._prevFog = undefined;
+
+    // Sweep any leftover scene objects added since enter.
     const existing = this._existing;
     if (existing && world.scene) {
       for (const obj of [...world.scene.children]) {
@@ -893,8 +1371,11 @@ const characterSelectImpl: SelectScreenState & Screen = {
     for (const s of document.querySelectorAll(".ssp-sel-stage")) s.remove();
     this._stage = undefined;
     this._slot = undefined;
+    this._hintEl = undefined;
     this._plate = undefined;
+    this._rosterGrid = undefined;
     this._cardRow = undefined;
+    this._rulesSummaryEl = undefined;
     this._settingsEl = undefined;
     this._startEl = undefined;
     this._arrowEls = undefined;
@@ -904,18 +1385,27 @@ const characterSelectImpl: SelectScreenState & Screen = {
 
   update(dt: number) {
     for (const ch of this._chars ?? []) ch.update(dt);
-    // Cosmetic only: deterministic sway + a small pop-in on a new pick.
+    this._stage3d?.update(dt);
+
+    // Smooth sway, interactive spin damping & joyful pop-in on selection
     this._time = (this._time ?? 0) + dt;
-    this._popT = Math.min(1, (this._popT ?? 1) + dt / 0.32);
+    this._popT = Math.min(1, (this._popT ?? 1) + dt / 0.34);
+
+    if (!this._isDragging) {
+      // Gently glide spin back toward 0 after user releases drag
+      this._spinTarget = THREE.MathUtils.damp(this._spinTarget ?? 0, 0, 2.2, dt);
+    }
+    this._spinAngle = THREE.MathUtils.damp(this._spinAngle ?? 0, this._spinTarget ?? 0, 12, dt);
+
     const holder = this._holders?.[this._selected ?? 0];
     if (holder) {
       const t = this._time;
-      holder.rotation.y = Math.sin(t * 1.15) * 0.14;
-      const k = 1 - this._popT;
-      const s = 1 - 0.14 * k * k;
+      holder.rotation.y = Math.sin(t * 1.1) * 0.14 + (this._spinAngle ?? 0);
+      // Elastic overshoot pop-in when switching heroes
+      const p = this._popT;
+      const s = p < 1 ? 0.84 + 0.16 * (1 - Math.pow(1 - p, 3)) + Math.sin(p * Math.PI) * 0.06 : 1;
       holder.scale.set(s, s, s);
     }
-    if (this._spot) this._spot.intensity = 40 + Math.sin((this._time ?? 0) * 2.1) * 4;
   },
 
   render() {},

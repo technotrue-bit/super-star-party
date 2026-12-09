@@ -142,13 +142,10 @@ export function buildCoinField(scene: THREE.Scene, spawnColors: string[]): Field
   mats.push(toon(palette.ink));
   add(geos[geos.length - 1], mats[mats.length - 1], [0, 0.05, 0], [Math.PI / 2, 0, 0]);
 
-  // ---- bright fills keep every surface in the cel light band ----
-  const fill = new THREE.DirectionalLight(0xffffff, 1.15);
-  fill.position.set(2, 10, 16);
+  // ---- gentle cool-sky fill accent over the calibrated 3-point world rig ----
+  const fill = new THREE.DirectionalLight(0xdbe8ff, 0.22);
+  fill.position.set(-4, 10, 14);
   group.add(fill);
-  const fillBack = new THREE.DirectionalLight(0xffffff, 0.9);
-  fillBack.position.set(0, 12, -16);
-  group.add(fillBack);
 
   scene.add(group);
 

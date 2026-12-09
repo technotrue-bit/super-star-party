@@ -273,31 +273,6 @@ function norm(x: number, z: number): { x: number; z: number } {
 
 /* --------------------------- HUD (DOM chips) ------------------------ */
 
-let hudStylesInjected = false;
-
-function injectHudStyles(): void {
-  if (hudStylesInjected) return;
-  hudStylesInjected = true;
-  if (document.getElementById("ssp-coin-grab-styles")) return;
-  const style = document.createElement("style");
-  style.id = "ssp-coin-grab-styles";
-  style.textContent = `
-.cg-chip-pop { animation: cgChipPop .32s cubic-bezier(.34,1.56,.64,1); }
-@keyframes cgChipPop { 0% { transform: scale(1); } 45% { transform: scale(1.28); } 100% { transform: scale(1); } }
-.cg-timer--hot { color: ${palette.lava} !important; }
-.cg-timer--hot .cg-clock { background: ${palette.lava} !important; }
-.cg-clock { display:inline-block; width:10px; height:10px; border-radius:50%; background:${palette.sun}; margin-right:7px; vertical-align:1px; }
-`;
-  document.head.appendChild(style);
-}
-
-const CORNERS = [
-  "top:10px;left:10px",
-  "top:10px;right:10px",
-  "bottom:calc(188px + env(safe-area-inset-bottom, 0px));left:calc(12px + env(safe-area-inset-left, 0px))",
-  "bottom:calc(188px + env(safe-area-inset-bottom, 0px));right:calc(12px + env(safe-area-inset-right, 0px))",
-];
-
 /** Scores and the clock live on the shared scoreboard (ctx.hud). */
 function buildHud(state: RoundState): void {
   state.ctx.hud.unit("coins");

@@ -43,6 +43,8 @@ import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { characterColor } from "../characters/roster";
 import { createCharacter, type Character } from "../characters/characterFactory";
+import { surfaceState } from "../render/graphicsState";
+import { applyStageLighting } from "../render/lightingDirector";
 import { awardMinigameResult, playerCoins, resolveMinigameCoinWinners } from "../game/economy";
 import { isAutoplay } from "../core/debug";
 import {
@@ -59,7 +61,6 @@ import {
   tickTapCooldown,
   type Minigame,
   type MinigameContext,
-  type MinigameEntry,
 } from "../minigames/framework";
 import { minigameDescription, minigameEntry } from "../minigames/registry";
 import { createScoreHud, type ScoreHud } from "../minigames/scoreHud";
@@ -287,24 +288,6 @@ function injectVsSplashStyles(): void {
     }
   `;
   document.head.appendChild(style);
-}
-
-/* ------------------------------------------------------------------ */
-/*  Helpers                                                            */
-/* ------------------------------------------------------------------ */
-
-/** Keep only valid, unique player ids (winner must be a real player). */
-function cleanRanking(ranking: number[]): number[] {
-  const seen = new Set<number>();
-  const out: number[] = [];
-  for (const id of ranking) {
-    if (!Number.isInteger(id)) continue;
-    if (seen.has(id)) continue;
-    if (!match.players[id]) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1258,10 +1241,8 @@ const minigameScreenImpl: MgScreenState & Screen = {
       scene0.background = self._sky;
       scene0.fog = null;
 
-      const hemi = new THREE.HemisphereLight(0xffffff, 0x2b1d4e, 1.1);
-      const key = new THREE.DirectionalLight(0xffffff, 1.5);
-      key.position.set(6, 14, 8);
-      world.scene?.add(hemi, key);
+      // Apply calibrated 3-point minigame lighting without duplicating the world rig.
+      applyStageLighting("minigame", surfaceState.lightingMood, scene0, world.renderer);
 
       // Decorative party floor — the minigame builds the actual arena on top.
       // Wide enough that a far portrait camera never sees past its edge: a

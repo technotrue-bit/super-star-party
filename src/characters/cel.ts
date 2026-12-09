@@ -3,14 +3,12 @@ import * as THREE from 'three';
 const CEL_WIDTH = 64;
 const CEL_HEIGHT = 1;
 
-// Band boundaries along x (pixels), hard edges between bands. The lit band is
-// the widest so characters read bright, with a crisp shadow terminator.
-const SHADOW_END = 22;
-const MID_END = 36;
-
+// Velvety Nintendo-style toon ramp: luminous plum-violet shadow, creamy soft
+// midtone, and clean lit band with gently feathered transitions so characters
+// feel plush and sculptural rather than harsh or chalky.
+const BAND_SHADOW = '#746894';
+const BAND_MID = '#c8c0da';
 const BAND_LIGHT = '#ffffff';
-const BAND_MID = '#b8b8c8';
-const BAND_SHADOW = '#6e6e88';
 
 export function makeCelGradient(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -22,18 +20,20 @@ export function makeCelGradient(): THREE.CanvasTexture {
   }
 
   // three.js samples a toon gradientMap at u = dot(N, L) * 0.5 + 0.5, so the
-  // ramp must run dark (u = 0, facing away from the light) to light (u = 1).
-  // It used to run light-to-dark, which lit every toon surface inside out.
-  ctx.fillStyle = BAND_SHADOW;
-  ctx.fillRect(0, 0, SHADOW_END, CEL_HEIGHT);
-  ctx.fillStyle = BAND_MID;
-  ctx.fillRect(SHADOW_END, 0, MID_END - SHADOW_END, CEL_HEIGHT);
-  ctx.fillStyle = BAND_LIGHT;
-  ctx.fillRect(MID_END, 0, CEL_WIDTH - MID_END, CEL_HEIGHT);
+  // ramp runs dark (u = 0, shadow side) to light (u = 1, key-lit side).
+  const grad = ctx.createLinearGradient(0, 0, CEL_WIDTH, 0);
+  grad.addColorStop(0.0, BAND_SHADOW);
+  grad.addColorStop(0.32, BAND_SHADOW);
+  grad.addColorStop(0.39, BAND_MID);
+  grad.addColorStop(0.54, BAND_MID);
+  grad.addColorStop(0.62, BAND_LIGHT);
+  grad.addColorStop(1.0, BAND_LIGHT);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, CEL_WIDTH, CEL_HEIGHT);
 
   const texture = new THREE.CanvasTexture(canvas);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
   // Lighting data, not a color: sample the band values as-is.
   texture.colorSpace = THREE.NoColorSpace;
@@ -41,4 +41,20 @@ export function makeCelGradient(): THREE.CanvasTexture {
 }
 
 /** Toon ramp for MeshToonMaterial.gradientMap (never a color map). */
-export const celGradient: THREE.Texture = makeCelGradient();
+export const celGradient: THREE.Texture =
+  typeof document !== 'undefined'
+    ? makeCelGradient()
+    : (() => {
+        const tex = new THREE.DataTexture(
+          new Uint8Array([116, 104, 148, 255, 200, 192, 218, 255, 255, 255, 255, 255]),
+          3,
+          1,
+          THREE.RGBAFormat,
+        );
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.colorSpace = THREE.NoColorSpace;
+        tex.needsUpdate = true;
+        return tex;
+      })();

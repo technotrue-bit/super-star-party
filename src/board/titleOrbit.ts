@@ -1,6 +1,8 @@
 /**
- * SUPER STAR PARTY — the title screen's board orbit. The menu sits over a
- * high, slow turn around the whole first board, looking down at it.
+ * SUPER STAR PARTY — the title screen's scenic board orbit. The menu floats
+ * over a graceful, cinematic low-angle turn around the first island board,
+ * showing off the 3D tents, carousel, trees, cliffs, sparkling sea, and
+ * sunlit sky horizon instead of a flat top-down map.
  *
  * Presentation only: a pure pose from elapsed seconds and the viewport
  * aspect. It never touches match state or the rng.
@@ -8,16 +10,22 @@
 import * as THREE from "three";
 import type { BoardDef } from "./boardData";
 
-/** Seconds for one full turn around the board (slow, but the circling reads). */
-export const TITLE_ORBIT_PERIOD = 100;
+/** Seconds for one full graceful turn around the island (~3.1 deg/sec). */
+export const TITLE_ORBIT_PERIOD = 115;
 /**
- * Camera elevation above the ground plane (radians, ~66deg): a top-down
- * overview of the whole island that still keeps enough angle for the tents
- * and trees to read as 3D while it circles.
+ * Base camera elevation above the ground plane (radians, ~28.6 deg): a warm,
+ * cinematic 3/4 island vista where landmarks, trees, cliffs, sea, and sky
+ * horizon all read with lush 3D depth instead of feeling top-down.
  */
-export const TITLE_ORBIT_ELEV = 1.15;
-/** Landmarks reach ~5u past the space loop; keep them in frame. */
+export const TITLE_ORBIT_ELEV = 0.5;
+/** Gentle aerial breathing amplitude (radians, ~±1.8 deg) that loops smoothly twice per orbit. */
+const ELEV_BREATHE = 0.032;
+/** Opening yaw offset (radians) so the first frame shows a flattering 3/4 postcard angle. */
+const START_YAW = 0.42;
+/** Landmarks reach ~5u past the space loop; keep them comfortably framed. */
 const SCENERY_PAD = 5.2;
+/** Slightly elevated gaze so the sunlit sky horizon crowns the top behind the logo. */
+const LOOK_Y = 2.0;
 
 export interface OrbitPose {
   pos: THREE.Vector3;
@@ -28,7 +36,7 @@ export interface OrbitPose {
  * Camera pose `t` seconds into the orbit around `def`, for a camera with
  * vertical field of view `fovDeg` and the given aspect (w / h). The distance
  * fits the board's radius to the narrower half-angle, so a portrait phone
- * pulls back until the island still spans the screen width.
+ * pulls back until the island still spans the screen width gracefully.
  */
 export function titleOrbitPose(
   def: BoardDef,
@@ -49,29 +57,28 @@ export function titleOrbitPose(
   }
   const cx = (minX + maxX) / 2;
   const cz = (minZ + maxZ) / 2;
-  // The orbit sees every side, so fit the circle around the board.
+  // The orbit circles every side, so fit the radius around the island landmarks.
   const R = Math.hypot(maxX - minX, maxZ - minZ) / 2 + SCENERY_PAD;
 
   const halfV = THREE.MathUtils.degToRad(fovDeg) / 2;
   const halfH = Math.atan(Math.tan(halfV) * Math.max(0.1, aspect));
-  // Portrait is width-bound; a little crop at the edges is fine (the menu
-  // covers the middle), so don't pull back all the way.
   const half = Math.min(halfV, halfH);
-  const dist = (R / Math.sin(half)) * (aspect < 1 ? 0.92 : 0.95);
+  // Bring the island closer than a map overview so tents, carousel & shoreline shine.
+  const dist = (R / Math.sin(half)) * (aspect < 1 ? 0.85 : 0.78);
 
-  const yaw = (t / TITLE_ORBIT_PERIOD) * Math.PI * 2;
-  const flat = dist * Math.cos(TITLE_ORBIT_ELEV);
-  out.pos.set(cx + Math.sin(yaw) * flat, dist * Math.sin(TITLE_ORBIT_ELEV), cz + Math.cos(yaw) * flat);
-  out.look.set(cx, 0, cz);
+  const yaw = START_YAW + (t / TITLE_ORBIT_PERIOD) * Math.PI * 2;
+  const elev = TITLE_ORBIT_ELEV + Math.sin((t / TITLE_ORBIT_PERIOD) * Math.PI * 4) * ELEV_BREATHE;
+  const flat = dist * Math.cos(elev);
+  out.pos.set(cx + Math.sin(yaw) * flat, LOOK_Y + dist * Math.sin(elev), cz + Math.cos(yaw) * flat);
+  out.look.set(cx, LOOK_Y, cz);
   return out;
 }
 
 /**
- * Near plane for the orbit camera: a quarter of the way to the board centre.
- * Everything on the island is at least the board radius closer than the
- * centre, which is far less than that, so nothing is clipped, and the depth
- * buffer keeps enough precision to separate the lanes from the space disks.
+ * Near plane for the orbit camera: keeps 24-bit depth precision crisp between
+ * sandy lanes and space disks while staying well clear of near-rim landmarks
+ * at the lower scenic elevation.
  */
 export function titleOrbitNear(pose: OrbitPose): number {
-  return Math.max(0.1, pose.pos.distanceTo(pose.look) * 0.25);
+  return Math.max(0.1, pose.pos.distanceTo(pose.look) * 0.18);
 }

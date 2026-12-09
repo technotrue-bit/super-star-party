@@ -17,6 +17,7 @@ import { audio } from "../audio/audioEngine";
 import { settings } from "../config/settings";
 import { activeBoard } from "../board/registry";
 import { getMinigameCoinMultiplier } from "../minigames/packRules";
+import { activeStarCost } from "./toybox";
 
 export type BonusStarKind = "mini" | "coin" | "stamp";
 
@@ -83,8 +84,9 @@ export interface StarPurchase {
  */
 export function sensibleStarCount(playerId: number): number {
   const coins = match.players[playerId]?.coins ?? 0;
-  if (settings.starCost <= 0) return 0;
-  return Math.min(settings.starBundleMax, Math.floor(coins / settings.starCost));
+  const cost = activeStarCost();
+  if (cost <= 0) return 0;
+  return Math.min(settings.starBundleMax, Math.floor(coins / cost));
 }
 
 /**
@@ -100,11 +102,12 @@ export function tryBuyStars(playerId: number, requested: number): StarPurchase {
   if (!p) return none();
   const want = Math.max(0, Math.min(settings.starBundleMax, Math.floor(requested)));
   if (want <= 0) return none();
-  const affordable = Math.floor(p.coins / settings.starCost);
+  const cost = activeStarCost();
+  const affordable = Math.floor(p.coins / cost);
   const bought = Math.min(want, affordable);
   const discarded = want - bought;
   if (bought <= 0) return none(discarded);
-  const spent = bought * settings.starCost;
+  const spent = bought * cost;
   p.coins -= spent;
   p.stars += bought;
   bus.emit("star:buy", {

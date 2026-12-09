@@ -59,19 +59,18 @@ interface ShotStyle {
 }
 
 const STYLES: Record<ShotKind, ShotStyle> = {
-  // Star buy: the ceremony holds the camera, so this plays right after it, on the buyer.
-  star: { dur: 1.6, swing: 0.55, close: 0.55, rise: 0.75, lookY: 1.2 },
-  // Balloon: sweep over to where the Grand Prize Balloon re-inflated.
-  balloon: { dur: 2.8, swing: -0.7, close: 0.55, rise: 0.9, lookY: 2.2 },
-  // Happening: inside the ~2.8 s happening stinger.
-  happening: { dur: 2.2, swing: 0.8, close: 0.5, rise: 0.7, lookY: 1.0 },
-  jackpot: { dur: 1.6, swing: -0.5, close: 0.55, rise: 0.75, lookY: 1.2 },
-  hug: { dur: 1.4, swing: 0.45, close: 0.5, rise: 0.7, lookY: 1.0 },
-  // Last five turns: a climbing, backing-off arc around whatever the camera
-  // was framing, inside the TURN banner beat (~1.7 s before the dice).
-  last5: { dur: 1.6, swing: 0.9, close: -0.12, rise: 1.3, lookY: 0 },
-  // Funhouse Gate flipped: a quick look at the gate inside the TURN banner beat.
-  gate: { dur: 1.6, swing: -0.6, close: 0.55, rise: 0.8, lookY: 1.4 },
+  // Star buy: handled by the staged Star Ceremony crane shot (kept in table for type completeness).
+  star: { dur: 1.8, swing: 0.36, close: 0.28, rise: 0.86, lookY: 1.4 },
+  // Balloon: smooth sweeping glance when the balloon relocates outside a Star Ceremony (e.g. Star Shift).
+  balloon: { dur: 2.5, swing: -0.45, close: 0.34, rise: 0.94, lookY: 2.0 },
+  // Happening: graceful framing drift during green/grumpus happenings.
+  happening: { dur: 2.1, swing: 0.48, close: 0.28, rise: 0.84, lookY: 1.2 },
+  jackpot: { dur: 1.7, swing: -0.36, close: 0.32, rise: 0.85, lookY: 1.3 },
+  hug: { dur: 1.5, swing: 0.32, close: 0.28, rise: 0.86, lookY: 1.1 },
+  // Last five turns: regal climbing panorama around the board during the LAST 5 TURNS banner.
+  last5: { dur: 1.9, swing: 0.52, close: -0.1, rise: 1.22, lookY: 0.4 },
+  // Funhouse Gate flipped: smooth look over at the gate.
+  gate: { dur: 1.8, swing: -0.4, close: 0.32, rise: 0.88, lookY: 1.4 },
 };
 
 /** Debug counters for probes. Never read by gameplay. */
@@ -117,8 +116,8 @@ let height0 = 0;
 let wired = false;
 let last5Done = false;
 
-/** Scales every shot's orbit swing; lower is calmer. */
-const SWING_SCALE = 0.5;
+/** Scales every shot's orbit swing; tuned for velvety, comfortable motion. */
+const SWING_SCALE = 0.34;
 
 const scratch = new THREE.Vector3();
 const lookTo = new THREE.Vector3();
@@ -173,9 +172,8 @@ function clearShots(): void {
 function wire(): void {
   if (wired) return;
   wired = true;
-  bus.on("star:buy", ({ player }) => request("star", playerSpace(player)));
-  // Follow the balloon's flight to its new space. It takes off once any star
-  // ceremony is over, so the shot plays when the camera is free.
+  // Note: star:buy & post-purchase balloon reveals are owned by the staged Star Ceremony
+  // crane arc, so we avoid queueing a redundant post-ceremony shot that yanks the camera back.
   bus.on("balloon:fly", ({ to }) => request("balloon", to));
   bus.on("happening:event", ({ player }) => request("happening", playerSpace(player)));
   bus.on("stamp:jackpot", ({ player }) => request("jackpot", playerSpace(player)));
@@ -226,9 +224,10 @@ function start(q: QueuedShot, board: ShotBoard, followPos: THREE.Vector3, follow
   stats.byKind[activeKind]++;
 }
 
+/** C² quintic smootherstep: zero velocity & zero acceleration at entry/exit. */
 function smooth(x: number): number {
   const c = x <= 0 ? 0 : x >= 1 ? 1 : x;
-  return c * c * (3 - 2 * c);
+  return c * c * c * (c * (c * 6 - 15) + 10);
 }
 
 /**
@@ -289,16 +288,14 @@ function stepShots(dt: number, pos: THREE.Vector3, look: THREE.Vector3, blocked:
     return;
   }
 
-  // Blend weight: ease in over the first 22%, out over the last 30%.
-  const w = smooth(x / 0.22) * (1 - smooth((x - 0.7) / 0.3)) * smooth(fade);
-  // Orbit arc: the azimuth swings across the shot while the camera closes in
-  // (or backs off) and dips (or climbs), so the path is a smooth curve.
+  // Blend weight: silky ease in over the first 28%, smooth cushion out over the last 34%.
+  const w = smooth(x / 0.28) * (1 - smooth((x - 0.66) / 0.34)) * smooth(fade);
+  // Orbit arc: gentle curved drift with clamped safe framing distance & elevation.
   const e = smooth(x);
   const bump = Math.sin(Math.PI * e);
-  // Half the authored swing: the arcs read as a gentle drift, not a whip.
   const az = az0 + s.swing * SWING_SCALE * e;
-  const d = dist0 * (1 - s.close * 0.7 * bump);
-  const y = height0 * (1 + (s.rise - 1) * 0.7 * bump);
+  const d = Math.max(9.5, dist0 * (1 - s.close * 0.65 * bump));
+  const y = Math.max(7.8, height0 * (1 + (s.rise - 1) * 0.65 * bump));
   scratch.set(subject.x + Math.sin(az) * d, subject.y + y, subject.z + Math.cos(az) * d);
   lookTo.set(subject.x, subject.y + s.lookY, subject.z);
   pos.lerp(scratch, w);

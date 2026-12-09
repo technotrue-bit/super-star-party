@@ -9,18 +9,22 @@ describe("titleOrbitPose", () => {
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
   })();
 
-  it("looks down at the board centre from above", () => {
+  it("frames the board centre from a pleasant scenic 3/4 angle", () => {
     const p = titleOrbitPose(fizzyFairground, 0, 1280 / 800, 45);
     expect(p.look.x).toBeCloseTo(center.x);
     expect(p.look.z).toBeCloseTo(center.z);
-    expect(p.pos.y).toBeGreaterThan(Math.hypot(p.pos.x - center.x, p.pos.z - center.z));
+    // Above the island, looking across its landmarks rather than straight down.
+    expect(p.pos.y).toBeGreaterThan(p.look.y + 10);
+    expect(p.pos.y).toBeLessThan(Math.hypot(p.pos.x - center.x, p.pos.z - center.z));
   });
 
-  it("is a top-down overview: at least 60 degrees above the board", () => {
+  it("uses a graceful low-angle vista (22-40 deg), not a steep top-down map", () => {
     for (const aspect of [1280 / 800, 390 / 844]) {
       const p = titleOrbitPose(fizzyFairground, 13, aspect, 45);
-      const elev = Math.atan2(p.pos.y, Math.hypot(p.pos.x - center.x, p.pos.z - center.z)) * (180 / Math.PI);
-      expect(elev).toBeGreaterThanOrEqual(60);
+      const flat = Math.hypot(p.pos.x - center.x, p.pos.z - center.z);
+      const elev = Math.atan2(p.pos.y - p.look.y, flat) * (180 / Math.PI);
+      expect(elev).toBeGreaterThanOrEqual(22);
+      expect(elev).toBeLessThanOrEqual(40);
     }
   });
 
@@ -39,21 +43,20 @@ describe("titleOrbitPose", () => {
     }
   });
 
-  it("keeps a constant radius and height while it turns, and loops", () => {
+  it("keeps a smooth constant orbit distance with gentle breathing, and loops seamlessly", () => {
     const a = titleOrbitPose(fizzyFairground, 0, 1.6, 45);
-    const r0 = Math.hypot(a.pos.x - center.x, a.pos.z - center.z);
-    const y0 = a.pos.y;
+    const d0 = a.pos.distanceTo(a.look);
     for (const t of [7, 31, 60, 95]) {
       const p = titleOrbitPose(fizzyFairground, t, 1.6, 45);
-      expect(Math.hypot(p.pos.x - center.x, p.pos.z - center.z)).toBeCloseTo(r0);
-      expect(p.pos.y).toBeCloseTo(y0);
+      expect(p.pos.distanceTo(p.look)).toBeCloseTo(d0, 5);
     }
     const full = titleOrbitPose(fizzyFairground, TITLE_ORBIT_PERIOD, 1.6, 45);
     expect(full.pos.x).toBeCloseTo(a.pos.x);
+    expect(full.pos.y).toBeCloseTo(a.pos.y);
     expect(full.pos.z).toBeCloseTo(a.pos.z);
   });
 
-  it("moves slowly: under 4 degrees per second", () => {
+  it("moves slowly and gracefully: under 4 degrees per second", () => {
     const a = titleOrbitPose(fizzyFairground, 0, 1.6, 45);
     const ax = a.pos.x - center.x;
     const az = a.pos.z - center.z;
@@ -66,6 +69,6 @@ describe("titleOrbitPose", () => {
   it("pulls back on a portrait phone so the island spans the width", () => {
     const desk = titleOrbitPose(fizzyFairground, 0, 1280 / 800, 45);
     const phone = titleOrbitPose(fizzyFairground, 0, 390 / 844, 45);
-    expect(phone.pos.y).toBeGreaterThan(desk.pos.y);
+    expect(phone.pos.distanceTo(phone.look)).toBeGreaterThan(desk.pos.distanceTo(desk.look));
   });
 });
