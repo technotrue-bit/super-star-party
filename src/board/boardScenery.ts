@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import type { StampKind } from "../core/game";
 import { settings } from "../config/settings";
 import type { BoardTextures } from "./boardTextures";

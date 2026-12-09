@@ -2,7 +2,7 @@
  * SUPER STAR PARTY — Grand Prize Balloon distance hint.
  * Pill under the corner cards: how many spaces to the balloon. Display only.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 
 const STYLE_ID = "ssp-prize-hint-style";
 const PRIZE = "Grand Prize Balloon";

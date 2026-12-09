@@ -29,20 +29,20 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { match, startMatch } from "../core/game";
 import { playerLabel, isYou } from "../ui/labels";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { mulberry32, type RNG } from "../core/rng";
-import { characterColor } from "../characters/roster";
+import { characterColor } from "@ssp/shared/characters/roster";
 import { screens } from "./screenManager";
 import { onlineMatch, setOnlineMatch } from "../net/mode";
 import { markMatchFinished } from "../analytics";
 import { dropOut } from "../net/session";
-import { createCharacter, type Character } from "../characters/characterFactory";
+import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { box, makeSkyTexture } from "../minigames/framing";
-import { viewportSize, onViewportChange } from "../ui/viewport";
+import { viewportSize, onViewportChange } from "@ssp/shared/viewport";
 import { finalResults, decideFinalResults, clearFinalResults, type FinalResults } from "../game/finalResults";
 import type { BonusStarKind } from "../game/economy";
 import type { ButtonHandle } from "../ui/button";

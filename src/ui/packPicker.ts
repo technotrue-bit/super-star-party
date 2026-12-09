@@ -9,7 +9,7 @@
  * Title and pause use the three-row mountPackPicker(); character select
  * uses the compact mountMatchSettings() card.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { audio } from "../audio/audioEngine";
 import {

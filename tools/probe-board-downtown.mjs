@@ -24,13 +24,12 @@
  *   SSP_URL=http://127.0.0.1:5197 node tools/probe-board-downtown.mjs
  *   SSP_SKIP_GOLDEN=1 skips part 1.
  */
-import { chromium } from "@playwright/test";
+import { launch, repoRoot } from "./lib/browser.mjs";
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = repoRoot;
 // With Hidden Blocks and carried orbs (Downtown rev 3), seed 4 takes Market
 // Gate both ways and seed 5 takes Riverside Gate both ways. Seed 7 no longer
 // sends anyone down the Riverside branch. The per-seed "lanes" line shows
@@ -63,7 +62,7 @@ if (process.env.SSP_SKIP_GOLDEN !== "1") {
 }
 
 // ---- Part 2 ----------------------------------------------------------------
-const browser = await chromium.launch();
+const browser = await launch();
 try {
   console.log("2. Downtown graph (static)");
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();

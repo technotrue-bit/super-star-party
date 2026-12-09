@@ -10,7 +10,7 @@
  * Run: node tools/probe-contact-control.mjs
  * Exits non-zero when any check fails.
  */
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 
 const BASE = process.env.SSP_URL ?? "http://127.0.0.1:5177";
@@ -531,7 +531,7 @@ async function checkPush(page) {
   }
 }
 
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: VIEW, hasTouch: true });
 const errors = [];
 page.on("pageerror", (err) => errors.push(String(err).slice(0, 240)));

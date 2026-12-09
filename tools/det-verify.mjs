@@ -1,10 +1,10 @@
 // Temp determinism probe (orchestrator verification) — run: node det-verify.mjs <tag>
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 
 const tag = process.argv[2] ?? "A";
 const out = `${process.env.LOCALAPPDATA}/Temp/det-verify-${tag}.txt`;
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message.slice(0, 120)));

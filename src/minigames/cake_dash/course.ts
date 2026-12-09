@@ -11,8 +11,8 @@
  * (shared per-round toon materials + geometry tracking via Assets).
  */
 import * as THREE from "three";
-import { palette, hex } from "../../config/palette";
-import { celGradient } from "../../characters/cel";
+import { palette, hex } from "@ssp/shared/palette";
+import { celGradient } from "@ssp/shared/characters/cel";
 
 export const COURSE_LEN = 55; // cake center x
 export const FINISH_X = 52; // finish line / ranking plane

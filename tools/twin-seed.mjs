@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
 // SSP_BOARD=downtown|carnival|cruise|random plays that board (default: none = saved rule / carnival).
@@ -83,7 +83,7 @@ function same(a, b) {
   );
 }
 
-const browser = await chromium.launch();
+const browser = await launch();
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
 const pageA = await context.newPage();
 const pageB = await context.newPage();

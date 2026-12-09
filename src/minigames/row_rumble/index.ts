@@ -24,9 +24,9 @@ import { automatedSeatIds, cpuSkill, isLocalPlayer, isPracticeBeat, type Minigam
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
 import { createFollowCamera, type FollowCamera } from "../followCamera";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";
-import type { Character } from "../../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { buildCanoe, createFx, createKit, SEAT_Z, type CanoeView, type Fx, type Kit, type PaddleView } from "./art";
 import { buildJungle, type JungleEnvironment } from "./environment";
 import { mountRaceHud, type RaceHud } from "./hud";

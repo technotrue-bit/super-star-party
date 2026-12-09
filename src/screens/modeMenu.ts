@@ -6,7 +6,7 @@
  * the heroes up in front of it, MINIGAMES opens the minigame menu. BACK
  * returns to the title. Arrows move, Enter picks, Escape goes back.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { setFreeplay } from "../game/freeplay";

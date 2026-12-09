@@ -10,7 +10,7 @@
  *
  * Presentation only: listens to bus events, never touches match state.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { bus } from "../core/events";
 import { match } from "../core/game";

@@ -30,8 +30,8 @@
 import * as THREE from "three";
 import { automatedSeatIds, isLocalPlayer, isPracticeBeat, localPlayerIndex, type Minigame, type MinigameContext } from "../framework";
 import { isAutoplay } from "../../core/debug";
-import type { Character } from "../../characters/characterFactory";
-import { palette, hex } from "../../config/palette";
+import type { Character } from "@ssp/shared/characters/characterFactory";
+import { palette, hex } from "@ssp/shared/palette";
 import { Course, FINISH_X, START_X, LANE_Z, GROUND_HALF } from "./course";
 import { box as frameBox, frameMinigame } from "../framing";
 import { createFollowCamera, type FollowCamera } from "../followCamera";

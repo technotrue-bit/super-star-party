@@ -1,8 +1,8 @@
 // Probe: taps, stick drags, pinch and double tap never scroll or zoom the page during a minigame.
 // Prints PASS screen-lock or FAIL <what>; exit code 1 on fail.
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 
-const browser = await chromium.launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] });
+const browser = await launch();
 const ctx = await browser.newContext({
   viewport: { width: 390, height: 844 },
   hasTouch: true,

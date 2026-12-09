@@ -22,18 +22,18 @@ import { match, playerController, ranking, type TrapKind } from "../core/game";
 import { decisions, isPending } from "./decisions";
 import { rng, ease } from "../core/rng";
 import { settings } from "../config/settings";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { setAutoplayHook, isAutoplay } from "../core/debug";
-import { characterDice, characterColor } from "../characters/roster";
+import { characterDice, characterColor } from "@ssp/shared/characters/roster";
 import type { BoardScene } from "../board/boardScene";
 import { liveStayOf, branchOf, forkLabel, ahead } from "../board/boardData";
 import { activeBoard } from "../board/registry";
 import { stampLabel, jackpotWord } from "../board/boardText";
-import type { Character } from "../characters/characterFactory";
-import { isFloater, travelsSmoothly } from "../characters/anims";
+import type { Character } from "@ssp/shared/characters/characterFactory";
+import { isFloater, travelsSmoothly } from "@ssp/shared/characters/anims";
 import type { HudHandle } from "../ui/hud";
 import type { ButtonHandle } from "../ui/button";
 import type { PopupHandle } from "../ui/popup";
@@ -3183,7 +3183,6 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     // so the slow graceful camera pan (phase "minigame") continues underneath
     // the "MINI GAME TIME!" card exactly as requested. Only after the user
     // clicks START do we switch screens and let the players "jump in".
-    console.log('[turnLoop] minigameRound triggered for turn', match.turn, 'mg=', mg.id);
     advanceRound();
     match.lastMinigameId = mg.id;
     match.lastMinigamePack = mg.pack ?? "midway";
@@ -3218,7 +3217,6 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     // A game with a new control teaches it once, the first time it comes up.
     if (me >= 0 && mg.pad) bus.emit("tip:moment", { id: `pad-${mg.pad}`, player: me });
     showMinigamePreview(mg.name, desc, mg.rules, coins).then((started) => {
-      console.log('[turnLoop] pre-screen resolved started=', started);
       if (!started) {
         // User cancelled (click outside / Escape) — clear flags and resume turns.
         resumeFromMinigame = false;
@@ -3230,7 +3228,6 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       // Mark so minigame.enter() skips the preview card (already understood)
       // and goes straight to buildArenaAndStart().
       skipNextMinigamePreScreen();
-      console.log('[turnLoop] calling goto minigame after START');
       screens.goto("minigame");
     });
   };

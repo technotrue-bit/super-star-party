@@ -49,6 +49,9 @@ jobs:
       - name: No core rng in cosmetic board code
         run: node tools/check-lively-imports.mjs
 
+      - name: Engine-split boundaries
+        run: npm run check:boundaries
+
       - name: Start the game
         run: |
           RUNNER_TRACKING_ID="" nohup npm run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 < /dev/null &

@@ -6,7 +6,7 @@
 //   --lift  also renders each board.* track lifted, as <id>-lift.wav.
 // Needs `npm run dev` on port 5177. CHROMIUM_PATH points Playwright at a
 // Chromium binary when its bundled browser is not installed.
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -17,7 +17,7 @@ const wanted = args.filter((a) => a !== "--lift");
 const outDir = "tools/music";
 fs.mkdirSync(outDir, { recursive: true });
 
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const browser = await launch({ args: [] });
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message.slice(0, 200)));
 await page.goto("http://localhost:5177/?screen=title&audio=1", { waitUntil: "networkidle" });

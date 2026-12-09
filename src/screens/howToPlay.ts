@@ -5,7 +5,7 @@
  * (also shown in the pause menu), with the real space pictures. A BACK
  * button returns to title.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { ui } from "../ui/kit";
 import { screens } from "./screenManager";
 import { audio } from "../audio/audioEngine";

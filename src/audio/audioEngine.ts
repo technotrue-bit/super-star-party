@@ -550,7 +550,6 @@ export const audio = {
 
     /** Start a track; "board" and "minigame_*" resolve by board and `genre`. */
     play(track: string, opts?: PlayOpts): void {
-      console.log(`[AUDIO_PLAY] ${track} t=${performance.now().toFixed(1)}`);
       if (!resolveTrack(track, { board: director.board, genre: opts?.genre })) {
         console.warn(`[audio] unknown track '${track}'`);
         return;
@@ -574,7 +573,6 @@ export const audio = {
      * Resolves through the director like play(); a stinger is never lifted.
      */
     stinger(track: string, opts?: { duckTo?: number; duckAttack?: number; duckRelease?: number }): () => void {
-      console.log(`[AUDIO_STINGER] ${track} t=${performance.now().toFixed(1)}`);
       const resolved = resolveTrack(track, { board: director.board });
       if (!resolved) {
         console.warn(`[audio] unknown stinger '${track}'`);
@@ -744,7 +742,6 @@ export const audio = {
     },
 
     play(name: string, opts?: SfxPlayOpts): void {
-      console.log(`[AUDIO_SFX] ${name} t=${performance.now().toFixed(1)}`);
       pruneStops();
       playSfx(name, opts, false);
     },

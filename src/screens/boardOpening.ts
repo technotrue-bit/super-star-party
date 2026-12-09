@@ -20,16 +20,16 @@
  * cannot stretch it.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { match } from "../core/game";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { onViewportChange, viewportSize } from "../ui/viewport";
+import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import type { BoardDef } from "../board/boardData";
 import type { BoardScene } from "../board/boardScene";
 import { boardGuide, type GuideStop } from "../board/boardGuide";
-import type { Character } from "../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { PLAYER_OFFSETS } from "../game/turnLoop";
 
 export interface OpeningDeps {

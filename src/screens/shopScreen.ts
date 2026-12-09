@@ -19,7 +19,7 @@
 import { match } from "../core/game";
 import { playerLabel } from "../ui/labels";
 import { bus } from "../core/events";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { ITEM_DEFS, buyItem, starCannonAvailable } from "../game/items";

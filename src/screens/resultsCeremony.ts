@@ -26,15 +26,15 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { match } from "../core/game";
 import { playerLabel, labelDoes } from "../ui/labels";
 import { audio } from "../audio/audioEngine";
-import { characterColor } from "../characters/roster";
+import { characterColor } from "@ssp/shared/characters/roster";
 import { mulberry32 } from "../core/rng";
-import type { Character } from "../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { box, fitCamera, makeLawnTexture, makeSkyTexture } from "../minigames/framing";
-import { viewportSize } from "../ui/viewport";
+import { viewportSize } from "@ssp/shared/viewport";
 
 /* ------------------------------------------------------------------ */
 /*  Presentation-only RNG (fixed seed — never touches gameplay rng)    */
