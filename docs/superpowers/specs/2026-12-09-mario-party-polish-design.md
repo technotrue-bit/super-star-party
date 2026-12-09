@@ -48,11 +48,13 @@ The calls I made (listed for checking in §13): controller support, the fate of 
   - `remind(id)` in `src/ui/tips.ts`.
 
   This plan polishes them. It does not rebuild them.
-- **`main` is red.** The same commit undid two merged pieces:
+- **`main` was red (fixed by W0 on 2026-12-09).** `f568058` was built on the Nov 28 snapshot `c0c75d1` and pushed on top of `d705a60`. Every file it touched went back to its pre-#65 state, which undid five merged PRs: 183 files fully and 14 partly. The two that broke the build:
   - **#69, the boot phase.** `src/screens/screenManager.ts` lost `phase === "booting"`. The 3 tests in `src/screens/startup-order.test.ts` fail. This is the guard that fixed the blank hero (#58).
   - **The engine split wiring (#65, #66).** `workspaces`, the `packages/*` typecheck, `check:boundaries` in CI, and `happy-dom` were removed, and `src/` went back to local copies of the moved files. `tools/parity` and `packages/mg-runtime` tests can't resolve `@ssp/*`.
 
-  Measured: `npx tsc --noEmit` gives 5 errors. `npx vitest run` gives 3 failed files and 466 passing tests.
+  - **The rest:** the `sspLog` ban on bare `console.log` (#68), and the shared `tools/lib/browser.mjs` with the removal of the unused probe scripts (#70).
+
+  Measured before W0: `npx tsc --noEmit` gave 5 errors, and `npx vitest run` gave 3 failed files and 466 passing tests. W0 re-applied all five PRs with a three-way merge (base `c0c75d1`). It then pointed four new files at `@ssp/shared` and carried the fair-dice roster edit to `packages/shared`. After W0: the typecheck, `check:boundaries` and the build pass, and 38 files and 502 tests pass, including 15/15 parity goldens.
 - **Online:**
   - The board is lockstep: shared seed, relayed choices, and a snapshot hash at each sync point.
   - In minigames, every phone drives the other humans as CPUs (`automatedSeatIds`), and the host's copy decides the result. A guest's real play does not count.
