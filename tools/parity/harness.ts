@@ -27,6 +27,7 @@
 import * as THREE from "three";
 import { createSimHasher, fnv1a, fnv1aInt, mulberry32, q2, roundSeed, sampleText, type SimPose } from "@ssp/contract";
 import type { Minigame, MinigameContext, MinigameHud } from "../../src/minigames/framework";
+import { setKitGates } from "@ssp/shared/kit/gates";
 
 export const HASH_EVERY = 30;
 export const FIXED_DT = 1 / 60;
@@ -175,6 +176,10 @@ export async function runGolden(
   const round = opts.round ?? 0;
   const seedValue = roundSeed(matchSeed, turn, round);
   const notes: string[] = [];
+
+  // The runs are autoplay (debug is mocked so): set the kit gate the board and
+  // minigame screens set from isAutoplay(), so no hit-stop stretches a beat.
+  setKitGates({ autoplay: true });
 
   // ---- deterministic stand-ins for the three ambient clocks/randoms ----
   const realRandom = Math.random;

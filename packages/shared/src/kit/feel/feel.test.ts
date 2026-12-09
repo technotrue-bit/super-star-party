@@ -80,6 +80,15 @@ describe("feel kit", () => {
     expect(of("sfx").length).toBe(2);
   });
 
+  it("the same name for two seats in one instant plays for each, and still merges per seat", () => {
+    setFeelMode("minigame");
+    moment("mg.jump", { seat: 1 });
+    moment("mg.jump", { seat: 2 }); // four runners take the same hurdle together
+    expect(of("sfx").length).toBe(2);
+    moment("mg.jump", { seat: 2 });
+    expect(of("sfx").length).toBe(2);
+  });
+
   it("a different name within 50 ms plays but trauma takes the max", () => {
     moment("dice.land"); // trauma .35
     moment("coin.lose"); // trauma .2, different name, same instant

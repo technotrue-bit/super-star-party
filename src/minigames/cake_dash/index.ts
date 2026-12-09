@@ -32,6 +32,9 @@ import { automatedSeatIds, isLocalPlayer, isPracticeBeat, localPlayerIndex, type
 import { isAutoplay } from "../../core/debug";
 import type { Character } from "@ssp/shared/characters/characterFactory";
 import { palette, hex } from "@ssp/shared/palette";
+import { feelStep, moment, setFeelMode, setFeelSink, type FeelSink } from "@ssp/shared/kit/feel/feel";
+import type { ParticlePreset } from "@ssp/shared/kit/feel/moments";
+import { createInputBuffer, type InputBuffer } from "@ssp/shared/kit/input/buffer";
 import { Course, FINISH_X, START_X, LANE_Z, GROUND_HALF } from "./course";
 import { box as frameBox, frameMinigame } from "../framing";
 import { createFollowCamera, type FollowCamera } from "../followCamera";
@@ -59,6 +62,14 @@ const FLAIL_TIME = 0.55; // slip flail wobble (s)
 const PULSE_WINDOW = 6.0; // warning pulse reach ahead of the leader (u)
 const PULSE_AMOUNT = 0.08; // 1.0..1.08 gentle warning pulse
 const JUMP_BUFFER = 0.15; // input buffer before landing (s)
+/**
+ * The kit buffer's window: the old 0.15 s countdown, inclusive, in ms. The
+ * 1e-6 is float slack only: raceT is summed in 1/60 s steps, so a press nine
+ * steps back can read 150.00000000000003 ms, and the old countdown fired then.
+ */
+export const JUMP_BUFFER_MS = JUMP_BUFFER * 1000 + 1e-6;
+/** Cosmetic squash pulse on a runner hit by a moment's trauma (s). */
+const SQUASH_TIME = 0.2;
 const JUMP_CROUCH = 0.12; // matches anims.ts crouch
 const JUMP_AIR = 0.5; // matches anims.ts air
 const JUMP_TOTAL = JUMP_CROUCH + JUMP_AIR; // grounded again at 0.62
@@ -377,7 +388,7 @@ function teardownHud(): void {
   S.hud.runners = [];
 }
 
-type AnimName = "idle" | "walk" | "jump" | "cheer" | "sad" | "squash";
+type AnimName = "idle" | "walk" | "jump" | "cheer" | "sad" | "land";
 
 interface Runner {
   id: number;
@@ -387,7 +398,8 @@ interface Runner {
   x: number;
   jumpT: number;
   grounded: boolean;
-  buffer: number;
+  /** Mid-air jump presses (kit buffer, race-clock ms). */
+  buf: InputBuffer;
   landT: number;
   stunT: number;
   slowT: number;
@@ -401,6 +413,10 @@ interface Runner {
   perfects: number;
   bumps: number;
   tieBreak: number;
+  /** Cosmetic squash pulse left (s) and its strength; never read by the race. */
+  squashT: number;
+  squashAmt: number;
+  baseScale: number;
 }
 
 /** One shard of a penalty burst (confetti splash / cake crumbs). */
@@ -498,7 +514,11 @@ function startJump(r: Runner): void {
   }
   if (next && nd >= PERFECT_MIN && nd <= PERFECT_MAX) r.perfectFor = next;
   animTo(r, "jump");
-  S.ctx?.playSfx("jump", { rate: 1.05 });
+  moment("mg.jump", { seat: r.id, at: runnerAt(r) });
+}
+
+function runnerAt(r: Runner): THREE.Vector3 {
+  return new THREE.Vector3(r.x, 0, LANE_Z[r.lane]);
 }
 
 function pressJump(pid: number): void {
@@ -506,7 +526,7 @@ function pressJump(pid: number): void {
   const r = S.runners[pid];
   if (!r || r.stunT > 0) return;
   if (r.grounded) startJump(r);
-  else r.buffer = JUMP_BUFFER;
+  else r.buf.press("jump", S.raceT * 1000);
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -561,6 +581,55 @@ function burstAt(x: number, z: number, colors: string[], count: number, power: n
   }
 }
 
+/** Each feel particle preset as a Cake Dash burst: colours and spread. */
+const PRESET_BURST: Partial<Record<ParticlePreset, { colors: string[]; power: number }>> = {
+  dust: { colors: [palette.cream, palette.white], power: 0.45 },
+  sparkle: { colors: [palette.sun, palette.white], power: 0.7 },
+  crumbs: { colors: CRUMB_COLORS, power: 0.85 },
+  splash: { colors: BURST_COLORS, power: 1 },
+  confetti: { colors: BURST_COLORS, power: 1.2 },
+};
+
+/**
+ * Minigame feel sink: sounds through ctx.playSfx (semitones to rate), particles
+ * as bursts, trauma as a squash pulse on the runner. Minigames have no overlay,
+ * so flash and the impact frame draw nothing; there is no haptics backend yet.
+ */
+function createSink(): FeelSink {
+  return {
+    sfx: (name, o) => S.ctx?.playSfx(name, { volume: o.volume, rate: Math.pow(2, o.pitch / 12) }),
+    haptic: () => {},
+    music: () => {},
+    flash: () => {},
+    impactFrame: () => {},
+    particles: (preset, count, o) => {
+      const r = o.seat === undefined ? undefined : S.runners.find((x) => x.id === o.seat);
+      const at = o.at ?? (r ? runnerAt(r) : null);
+      if (!at) return;
+      const b = PRESET_BURST[preset] ?? { colors: BURST_COLORS, power: 1 };
+      burstAt(at.x, at.z, b.colors, count, b.power);
+    },
+    react: () => {},
+    squash: (seat, amount) => {
+      const r = seat === undefined ? undefined : S.runners.find((x) => x.id === seat);
+      if (!r) return;
+      r.squashT = SQUASH_TIME;
+      r.squashAmt = amount;
+    },
+  };
+}
+
+/** The squash pulse: wider and shorter, easing back over SQUASH_TIME. Cosmetic. */
+function updateSquash(dt: number): void {
+  for (const r of S.runners) {
+    if (r.squashT <= 0) continue;
+    r.squashT = Math.max(0, r.squashT - dt);
+    const k = r.squashAmt * 0.3 * (r.squashT / SQUASH_TIME);
+    const b = r.baseScale;
+    r.char.group.scale.set(b * (1 + k * 0.5), b * (1 - k), b * (1 + k * 0.5));
+  }
+}
+
 function updateBursts(dt: number): void {
   const scene = S.scene;
   if (!scene || S.bursts.length === 0) return;
@@ -599,6 +668,8 @@ function setup(ctx: MinigameContext): void {
   S.obstacles = [];
   S.runners = [];
   S.course = new Course(ctx.scene);
+  setFeelMode("minigame");
+  setFeelSink(createSink());
 
   // Runners: lane = 3 - playerId so the human (id 0) runs the lane nearest
   // the camera. Characters live in a holder group that carries the extra
@@ -616,7 +687,7 @@ function setup(ctx: MinigameContext): void {
       x: START_X,
       jumpT: 0,
       grounded: true,
-      buffer: 0,
+      buf: createInputBuffer(),
       landT: 0,
       stunT: 0,
       slowT: 0,
@@ -629,6 +700,9 @@ function setup(ctx: MinigameContext): void {
       perfects: 0,
       bumps: 0,
       tieBreak: 0,
+      squashT: 0,
+      squashAmt: 0,
+      baseScale: char.group.scale.y,
     };
     char.group.position.set(START_X, 0, LANE_Z[runner.lane]);
     char.setFacing(Math.PI / 2); // front is +Z → +X faces the cake
@@ -750,10 +824,12 @@ function collide(r: Runner): void {
       r.perfects += 1;
       r.boostT = BOOST_TIME;
       if (!r.cpu) {
+        // The ding is the human's reward (CPUs never had it): sound, sparkle, a beat of hit-stop.
         S.ctx?.announce("PERFECT!", { durationMs: 600, sound: null });
-        S.ctx?.playSfx("coin.gain", { volume: 0.6, rate: 1.4 });
+        moment("mg.perfect", { seat: r.id, at: new THREE.Vector3(o.x, 0, LANE_Z[o.lane]) });
+      } else {
+        burstAt(o.x, LANE_Z[o.lane], [palette.sun, palette.white], 5, 0.7);
       }
-      burstAt(o.x, LANE_Z[o.lane], [palette.sun, palette.white], 5, 0.7);
     }
     if (o.kind === "puddle") {
       if (h < 0.05) {
@@ -761,9 +837,7 @@ function collide(r: Runner): void {
         r.slowT = SLOW_TIME;
         r.flailT = FLAIL_TIME;
         animTo(r, "sad");
-        burstAt(o.x, LANE_Z[o.lane], BURST_COLORS, 7, 1);
-        S.ctx?.playSfx("whoosh", { rate: 0.7, volume: 0.8 });
-        S.ctx?.playSfx("pop", { rate: 0.5, volume: 0.5 });
+        moment("mg.slip", { seat: r.id, at: new THREE.Vector3(o.x, 0, LANE_Z[o.lane]) }); // splash, whoosh+pop, squash
         const nm = S.ctx?.players[r.id]?.name ?? "?";
         S.ctx?.announce(`${nm} slipped!`, { durationMs: 900, sound: null });
       }
@@ -771,14 +845,12 @@ function collide(r: Runner): void {
       r.bumps += 1;
       r.perfectFor = null;
       r.stunT = STUN_TIME;
-      r.buffer = 0;
+      r.buf.clear();
       r.jumpT = JUMP_TOTAL;
       r.grounded = true;
       r.landT = 0;
       animTo(r, "sad");
-      burstAt(o.x, LANE_Z[o.lane], CRUMB_COLORS, 6, 0.85); // crumb burst — cause reads
-      S.ctx?.playSfx("pop", { rate: 0.75 });
-      S.ctx?.playSfx("crowd.aah", { volume: 0.6 });
+      moment("mg.bump", { seat: r.id, at: new THREE.Vector3(o.x, 0, LANE_Z[o.lane]) }); // crumbs, pop+aah, squash
     }
   }
 }
@@ -804,6 +876,7 @@ function enterWin(crossed: Runner[]): void {
 
   const wname = ctx.players[winner.id]?.name ?? "?";
   ctx.announce(`${wname} TAKES THE CAKE!`);
+  moment("mg.win", { seat: winner.id, at: runnerAt(winner) }); // whistle, confetti, a beat of hit-stop
   ctx.playSfx("crowd.cheer");
   S.course?.confettiBurst(FINISH_X + 3, 0, ctx.rng);
 }
@@ -853,23 +926,17 @@ function stepRace(): void {
   for (const r of S.runners) {
     if (!r.grounded) {
       r.jumpT += dt;
-      // A mid-air press is only remembered for JUMP_BUFFER seconds.
-      if (r.buffer > 0) r.buffer = Math.max(0, r.buffer - dt);
       if (r.jumpT >= JUMP_TOTAL) {
         r.grounded = true;
         r.jumpT = 0;
         r.landT = 0.3;
-        animTo(r, "squash");
-        ctx.playSfx("land", { rate: 0.9 });
+        animTo(r, "land");
+        moment("mg.land", { seat: r.id, at: runnerAt(r) });
       }
     } else if (r.stunT <= 0) {
-      if (r.buffer > 0) {
-        r.buffer -= dt;
-        if (r.buffer <= 0) r.buffer = 0;
-        else {
-          startJump(r);
-          r.buffer = 0;
-        }
+      // A mid-air press is remembered for JUMP_BUFFER and fires on the first grounded step.
+      if (r.buf.consume("jump", S.raceT * 1000, JUMP_BUFFER_MS)) {
+        startJump(r);
       } else if (r.landT > 0) {
         r.landT -= dt;
         if (r.landT <= 0) animTo(r, "walk");
@@ -916,7 +983,9 @@ function update(dt: number): void {
   const ctx = S.ctx;
   if (!ctx || !S.course || S.phase === "idle") return;
 
-  S.t += dt; // animation clock (cosmetic only)
+  // Presentation runs on the feel clock (a hit-stop slows it); the race keeps raw dt.
+  const fdt = feelStep(dt);
+  S.t += fdt; // animation clock (cosmetic only)
 
   if (!S.announced) {
     S.announced = true;
@@ -924,9 +993,10 @@ function update(dt: number): void {
   }
 
   if (S.phase === "win") {
-    S.winT -= dt;
-    S.course.updateConfetti(dt);
-    updateBursts(dt);
+    S.winT -= fdt;
+    S.course.updateConfetti(fdt);
+    updateBursts(fdt);
+    updateSquash(fdt);
     updateCamera(dt);
     if (S.winT <= 0) {
       ctx.finish(S.ranking);
@@ -964,8 +1034,9 @@ function update(dt: number): void {
     }
   }
 
-  S.course.updateConfetti(dt);
-  updateBursts(dt);
+  S.course.updateConfetti(fdt);
+  updateBursts(fdt);
+  updateSquash(fdt);
   updateCamera(dt);
   updateHud(); // badges + rail follow the final positions of this frame
 }
@@ -975,6 +1046,9 @@ function update(dt: number): void {
 /* ------------------------------------------------------------------ */
 
 function teardown(): void {
+  setFeelSink(null);
+  setFeelMode("board");
+  for (const r of S.runners) r.char.group.scale.setScalar(r.baseScale);
   if (S.course) S.course.teardown();
   teardownHud();
   if (S.scene) {

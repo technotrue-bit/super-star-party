@@ -146,9 +146,12 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 export function moment(name: MomentName, opts: MomentOpts = {}): void {
   const r: Recipe = MOMENTS[name];
   const g = kitGates();
-  const lastSame = lastByName.get(name);
+  // One beat per actor: the same moment for another seat is another beat
+  // (four runners clearing one hurdle), so the merge key carries the seat.
+  const key = opts.seat === undefined ? name : `${name}#${opts.seat}`;
+  const lastSame = lastByName.get(key);
   if (lastSame !== undefined && now - lastSame < FEEL.mergeMs) return;
-  lastByName.set(name, now);
+  lastByName.set(key, now);
   const merged = now - lastAnyAt < FEEL.mergeMs;
   lastAnyAt = now;
 

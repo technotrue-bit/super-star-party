@@ -69,7 +69,7 @@ import { prefersTouchControls, steerAction } from "../ui/touchPad";
 import { createGamepadPoller, type PadPoll } from "@ssp/shared/kit/input/gamepad";
 import { rawFor } from "@ssp/shared/kit/input/stick";
 import type { PadAction } from "@ssp/shared/kit/input/bindings";
-import { kitGates } from "@ssp/shared/kit/gates";
+import { kitGates, setKitGates } from "@ssp/shared/kit/gates";
 import { isContactMinigame, loadRapier } from "../physics/contact";
 import { cpuPlayout, onlineMatch, partyAssist, setCpuPlayout } from "../net/mode";
 import { isHost, publishMinigame } from "../net/session";
@@ -1719,6 +1719,8 @@ const minigameScreenImpl: MgScreenState & Screen = {
   },
 
   update(dt: number) {
+    // Same as the board: autoplay runs no hit-stop (a minigame launched on its own never passed the board).
+    setKitGates({ autoplay: isAutoplay() });
     for (const ch of this._chars ?? []) ch.update(dt);
     pollPad(this);
 
