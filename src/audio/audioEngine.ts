@@ -123,7 +123,7 @@ let reactionsWired = false;
 let visibilityWired = false;
 
 const lastPlay = new Map<string, number>();
-const activeStops: Array<{ stop: StopFn; until: number }> = [];
+const activeStops: Array<{ stop: StopFn; until: number; node?: AudioNode }> = [];
 
 // Bus volumes live here, not on the nodes, so they can be set before the
 // first gesture builds the graph. Saved slider values load at startup so
@@ -433,11 +433,19 @@ function playSfx(name: string, opts?: SfxPlayOpts, internal = false): void {
   lastPlay.set(name, nowMs);
 
   const t = ctx.currentTime + 0.01;
-  const out = def.route === "crowd" ? crowdGain! : sfxGain!;
+  const dest = def.route === "crowd" ? crowdGain! : sfxGain!;
+  // A panned one-shot gets its own stereo panner, dropped when the one-shot is pruned.
+  const pan = opts?.pan ? Math.max(-1, Math.min(1, opts.pan)) : 0;
+  let panner: StereoPannerNode | undefined;
+  if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
+    panner = ctx.createStereoPanner();
+    panner.pan.value = pan;
+    panner.connect(dest);
+  }
   const vol = opts?.volume ?? 1;
   const pitch = resolvePitch(opts);
-  const stop = def.build(ctx, out, t, { vol, pitch });
-  activeStops.push({ stop, until: t + 6 });
+  const stop = def.build(ctx, panner ?? dest, t, { vol, pitch });
+  activeStops.push({ stop, until: t + 6, node: panner });
   if (!internal) bus.emit("audio:sfx", { name });
 }
 
@@ -445,7 +453,10 @@ function playSfx(name: string, opts?: SfxPlayOpts, internal = false): void {
 function pruneStops(): void {
   const now = ctx ? ctx.currentTime : 0;
   for (let i = activeStops.length - 1; i >= 0; i--) {
-    if (activeStops[i].until < now - 1) activeStops.splice(i, 1);
+    if (activeStops[i].until < now - 1) {
+      activeStops[i].node?.disconnect();
+      activeStops.splice(i, 1);
+    }
   }
 }
 
@@ -753,6 +764,7 @@ export const audio = {
         } catch {
           /* ignore */
         }
+        s.node?.disconnect();
       }
       activeStops.length = 0;
     },

@@ -5,7 +5,10 @@
  * from (and the one they arrive on), `player:land` squashes the final disk
  * with an elastic spring, flashes a ring in the disk's rim colour, throws a
  * burst from a pooled instanced particle mesh (coins on blue, puffs on red,
- * sparkles on green/star), and plays `land.blue|red|green`.
+ * sparkles on green/star), and fires the `land.blue|red|green` moment: the
+ * feel kit plays its sound and asks the board sink for the burst, which
+ * lands back here through `burstAt`. With the feel kit off the moment is
+ * sound only, so the disk throws its own burst as it did before the kit.
  *
  * Cosmetic only. Never writes `match`, never draws from the gameplay
  * generator (cosmetic jitter comes from ./fxRng). Pools are allocated once
@@ -13,10 +16,12 @@
  */
 import * as THREE from "three";
 import { bus } from "../../core/events";
-import { audio } from "../../audio/audioEngine";
 import { settings } from "../../config/settings";
 import { palette } from "@ssp/shared/palette";
 import { fxRand, fxRange, fxElasticOut } from "./fxRng";
+import { moment } from "@ssp/shared/kit/feel/feel";
+import type { MomentName } from "@ssp/shared/kit/feel/moments";
+import { kitGates } from "@ssp/shared/kit/gates";
 
 /** "hop" dips a disk; any space type plays the full landing for that type. */
 export type LandReaction = "hop" | string;
@@ -35,6 +40,8 @@ export interface LandFxHost {
 
 export interface LandFx {
   react(i: number, kind: LandReaction): void;
+  /** A burst of `count` particles at a board-local point (the feel sink's ground particles). */
+  burstLocal(x: number, y: number, z: number, kind: BurstKind, count: number): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -48,6 +55,8 @@ const stats = {
 };
 let current: { fx: LandFx; root: THREE.Object3D; activeParticles: () => number } | null = null;
 
+export type BurstKind = "coin" | "puff" | "spark";
+
 const L = settings.lively;
 const POOL = L.particles;
 
@@ -55,7 +64,7 @@ const KIND_COIN = 1;
 const KIND_PUFF = 2;
 const KIND_SPARK = 3;
 
-const SOUND: Record<string, string> = {
+const LAND_MOMENT: Record<string, MomentName> = {
   blue: "land.blue",
   red: "land.red",
   green: "land.green",
@@ -138,19 +147,18 @@ export function createLandFx(host: LandFxHost): LandFx {
   const greenSparks = [palette.mint, palette.white, palette.berry];
   const starSparks = [palette.sun, palette.white, palette.sunDeep];
 
-  const spawn = (i: number, k: number, colors: readonly string[]): void => {
-    const cx = posX[i];
-    const cz = posZ[i];
-    for (let b = 0; b < L.burst; b++) {
+  const spawnAt = (cx: number, cy: number, cz: number, k: number, colors: readonly string[], count: number): void => {
+    const total = Math.min(POOL, Math.max(0, Math.floor(count)));
+    for (let b = 0; b < total; b++) {
       const s = cursor;
       cursor = (cursor + 1) % POOL;
       if (life[s] <= 0) alive++;
-      const a = (b / L.burst) * Math.PI * 2 + fxRange(-0.25, 0.25);
+      const a = (b / total) * Math.PI * 2 + fxRange(-0.25, 0.25);
       const r = settings.tileRadius * fxRange(0.15, 0.5);
       px[s] = cx + Math.cos(a) * r;
       pz[s] = cz + Math.sin(a) * r;
-      py[s] = posY[i] + 0.2;
-      floorY[s] = posY[i] + 0.12;
+      py[s] = cy + 0.2;
+      floorY[s] = cy + 0.12;
       kind[s] = k;
       spin[s] = fxRange(-9, 9);
       let out: number;
@@ -175,6 +183,8 @@ export function createLandFx(host: LandFxHost): LandFx {
     if (parts.instanceColor) parts.instanceColor.needsUpdate = true;
     parts.visible = true;
   };
+  const spawn = (i: number, k: number, colors: readonly string[]): void => spawnAt(posX[i], posY[i], posZ[i], k, colors, L.burst);
+  const landAt = new THREE.Vector3();
 
   const startRing = (i: number, type: string): void => {
     ring.position.set(posX[i], posY[i] + 0.16, posZ[i]);
@@ -222,12 +232,24 @@ export function createLandFx(host: LandFxHost): LandFx {
       squashT[i] = 0;
       dirty[i] = 1;
       startRing(i, k);
+      const m = LAND_MOMENT[k];
+      if (m) {
+        // The moment plays the landing and, with the kit on, asks for the burst (burstAt).
+        host.root.updateWorldMatrix(true, false);
+        moment(m, { at: host.root.localToWorld(landAt.set(posX[i], posY[i], posZ[i])) });
+        if (kitGates().feel) return;
+      }
       if (k === "blue") spawn(i, KIND_COIN, coinColors);
       else if (k === "red") spawn(i, KIND_PUFF, puffColors);
       else if (k === "green") spawn(i, KIND_SPARK, greenSparks);
       else if (k === "star") spawn(i, KIND_SPARK, starSparks);
-      const sfx = SOUND[k];
-      if (sfx) audio.sfx.play(sfx, { volume: 0.8 });
+    },
+
+    burstLocal(x: number, y: number, z: number, k: BurstKind, count: number): void {
+      if (disposed) return;
+      if (k === "coin") spawnAt(x, y, z, KIND_COIN, coinColors, count);
+      else if (k === "puff") spawnAt(x, y, z, KIND_PUFF, puffColors, count);
+      else spawnAt(x, y, z, KIND_SPARK, greenSparks, count);
     },
 
     update(dt: number): void {
@@ -407,6 +429,21 @@ export function livelyDebug(): {
     activeParticles: current ? current.activeParticles() : 0,
     budget: current ? worstCaseBudget(current.root) : null,
   };
+}
+
+const toLocal = new THREE.Vector3();
+
+/**
+ * The feel sink's ground particles: `count` of a burst kind at a world point,
+ * on the live lively board. False when there is none (`?lively=0`), so the
+ * caller can fall back to a screen-space sparkle.
+ */
+export function burstAt(pos: THREE.Vector3, kind: BurstKind, count: number): boolean {
+  if (!current) return false;
+  current.root.updateWorldMatrix(true, false);
+  current.root.worldToLocal(toLocal.copy(pos));
+  current.fx.burstLocal(toLocal.x, toLocal.y, toLocal.z, kind, count);
+  return true;
 }
 
 /** Fire a reaction on the live board (probe aid). False when lively is off. */

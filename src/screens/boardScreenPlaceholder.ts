@@ -49,7 +49,10 @@ import { createOrbMarkers, type OrbMarkers } from "../board/orbProp";
 import { installTips, resetRemindersForMatch, type TipsHandle } from "../ui/tips";
 import { applyCameraShots } from "../board/lively/shots";
 import { createDirector, type Director, type ShotName } from "@ssp/shared/kit/camera/director";
-import { addTrauma } from "@ssp/shared/kit/feel/feel";
+import { addTrauma, feelStep, setFeelMode, setFeelSink } from "@ssp/shared/kit/feel/feel";
+import { setKitGates } from "@ssp/shared/kit/gates";
+import { createBoardFeelSink } from "../board/feelSink";
+import { burstAt } from "../board/lively/landFx";
 import {
   captureBoardSnapshotDataUrl,
   deletePartySave,
@@ -431,6 +434,9 @@ function emitSparkle(x: number, y: number, count: number, color: string): void {
   }
 }
 
+/** The impact frame: two frames of ink at 60 fps. */
+const IMPACT_FRAME_MS = 33;
+
 const boardScreenImpl: BoardScreenState & Screen = {
   id: "board",
   _unsubs: [],
@@ -719,6 +725,72 @@ const boardScreenImpl: BoardScreenState & Screen = {
       },
     });
     this._director.reset(this._cam.base, this._cam.look);
+
+    // ---- the feel kit's board sink: where moment() lands on this screen ----
+    // The impact frame is two frames of ink on the flash overlay; a colour
+    // flash asked for while it shows waits for it to clear.
+    let impactUntil = 0;
+    const pulseFlash = (color: string, ms: number, strength: number): void => {
+      if (!flash) return;
+      const wait = impactUntil - performance.now();
+      if (wait > 0) {
+        window.setTimeout(() => pulseFlash(color, ms, strength), wait + 1);
+        return;
+      }
+      flash.style.background = color;
+      flash.style.transition = "none";
+      flash.style.opacity = String(0.55 * strength);
+      requestAnimationFrame(() => {
+        flash.style.transition = `opacity ${Math.max(60, ms)}ms ease-out`;
+        flash.style.opacity = "0";
+      });
+    };
+    const impactFrame = (): void => {
+      if (!flash) return;
+      impactUntil = performance.now() + IMPACT_FRAME_MS;
+      flash.style.background = palette.ink;
+      flash.style.transition = "none";
+      flash.style.opacity = "0.85";
+      window.setTimeout(() => {
+        if (performance.now() + 1 < impactUntil) return; // a newer impact frame owns the overlay
+        flash.style.opacity = "0";
+      }, IMPACT_FRAME_MS);
+    };
+    const walkerPos = new THREE.Vector3();
+    const seatPos = (seat: number | undefined): THREE.Vector3 => {
+      const ch = this._chars?.[seat ?? match.currentPlayer];
+      return ch ? ch.group.position : walkerPos.copy(this._cam?.look ?? walkerPos);
+    };
+    setFeelSink(
+      createBoardFeelSink({
+        audio,
+        seatPos,
+        flash: pulseFlash,
+        sparkle: (pos, count, color) => {
+          const sc = projectToScreen(pos);
+          if (sc) emitSparkle(sc.x, sc.y - 20, count, color);
+        },
+        confetti: (pos, count) => {
+          const sc = projectToScreen(pos);
+          if (sc) ui.confettiBurst(sc.x, sc.y, { count, sound: null });
+        },
+        burst: (pos, kind, count) => {
+          // The lively board's pooled 3D burst; with `?lively=0` a screen sparkle stands in.
+          if (burstAt(pos, kind, count)) return;
+          const sc = projectToScreen(pos);
+          if (sc) emitSparkle(sc.x, sc.y, count, kind === "puff" ? palette.cream : palette.sun);
+        },
+        impactFrame,
+        react: () => {
+          /* acting reactions arrive with the acting kit */
+        },
+        screenX: (pos) => {
+          const sc = projectToScreen(pos);
+          return sc ? sc.x / Math.max(1, viewportSize().w) : undefined;
+        },
+      })
+    );
+    setFeelMode("board");
 
     const onResize = (): void => {
       if (this._cam) this._cam = computeCameraFit();
@@ -1084,6 +1156,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
   },
 
   exit() {
+    setFeelSink(null);
     this._intro?.off();
     this._intro = undefined;
     this._opening?.dispose();
@@ -1181,7 +1254,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     this._camHold = null;
   },
 
-  update(dt: number) {
+  update(realDt: number) {
     // ---- freeze guard: while the pause overlay is open, NOTHING advances ----
     // No board idle animation, no character animation, no turn-loop phase
     // machine, no party camera breathing. The last rendered frame just persists
@@ -1190,6 +1263,12 @@ const boardScreenImpl: BoardScreenState & Screen = {
     if (this._pause?.isOpen()) {
       return;
     }
+    // The feel clock: a board hit-stop holds every presentation clock below
+    // (board, characters, turn loop, die, star travels, camera) at 0 for its
+    // few frames; trauma decays on real time inside feelStep. Autoplay never
+    // stops (the gate is read every frame: a probe can toggle it mid-match).
+    setKitGates({ autoplay: isAutoplay() });
+    const dt = feelStep(realDt);
     if (this._mapBtn) {
       const myTurn = playerController(match.currentPlayer) === "local" && (match.phase === "dice" || match.phase === "moving");
       this._mapBtn.classList.toggle("ssp-map-fab--on", myTurn && !this._mapLook?.isOpen());

@@ -56,6 +56,13 @@ afterEach(() => {
 });
 
 describe("feel kit", () => {
+  it("the impact frame lands before the colour flash", () => {
+    // Two frames of ink first, then the gold: a flash first would be painted over by the ink.
+    moment("star.get");
+    const order = calls.map((c) => c.ch).filter((ch) => ch === "impactFrame" || ch === "flash");
+    expect(order).toEqual(["impactFrame", "flash"]);
+  });
+
   it("plays sound and picture together", () => {
     moment("coin.gain");
     expect(of("sfx").length).toBe(1);
@@ -159,15 +166,24 @@ describe("feel kit", () => {
     expect(of("particles")[0].args[1]).toBe(2);
   });
 
-  it("feel off is silent but logged", () => {
+  it("feel off plays the sound only (the pre-kit beat) and logs it", () => {
     setKitGates({ feel: false });
     moment("star.get");
-    expect(calls.length).toBe(0);
+    expect(calls.map((c) => c.ch)).toEqual(["sfx"]);
     expect(feelStep(0.016)).toBeCloseTo(0.016, 9);
+    expect(trauma()).toBe(0);
     const log = recentMoments();
     expect(log.length).toBe(1);
     expect(log[0].name).toBe("star.get");
-    expect(log[0].channels).toEqual([]);
+    expect(log[0].channels).toEqual(["sfx"]);
+  });
+
+  it("pan comes from the sink's screenX when only `at` is given", () => {
+    const f = fakeSink();
+    calls = f.calls;
+    setFeelSink({ ...f.sink, screenX: () => 0 });
+    moment("coin.gain", { at: new Vector3(1, 0, 1) });
+    expect((of("sfx")[0].args[1] as { pan: number }).pan).toBeCloseTo(-0.6, 9);
   });
 
   it("pan follows screenX", () => {

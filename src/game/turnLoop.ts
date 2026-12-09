@@ -25,6 +25,7 @@ import { settings } from "../config/settings";
 import { palette } from "@ssp/shared/palette";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
+import { moment } from "@ssp/shared/kit/feel/feel";
 import { ui } from "../ui/kit";
 import { setAutoplayHook, isAutoplay } from "../core/debug";
 import { characterDice, characterColor } from "@ssp/shared/characters/roster";
@@ -1292,9 +1293,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       ch.anim.walk();
       // Floaters drift rather than hop: a lighter, higher step. Pip's cartwheel
       // swishes round once per space.
-      if (ch.kind.key === "pip") audio.sfx.play("whoosh", { volume: 0.28, rate: 1.25 });
-      else if (isFloater(ch.kind.key)) audio.sfx.play("hop", { volume: 0.3, rate: 1.35 });
-      else audio.sfx.play("hop", { volume: 0.7 });
+      moment(ch.kind.key === "pip" ? "hop.pip" : isFloater(ch.kind.key) ? "hop.float" : "hop", { seat: pid });
     }
     bus.emit("player:move", { player: pid, from: S.hopFrom, to: S.hopTo });
     const sc = activeBoard().shortcut;
@@ -1602,11 +1601,13 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         // Cruise Ship treasure waters pay the blue twice over; Mall 2x turns pay +6.
         const baseBlue = mallSpaceCoinDelta(def, "blue", match.mallDoubleActive);
         let gained = baseBlue * seaBlueMultiplier();
-        addCoins(pid, gained);
+        // The coin.gain moment is this beat's sound (and sparkle); the economy stays quiet.
+        addCoins(pid, gained, { silent: true });
         if (consumeDoubleBlue(pid)) {
-          addCoins(pid, gained);
+          addCoins(pid, gained, { silent: true });
           gained *= 2;
         }
+        moment("coin.gain", { at: pos, seat: pid });
         gained += collectLuckyBlue(pid);
         hud.showBanner(`+${gained} COINS!`, { durationMs: 1400 });
         const sc = projectToScreen(pos);
@@ -1629,14 +1630,14 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         // Cruise Ship choppy seas: red takes double; Mall 2x turns take -6.
         const baseRed = Math.abs(mallSpaceCoinDelta(def, "red", match.mallDoubleActive));
         const lost = baseRed * seaRedMultiplier();
-        addCoins(pid, -lost);
+        addCoins(pid, -lost, { silent: true });
         const rp = charPos(pid);
         ceremony.focusCamera(rp, 0.25);
         ceremony.shakeScreen(7, 0.35);
         ceremony.flashOverlay("rgba(255,90,60,0.30)");
         hud.showBanner(`-${lost}!`, { durationMs: 1500 });
         chars[pid]?.anim.sad();
-        audio.sfx.play("coin.lose", { volume: 0.9 });
+        moment("coin.lose", { at: rp, seat: pid });
         audio.music.stinger("lose", { duckTo: 0.316, duckAttack: 0.04, duckRelease: 0.6 });
         const rp2 = ceremony.projectToScreen(rp);
         if (rp2) {
@@ -1723,7 +1724,12 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     run.prop.bump();
     run.prop.popCoin();
     run.lastHitT = run.t;
-    audio.sfx.play("coin.gain", { volume: 0.7, rate: 1 + Math.min(run.shown, 20) * 0.03 });
+    // Each hit rings a little higher: the old rate ramp, as semitones.
+    moment("coin.tick", {
+      at: run.prop.root.position,
+      seat: run.pid,
+      pitch: 12 * Math.log2(1 + Math.min(run.shown, 20) * 0.03),
+    });
     if (run.mash) run.mash.count.textContent = `×${run.hits}`;
   };
 
@@ -2025,7 +2031,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     S.diceT = settings.diceSuspense;
     // Throw ALL dice out at the same time from their hovering formation!
     dice.tumble(count);
-    audio.sfx.play("dice.roll");
+    moment("dice.hit", { seat: pid });
     for (const face of faces) {
       bus.emit("dice:roll", { player: pid, face });
     }
@@ -2038,7 +2044,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const faces = S.diceFaces;
     const raw = faces.reduce((s, f) => s + f, 0);
     dice.setFace(faces);
-    audio.sfx.play("dice.land");
+    moment("dice.land", { seat: pid });
     for (const face of faces) {
       bus.emit("dice:land", { player: pid, face });
     }
@@ -2705,7 +2711,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     // t=0.05: star materializes, lift-off SFX, space disk pulses (physical change)
     if (t >= 0.05 && !S.starCeremonyStepped0) {
       S.starCeremonyStepped0 = true;
-      audio.sfx.play("star.get", { volume: 1.0 });
+      moment("star.get", { at: pos, seat: pid });
       board.highlight(spaceIdx);
     }
     // t=0.25: STAR! banner slams in (gold, large), cheer pose, confetti + sparkle at the space
@@ -2834,7 +2840,6 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
         bought: 1,
         spent: 0,
       });
-      audio.sfx.play("star.get");
       movePrizeBalloon(pid);
       celebrateStar(pid, 1, then);
       return;

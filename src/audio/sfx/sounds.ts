@@ -15,6 +15,7 @@ export interface SfxPlayOpts {
   volume?: number;
   pitch?: number; // semitones
   rate?: number; // frequency multiplier: 0.5 = octave down, 2 = octave up
+  pan?: number; // stereo position -1 (left) .. 1 (right); 0 or absent = centre
 }
 
 /** Total semitone offset for a play: pitch plus rate converted to semitones. */

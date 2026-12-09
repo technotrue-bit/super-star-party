@@ -56,6 +56,8 @@ export interface FeelSink {
   react(event: string, seat: number | undefined): void;
   /** Minigames: squash the hit object instead of shaking the camera. */
   squash?(seat: number | undefined, amount: number): void;
+  /** 0..1 screen x of a world point, so a moment with only `at` still pans. */
+  screenX?(at: THREE.Vector3): number | undefined;
 }
 
 export interface MomentLog {
@@ -144,10 +146,6 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 export function moment(name: MomentName, opts: MomentOpts = {}): void {
   const r: Recipe = MOMENTS[name];
   const g = kitGates();
-  if (!g.feel) {
-    pushLog(name, []);
-    return;
-  }
   const lastSame = lastByName.get(name);
   if (lastSame !== undefined && now - lastSame < FEEL.mergeMs) return;
   lastByName.set(name, now);
@@ -159,7 +157,8 @@ export function moment(name: MomentName, opts: MomentOpts = {}): void {
 
   const specs = sfxList(r);
   if (specs.length > 0) {
-    const pan = opts.screenX === undefined ? 0 : Math.max(-1, Math.min(1, (opts.screenX - 0.5) * 2)) * 0.6;
+    const sx = opts.screenX ?? (opts.at ? sink?.screenX?.(opts.at) : undefined);
+    const pan = sx === undefined ? 0 : Math.max(-1, Math.min(1, (sx - 0.5) * 2)) * 0.6;
     for (const s of specs) {
       sink?.sfx(s.name, {
         volume: (s.volume ?? 1) * (0.6 + 0.4 * strength),
@@ -168,6 +167,12 @@ export function moment(name: MomentName, opts: MomentOpts = {}): void {
       });
     }
     channels.push("sfx");
+  }
+
+  // Kill switch: with the feel kit off a moment is just its sound, the beat as it was before the kit.
+  if (!g.feel) {
+    pushLog(name, channels);
+    return;
   }
 
   if (r.haptic && g.haptics) {
@@ -192,14 +197,15 @@ export function moment(name: MomentName, opts: MomentOpts = {}): void {
     channels.push("trauma");
   }
 
-  if (r.flash) {
-    sink?.flash(r.flash.color, r.flash.ms, g.flashes === "reduced" ? 0.5 : 1);
-    channels.push("flash");
-  }
-
+  // The impact frame first: two frames of ink, then the colour flash.
   if (r.impactFrame && g.impactFrames && !g.reducedMotion) {
     sink?.impactFrame();
     channels.push("impactFrame");
+  }
+
+  if (r.flash) {
+    sink?.flash(r.flash.color, r.flash.ms, g.flashes === "reduced" ? 0.5 : 1);
+    channels.push("flash");
   }
 
   if (r.particles) {

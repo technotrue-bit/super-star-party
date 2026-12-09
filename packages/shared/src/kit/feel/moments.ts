@@ -63,9 +63,9 @@ export const MOMENTS = {
   hop: { sfx: { name: "hop", volume: 0.7 }, particles: { preset: "dust", count: 2 } },
   "hop.float": { sfx: { name: "hop", volume: 0.3, pitch: 5.2 }, particles: { preset: "dust", count: 1 } },
   "hop.pip": { sfx: { name: "whoosh", volume: 0.28, pitch: 3.9 }, particles: { preset: "dust", count: 1 } },
-  "land.blue": { sfx: { name: "land.blue" }, particles: { preset: "coins", count: 8 }, react: "land.blue" },
-  "land.red": { sfx: { name: "land.red" }, particles: { preset: "puff", count: 8 }, trauma: 0.2, react: "land.red" },
-  "land.green": { sfx: { name: "land.green" }, particles: { preset: "spark", count: 8 } },
+  "land.blue": { sfx: { name: "land.blue", volume: 0.8 }, particles: { preset: "coins", count: 12 }, react: "land.blue" },
+  "land.red": { sfx: { name: "land.red", volume: 0.8 }, particles: { preset: "puff", count: 12 }, trauma: 0.2, react: "land.red" },
+  "land.green": { sfx: { name: "land.green", volume: 0.8 }, particles: { preset: "spark", count: 12 } },
   "coin.gain": { sfx: { name: "coin.gain" }, particles: { preset: "sparkle", count: 6 }, react: "coin.gain" },
   "coin.tick": { sfx: { name: "coin.gain", volume: 0.7 }, particles: { preset: "sparkle", count: 3 } },
   "coin.lose": {
