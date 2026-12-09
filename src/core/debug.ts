@@ -61,8 +61,11 @@ export interface SelectRect { x: number; y: number; w: number; h: number }
 /** Pick a Hero layout as last drawn: screen boxes in CSS px. */
 export interface SelectBounds {
   viewport: { w: number; h: number };
-  /** clipped: part of the hero is outside the camera's near..far range, so it isn't drawn. */
-  hero: { selected: string; box: SelectRect | null; clipped: boolean };
+  /**
+   * clipped: part of the hero is outside the camera's near..far range, so it isn't drawn.
+   * settled: the swap pop-in and cheer are over, so box is the rest pose.
+   */
+  hero: { selected: string; box: SelectRect | null; clipped: boolean; settled: boolean };
   slot: SelectRect | null;
   cards: SelectRect[];
   settings: SelectRect | null;

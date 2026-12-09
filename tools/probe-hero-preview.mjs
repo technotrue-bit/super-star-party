@@ -76,15 +76,19 @@ try {
   let key = first.hero.selected;
   while (!seen.has(key)) {
     seen.add(key);
-    await page.waitForTimeout(600);
+    // A swap plays a cheer (arms up, a hop) and a pop-in that leave the slot for a moment. They run on game
+    // time, so on a slow runner they outlast any fixed wait: measure the rest pose once the screen says so.
+    const settled = await page
+      .waitForFunction(() => window.__SSP__.selectBounds()?.hero.settled === true, null, { timeout: 15000, polling: 50 })
+      .then(() => true, () => false);
     const b = await page.evaluate(() => window.__SSP__.selectBounds());
     const box = b.hero.box;
     const s = b.slot;
     const inSlot = !!box && !!s && box.x >= s.x - 2 && box.y >= s.y - 2 && box.x + box.w <= s.x + s.w + 2 && box.y + box.h <= s.y + s.h + 2;
     const empty = box ? await emptyShare(box) : 1;
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/hero-${key}.png` });
-    check(`hero ${key}: in slot, not clipped, drawn`, inSlot && !b.hero.clipped && empty < 0.6,
-      `box ${JSON.stringify(box)} clipped ${b.hero.clipped} empty ${(empty * 100).toFixed(0)}%`);
+    check(`hero ${key}: in slot, not clipped, drawn`, settled && inSlot && !b.hero.clipped && empty < 0.6,
+      `${settled ? "" : "never settled "}box ${JSON.stringify(box)} clipped ${b.hero.clipped} empty ${(empty * 100).toFixed(0)}%`);
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(400);
     key = (await page.evaluate(() => window.__SSP__.selectBounds())).hero.selected;
