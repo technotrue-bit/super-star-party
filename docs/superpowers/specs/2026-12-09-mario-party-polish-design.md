@@ -1,6 +1,6 @@
 # Mario Party Polish — Design
 
-Date: 2026-12-09. Status: **waiting for approval** (open questions answered, §14). Nothing in this doc is approval to merge. Nothing merges without Joey saying "Merge."
+Date: 2026-12-09. Status: **approved 2026-12-09** ("Approved, ultracode"; open questions answered, §14). Nothing in this doc is approval to merge. Nothing merges without Joey saying "Merge."
 
 ## 1. Intent
 
