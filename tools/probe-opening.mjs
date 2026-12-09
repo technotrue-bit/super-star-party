@@ -54,7 +54,10 @@ try {
   check((await match()).phase !== "dice", "no turn starts during the roll");
   await btn(/^hit!$/i).click();
 
-  await page.waitForFunction(() => window.__SSP__.state().match.phase === "dice", null, { timeout: 90000 });
+  // HIT! to turn 1 is ~10 s of game time. Main's renderer leaves a software-GL runner at a few frames a
+  // second, where the game runs in slow motion (frame steps are capped), so this can take ~100 s of wall
+  // time. 300 s still fails a stall.
+  await page.waitForFunction(() => window.__SSP__.state().match.phase === "dice", null, { timeout: 300000 });
   const m = await match();
   const rolls = m.orderRolls;
   check(new Set(rolls).size === rolls.length, `order numbers all differ (${rolls.join(",")})`);
