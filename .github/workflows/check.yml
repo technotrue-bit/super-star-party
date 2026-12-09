@@ -12,7 +12,7 @@ on:
 # Estimated job durations (from run 38896904939 step times + ~1.5 min setup):
 #   core            ~20 min  typecheck, build, unit, no-core-rng, screen lock,
 #                            pads, camera lock, opening, contact x3, prod hook
-#   twin-carnival   ~19 min  Twin match
+#   twin-carnival   ~27 min  Twin match (half-size window, 33-min cap)
 #   twin-downtown   ~16 min  Twin match on Downtown, fork walk, playtest
 #   probe-registry  ~27 min  Board registry (carnival seed-7 + Downtown graph)
 #   probe-cruise    ~20 min  Cruise Ship graph, seed-7 replay to the finale,
@@ -131,7 +131,7 @@ jobs:
 
   twin-carnival:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -166,7 +166,7 @@ jobs:
 
   twin-downtown:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4

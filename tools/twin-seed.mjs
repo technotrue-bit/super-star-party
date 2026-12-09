@@ -15,7 +15,11 @@ const TURNS = 9;
 // The Wave 1 minigames run 45–52 s (the older ones ~30 s) and one is dealt
 // every round, so a nine-turn match on a slow runner now needs more than 16
 // minutes (turns 1–8 matched at ~886 s, turn 9 was cut off). Same check.
-const CAP_MS = 1440000;
+// The graphics lab's renderer (main 46fb408) costs software GL about four
+// times as much per frame, and minigames cap their sim steps per frame, so they
+// run in slow motion on a runner. At half size (below) carnival closed turns 1–8
+// in ~1370 s, ~170 s a turn, so nine turns need ~1530 s. 33 minutes leaves room.
+const CAP_MS = 1980000;
 
 async function play(page, label) {
   const errors = [];
