@@ -751,6 +751,16 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 | **W5 Online minigames (GATED)** | Starts only when multiplayer comes off hold: the split's iframe runtime, lockstep transport, adaptive delay, clock sync, takeover watchdog, the `feel` contract message, and emotes (§9.1). | The two-tab and two-phone net probes. Hashes agree over 50 rounds. |
 | **W6 Coherence and blind review** | One agent plays the whole game and smooths the seams. A blind side-by-side against remembered MP7. | Every critic gives PASS. |
 
+**W1 result (2026-12-09).** Measured with `tools/probe-w1-slice.mjs` on seed 7, flags as shipped vs `?feel=0&shake=0&hitstop=0&audioMix=0&reverb=0&voiceLimit=0`. The outputs are in the git-ignored `tools/out/w1/`.
+
+- **A/B captures.** Four beats on and off: dice land, the star ceremony at t=0.3 s, the blue-space coin gain and a Cake Dash jump. With flags on, every big beat has sound and a picture channel. With flags off, each is its sound only (4 of 4 both ways).
+- **Turn time.** Turns 2–4 of a 4-CPU match, fixed step, average 12.722 s on vs 12.656 s off: **+0.066 s** (gate +0.5 s). No star fell in turns 2–4, so no ceremony was excluded.
+- **Draw calls and triangles.** Read on the settled overview (fixed step, 3600 frames in, the same camera on every build): **282** draw calls on, off and at W0 (`3ba5ad2`). Triangles are 202,473 on all three.
+- **fps.** Headless (SwiftShader) fps is reported, not gated. The probe run read 4 on / 6 off / 7 at W0, but the on read overlapped both turn-time pages and the others did not. A side-by-side read under equal load is pending.
+- **Shake.** Measured, because stills cannot show it: camera jitter over the 24 frames after `dice.land` is 0.00352 on vs 0.00014 off.
+- **Juice.** PASS on QUALITY_BAR §2, by self-review (`docs/superpowers/reviews/2026-12-09-w1-juice-review.md`). The implementer wrote it, not a fresh critic, because subagents were not authorized in this session.
+- **Departures from the gate as written.** fps is reported, not gated. The critic is a self-review. The board beats are captured from a natural autoplay run, so hit-stop is not in the stills.
+
 ## 13. Calls I made (please check)
 
 1. **Controller support** is added (Goal 8, §8.2).
