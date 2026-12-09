@@ -33,7 +33,10 @@ try {
   // The board showcase (main's boardShowcaseIntro: cards with NEXT and SKIP) replaced the flyover.
   await page.waitForSelector(".ssp-showcase__btn--skip", { timeout: 60000 });
   check((await match()).players.every((p) => p.coins === 0), "board showcase plays with empty purses");
-  await page.locator(".ssp-showcase__btn--skip").click(); // skip the showcase
+  // Skip the showcase. Press it through the DOM: on a slow runner the showcase can finish on its own
+  // while a locator click waits for the button to settle, and a click on a removed button never lands.
+  // The next step waits for the line-up either way.
+  await page.evaluate(() => document.querySelector(".ssp-showcase__btn--skip")?.click());
 
   await btn(/yes, show me/i).waitFor({ timeout: 60000 });
   check(true, "line-up asks how the board works");
