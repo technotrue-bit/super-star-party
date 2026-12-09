@@ -1,6 +1,6 @@
 # Mario Party Polish — Design
 
-Date: 2026-12-09. Status: **draft, waiting for approval.** Nothing in this doc is approval to merge. Nothing merges without Joey saying "Merge."
+Date: 2026-12-09. Status: **waiting for approval** (open questions answered, §14). Nothing in this doc is approval to merge. Nothing merges without Joey saying "Merge."
 
 ## 1. Intent
 
@@ -20,6 +20,10 @@ The player gave a list of about 330 game-development concepts (game feel, fun, U
 | D1 | Which Mario Party look? | **A. MP7 (GameCube).** The quality bar is unchanged. | B. Superstars/Jamboree soft lighting (redo every look, phone cost). C. Hybrid soft world with cel characters. |
 | D2 | Online minigames | **Shared inputs with a small delay (lockstep).** Every phone sends its inputs per tick, and every phone runs all four seats from the same inputs. | Leave it as is (a guest's real play does not count). Rollback (rewrite every game to save, rewind and replay). |
 | D3 | How to build it | **Shared kits first, proven on one slice, then one pass per feature and per game.** | Go down the list item by item (one-offs). One perfect slice first, then copy it (one-offs creep back; online work opens every game twice). |
+| D4 | `main` is red (§3.1) | **Fix `main` first (W0):** restore #69's boot guard and the engine-split wiring. | Polishing on top of a red `main`. Dropping the split. |
+| D5 | Multiplayer hold | **The hold stands.** W5 (online minigames, emotes) stays gated until Joey lifts it. | — |
+| D6 | Performance tooling while the mobile performance plan is parked | **Stays parked.** No new perf tooling and no dynamic resolution. Perf work happens only where the v1.0 note itself requires it (Mall, Immersion on the XS), using the existing `perf()` readings. | Building measurement and a resolution step-down now. |
+| D7 | New features | **Yes to all:** a collection book between matches, photo mode, and online emotes (emotes wait for D5). | — |
 
 The calls I made (listed for checking in §13): controller support, the fate of each item in the ledger, the kit layout, the wave order and the budgets.
 
@@ -77,8 +81,8 @@ The calls I made (listed for checking in §13): controller support, the fate of 
 3. Characters are never frozen. They anticipate, follow through, fidget, and react to every event with personality.
 4. The board camera directs like MP7: it leads the walker, punches in on moments, reveals the next star, and never jerks.
 5. The mix sounds broadcast-ready: varied sound effects, capped voices, music that ducks and lifts, and an echo that suits each board.
-6. It plays at a steady 60 fps on **Joey's iPhone XS**, with no hitches during play, and this is measured.
-7. Online minigames count every human's real play (D2), when multiplayer is back on.
+6. Polish costs no frame rate on **Joey's iPhone XS**. This is checked with the existing `perf()` readings and playtests. New perf tooling waits for the parked mobile performance plan (D6).
+7. Online minigames count every human's real play (D2), when multiplayer is back on (D5).
 8. Anyone can play: remappable keys and pads, controller menus, colour-blind support, motion comfort, and readable text.
 9. Every fate in the §11 ledger is visible, with its reason.
 
@@ -175,7 +179,7 @@ Rules:
 
 This extracts the board camera that is in `boardScreenPlaceholder.ts` today into one module with **named shots** and a fixed layer order:
 
-1. **Base shot:** `overview`, `followWalker`, `dicePunch`, `ceremonyHold`, `reveal(target)`, `elevatorFollow` (mall) or `aim`.
+1. **Base shot:** `overview`, `followWalker`, `dicePunch`, `ceremonyHold`, `reveal(target)`, `elevatorFollow` (mall), `aim` or `photo` (§9.1).
 2. **Damping:** critically damped, with settle time set per shot (today's `CAM_SETTLE_*`).
 3. **Lively swoops** (`lively/shots.ts`).
 4. **Trauma shake** (§8.1).
@@ -237,16 +241,12 @@ Minigames keep `framing.ts` and `followCamera.ts`. The director wraps them and r
 
 ### 8.7 Production: flags, measurement and safety nets
 
-- **Flags:** a registry in `src/config/flags.ts` folds in `?fx`, `?lively` and `?intro` and adds `feel`, `shake`, `hitstop`, `haptics`, `gamepad`, `aimAssist`, `reverb`, `voiceLimit` and `perfOverlay`. Each can be set by URL or localStorage. Each one is a kill switch.
-- **Perf:**
-  - `perf()` gains a 600-frame ring buffer with p50, p95 and p99 frame time, 1% lows, a hitch count (frames over 33 ms) and the longest frame.
-  - `?perf=1` shows an on-screen overlay for checks on Joey's XS.
-  - CI adds a **trend gate**: on Chromium with a 4× CPU throttle (the CI stand-in for the XS), the board idle, walk and star-ceremony beats must not get more than 15% worse in p95 than `main`.
-  - Shader warm-up: `renderer.compile` runs behind the wipe and the VS splash.
-  - Dynamic resolution: drop one DPR step if p95 stays over budget for 3 s, which also covers thermal creep. It is presentation-only.
-  - Allocation-free hot paths in every kit.
-
-  The parked mobile performance plan stays parked. Optimisation happens only inside the v1.0 ideas that need it (mall, immersion) and wherever the trend gate fails.
+- **Flags:** a registry in `src/config/flags.ts` folds in `?fx`, `?lively` and `?intro` and adds `feel`, `shake`, `hitstop`, `haptics`, `gamepad`, `aimAssist`, `reverb` and `voiceLimit`. Each can be set by URL or localStorage. Each one is a kill switch.
+- **Perf (D6: the mobile performance plan stays parked):**
+  - No new perf tooling: no percentile timings, no on-screen meter, no CI perf gate, no shader warm-up pass, no dynamic resolution. These are listed as PARKED in §11, ready for when that plan comes back.
+  - Kit code follows two coding rules: no allocations per frame in hot paths, and nothing heavier than what it replaces.
+  - Checks use what exists: `perf()` (fps, ms, draw calls, triangles) on the slice and on each v1.0 idea, compared with `main`, plus playtests on Joey's XS.
+  - The only optimisation work is inside the v1.0 ideas whose note requires the XS: the Mall (#8) and the Immersion update (#9).
 - **Telemetry (GA4, no personal data):**
   - turn time;
   - each minigame's result, human vs CPU place;
@@ -254,7 +254,6 @@ Minigames keep `framing.ts` and `followCamera.ts`. The director wraps them and r
   - landing counts per board space (the heatmap);
   - reminders shown;
   - comfort settings in use;
-  - a perf summary once per match;
   - errors: `window.onerror` and `unhandledrejection` sent as GA4 `exception`. This is crash reporting with no new service.
 - **Safety nets:**
   - **Invariants** (dev asserts): coins ≥ 0, stars ≥ 0, a ranking is a permutation of the four seats, payout happens once per `roundId`.
@@ -284,6 +283,27 @@ The first passes are on `main` (§3.1). Each idea gets **one polish pass** that 
 | 10. Party resume | **Atomic** saves (write a temp key, verify, swap). Versioned saves with a clear refusal on mismatch. Invariants checked on load. Property test: save at any beat, load, continue gives the uninterrupted result. A placeholder card while the snapshot image decodes. Autosave on quit runs once only. | No gameplay draws in the snapshot. Never overwrite a slot without asking. |
 | 11. Tutorial reminders | Contextual prompts at the moment of the mistake. Delivered in the world by the Fizzy Barker (diegetic). The thing to tap is highlighted (teach by doing). Telemetry on what triggers them, to tune the rate limits. | The list of mechanics is Joey's call (still open). Never shown for CPUs or under autoplay. |
 
+### 9.1 New features (D7, approved 2026-12-09)
+
+These are new features, not polish, so each one gets the details it still needs before its plan.
+
+- **Collection book (meta loop, collections).**
+  - What it is: a between-match collection, the way MP7's Duty-Free Shop works. Playing earns something that fills a book kept on this device.
+  - Open before its plan: what is collected, how it is earned, and where the book opens from. It gets **its own short design at W3b**. This doc does not invent its contents (the v1.0 note's "don't invent" rule).
+  - Fixed now:
+    - It is saved under its own new storage key, never a settings key or `ssp.partySaves.v1`.
+    - Earning never changes a match's rules, coins or rng.
+    - It uses the feel kit for unlock moments.
+- **Photo mode** (W2).
+  - From the pause menu on the board: hide the HUD, then orbit and zoom the camera within the board's bounds using the camera director's `photo` shot.
+  - Save a PNG through a canvas readback (the same approach as the Party resume snapshot). The match stays frozen while it is open.
+  - Presentation only: no rng draws, and the camera is restored exactly on exit.
+  - Not in minigames, where the camera lock applies.
+- **Emotes** (W5, gated on D5).
+  - In online rooms, a small wheel of reactions shown over your hero on the other phones. They are sent as a new relay message.
+  - Presentation only. They are never needed to play.
+  - Built when multiplayer comes off hold.
+
 ## 10. Minigame pass (one per game)
 
 There are 16 games: balloon_pop, bumper_balls, cake_dash, chalk_trails, coin_cannon, coin_grab, crank_coaster, drum_solo, memory_match, pie_flick, pipe_puzzle, push_of_war, quick_draw, row_rumble, slingshot_summit and tic_tac_toe. `control_lab` stays a test rig.
@@ -306,14 +326,14 @@ Each pass opens the game once and does all of this:
 6. **Telegraphing:** every hazard and timing cue gives at least 300 ms of warning, in picture and sound. The last 5 s get a ticking countdown.
 7. **Acting:** every character reacts to their own score or hit, and idles during waits.
 8. **Access:** player markers carry shapes. Flashes respect the comfort settings.
-9. **Perf:** no allocations per frame in `update`, and within the trend gate.
+9. **Perf:** no allocations per frame in `update`. `perf()` fps and draw calls are no worse than before the pass.
 10. **Tests:**
     - the parity golden is re-recorded on purpose, with the diff reviewed in the PR;
     - the game's probe passes;
     - a seeded scripted-human golden is added;
     - before/after A/B captures are attached for the critic.
 
-If the engine split is kept (question Q1), each game's pass becomes two PRs: first the port (parity-proven, no gameplay change), then the polish (goldens re-recorded). If the split is dropped, the pass happens in place, and the game still ends up online-ready (items 1–3).
+Because W0 restores the engine split (D4), each game's pass is two PRs. First comes the port: parity-proven, no gameplay change, following the split's S5–S10 slices. Then comes the polish, with the goldens re-recorded. The split's iframe path stays offline until D5 lifts. The game ends up online-ready anyway (items 1–3).
 
 ## 11. The ledger: every item on the list
 
@@ -323,8 +343,9 @@ Fates:
 - **IN:** build it.
 - **STAND-IN:** a cheap version that fits MP7 and the XS.
 - **OUT:** left out on purpose, with the reason given.
-- **GATED:** planned, but waits for multiplayer to come off hold.
-- **YES?:** a new feature that needs Joey's yes first (the note says "don't invent").
+- **GATED:** planned, but waits for multiplayer to come off hold (D5).
+- **PARKED:** planned, but waits for the mobile performance plan to come back (D6).
+- **YES:** a new feature, approved in chat on 2026-12-09 (D7).
 - **RULE:** a design principle, applied in every pass and review, not a build item.
 
 ### Game feel
@@ -374,7 +395,7 @@ Fates:
 | Item | Fate | Where | Why / how |
 |---|---|---|---|
 | Core loop | HAVE | — | Roll, move, space, minigame. Pacing budget §6. |
-| Meta loop | YES? | — | A collection between matches (MP7's Duty-Free Shop works this way). Needs Joey's yes. |
+| Meta loop | YES | §9.1 collection book | A collection between matches, the way MP7's Duty-Free Shop works. |
 | Flow | RULE | reviews | No dead air. Difficulty set by the CPU level. |
 | Emergence | RULE | — | Items × spaces × balloons already interact. Keep them composable. |
 | Systemic design | RULE | — | Kits are the systemic layer for polish. |
@@ -400,10 +421,10 @@ Fates:
 | Onboarding / FTUE | HAVE | — | How to Play, the opening tour, practice beats, tips. |
 | Teach by doing | HAVE→IN | v1.0 #11 | Practice beat, plus reminders that highlight the thing to tap. |
 | Diegetic UI | IN | v1.0 #11 | The Barker delivers reminders. Dice and signs live in the world. |
-| Social presence | IN / GATED | acting; W5 | Locally, CPU reactions to rivals. Online, emotes (also YES?). |
-| Collections / completionism | HAVE / YES? | — | Stamps exist. A collection book goes with the meta loop (YES?). |
+| Social presence | IN / GATED | acting; §9.1, W5 | Locally, CPU reactions to rivals. Online, emotes (YES, waits for D5). |
+| Collections / completionism | HAVE / YES | §9.1 collection book | Stamps exist. The collection book adds the between-match set. |
 | Daily rhythm / day-night | HAVE | lively night | Day and night within a match. No real-world clock (MP7 has none). |
-| Photo mode | YES? | — | Pause, hide the HUD, orbit, save a PNG. Cheap, but MP7 has none. |
+| Photo mode | YES | §9.1 photo mode | Pause, hide the HUD, orbit within limits, save a PNG. |
 | Replayability | HAVE | — | Boards, packs, seeds, CPU levels. |
 
 ### Responsiveness
@@ -462,7 +483,7 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 | Interest management / relevancy | OUT | — | Four players, one arena. |
 | Jitter buffer | GATED | W5 | Adaptive input delay of 4–10 ticks, from measured round-trip time and jitter. Starts at 6. |
 | Clock synchronization | GATED | W5 | The host's tick clock. Peers estimate their offset by ping-pong. |
-| Input-to-photon latency | IN | perf | Measured. Offline: echo within 1 frame, sim within 2. Online: delay plus 1 frame. |
+| Input-to-photon latency | IN / PARKED | input local echo | The local echo shows on the same frame (IN). Measuring it is perf tooling (PARKED, D6). |
 | Bandwidth budget | GATED | W5 | At most 8 KB/s up per phone. |
 | Cheat resistance | STAND-IN | W5 | Contract validators plus hash compare. A friends game needs no anti-cheat. |
 | Systems correctness | RULE | §8.7 | The items below. |
@@ -485,19 +506,19 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 | Fuzzing | IN | §8.7 | — |
 | Property-based testing | IN | §8.7 | — |
 | Golden / snapshot tests | HAVE→IN | — | Plus scripted-human and visual goldens. |
-| Regression gates | HAVE→IN | CI | Plus the perf trend gate. Visual goldens run nightly. |
+| Regression gates | HAVE→IN | CI | Visual goldens run nightly. A perf trend gate is PARKED (D6). |
 
 ### Performance
 
 | Item | Fate | Where | Why / how |
 |---|---|---|---|
-| Frame budget | IN | perf | 16.7 ms on the XS. |
-| Frame pacing | IN | perf | Track hitches, not just averages. |
-| Percentile frame times (p99 / 1% lows) | IN | perf | — |
-| Hitches / stutter | IN | perf, shader warm-up | — |
-| CPU-bound vs GPU-bound | IN | perf | GPU timer queries where they exist (not in iOS Safari). Otherwise compare with and without the draw. |
-| Bandwidth-bound / fill-rate-bound | IN | perf | DPR step-down. Overdraw checks in the mall and grass. |
-| Draw calls | HAVE→IN | perf budgets | Per-board budgets (Downtown already notes 38 at rest). |
+| Frame budget | PARKED | — | 16.7 ms on the XS. Checked with the existing `perf()` meanwhile. |
+| Frame pacing | PARKED | — | Track hitches, not just averages. |
+| Percentile frame times (p99 / 1% lows) | PARKED | — | A 600-frame ring buffer in `perf()`, when the plan returns. |
+| Hitches / stutter | PARKED | — | Shader warm-up behind wipes, when the plan returns. Inside the Mall it is IN (#8). |
+| CPU-bound vs GPU-bound | PARKED | — | GPU timer queries where they exist (not in iOS Safari). Otherwise compare with and without the draw. |
+| Bandwidth-bound / fill-rate-bound | IN (Mall, Immersion) / PARKED | v1.0 #8, #9 | Overdraw kept down in the Mall and the grass. Elsewhere, parked. |
+| Draw calls | HAVE→IN | v1.0 #8, #9 | Budgets for the Mall and the Immersion update, read from `perf()`. Downtown already notes 38 at rest. |
 | State changes | RULE | mall, immersion | Shared materials, sorted by material. |
 | Instancing / batching | HAVE→IN | foliage, mall | Products and shoppers instanced. |
 | GPU-driven rendering | OUT | — | WebGL2 lacks it. |
@@ -509,19 +530,19 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 | Hierarchical Z-buffer (HZB) | OUT | — | Visibility cells are cheaper at this scale on WebGL2. |
 | Streaming | HAVE | — | Lazy chunks per screen, board and minigame. |
 | Asset compression (texture, mesh) | STAND-IN | — | Textures are generated on canvas at runtime. Only GLB assets get compressed. |
-| Shader precompilation / pipeline cache | IN | perf | `renderer.compile` behind wipes. |
+| Shader precompilation / pipeline cache | IN (Mall) / PARKED | v1.0 #8 | `renderer.compile` behind the Mall's load. Game-wide, parked. |
 | Shader permutations | RULE | — | Keep cel material variants few. |
 | Register pressure / occupancy | OUT | — | Not controllable from WebGL. Shaders stay simple. |
 | Async compute | OUT | — | Not in WebGL2. |
-| Time slicing / amortization | IN | board build, foliage | Spread across frames behind the wipe. |
+| Time slicing / amortization | IN (Mall, Immersion) / PARKED | v1.0 #8, #9 | Spread the Mall and foliage builds across frames behind the wipe. |
 | Job system / multithreading | OUT (for now) | — | The frame is render-bound. Revisit if profiling shows CPU-bound sims. |
 | Data-oriented design / cache locality | RULE | hot loops | Typed arrays in grass and particles. |
-| Memory pools / allocation-free frames | IN | kits | — |
-| Dynamic resolution / upscaling | STAND-IN | perf | A DPR step only. No upscaler. |
+| Memory pools / allocation-free frames | RULE | kits | A coding rule for kit code. |
+| Dynamic resolution / upscaling | PARKED | — | A DPR step-down, when the plan returns. No upscaler. |
 | Variable rate shading (VRS) | OUT | — | Not in WebGL2. |
-| Profiling / GPU timers | IN | perf | — |
-| Overdraw | IN | perf | Glass, grass, particles. |
-| Thermal throttling | IN | perf | Frame-time creep triggers the DPR step. |
+| Profiling / GPU timers | PARKED | — | — |
+| Overdraw | IN (Mall, Immersion) / PARKED | v1.0 #8, #9 | Glass, grass. Elsewhere, parked. |
+| Thermal throttling | PARKED | — | Frame-time creep triggers the DPR step, when the plan returns. |
 
 ### Light
 
@@ -719,12 +740,13 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 
 | Wave | Contents | Exit gate |
 |---|---|---|
-| **W0 Green main** | Restore the #69 boot phase. Restore or formally drop the engine-split wiring (Q1). | `npm run typecheck`, `npm run build` and `npx vitest run` are green. CI `check` is green. |
-| **W1 Kits on a slice** | Feel, input (no online transport), camera director, acting, audio mix, flags. The slice is one board turn (3 dice, hops, blue landing, coins, buy a star, ceremony) plus Cake Dash. | A/B captures with flags on and off. A critic PASS on the quality bar's juice section. Turn time within +0.5 s. The perf trend gate holds. |
-| **W2 Comfort, measurement, safety nets** | §8.6 settings, controller menus, perf percentiles and the XS overlay, telemetry and crash events, invariants, fuzz, property tests, visual goldens, liveness watchdogs. | The new probes pass. The nightly suite runs. A playtest on the XS. |
+| **W0 Green main** | Restore the #69 boot phase. Restore the engine-split wiring: workspaces, the `packages/*` typecheck, `check:boundaries` in CI, and `happy-dom` for the parity harness (D4). Every other part of `f568058` stays. Where `src/` and `packages/shared` both hold a moved file, the `src/` copy wins and moves back. `roster.ts` holds the v1.0 fair dice and `FAIR_DIE`. `anims.ts` differs only by `settings.hopDuration` vs `HOP_DURATION`, the same 0.34 s. The `src/` copy then becomes a re-export or is removed, and imports are re-pointed, as S2's codemod did. | `npm run typecheck`, `npm run build` and `npx vitest run` are green. CI `check` is green. |
+| **W1 Kits on a slice** | Feel, input (no online transport), camera director, acting, audio mix, flags. The slice is one board turn (3 dice, hops, blue landing, coins, buy a star, ceremony) plus Cake Dash. | A/B captures with flags on and off. A critic PASS on the quality bar's juice section. Turn time within +0.5 s. `perf()` fps and draw calls no worse than `main`. |
+| **W2 Comfort, safety nets, photo mode** | §8.6 settings, controller menus, telemetry and crash events, invariants, fuzz, property tests, visual goldens, liveness watchdogs, photo mode (§9.1). | The new probes pass. The nightly suite runs. A playtest on the XS. |
 | **W3 The v1.0 ideas, polished** | §9 order: 1, 4 and 3, 2, 6, 7, 9, 8, 10, 11. | Each idea's watch-outs are checked. A critic PASS per idea. |
+| **W3b Collection book** | §9.1, after its own short design. | Its own design's gates. |
 | **W4 Minigame passes** | §10, one game at a time: contact games first (Rapier swap), then aim, timing and rhythm, and puzzle and memory, including tic-tac-toe (v1.0 #5). | Each pass's tests (§10.10). |
-| **W5 Online minigames (GATED)** | Starts only when multiplayer comes off hold: the split's iframe runtime, lockstep transport, adaptive delay, clock sync, takeover watchdog, the `feel` contract message, and emotes (YES?). | The two-tab and two-phone net probes. Hashes agree over 50 rounds. |
+| **W5 Online minigames (GATED)** | Starts only when multiplayer comes off hold: the split's iframe runtime, lockstep transport, adaptive delay, clock sync, takeover watchdog, the `feel` contract message, and emotes (§9.1). | The two-tab and two-phone net probes. Hashes agree over 50 rounds. |
 | **W6 Coherence and blind review** | One agent plays the whole game and smooths the seams. A blind side-by-side against remembered MP7. | Every critic gives PASS. |
 
 ## 13. Calls I made (please check)
@@ -733,7 +755,7 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 2. **Comfort settings** are new, each with its own new storage key (§8.6).
 3. **The hit-stop split:** on the board it freezes everything; in minigames it is visual only (§8.1).
 4. **Pacing budget:** polish may add at most +0.5 s to a turn, outside the 5 s star celebration (§6).
-5. **The perf gate is a trend gate** on throttled Chromium, plus playtests on the XS. CI can't run an iPhone (§8.7).
+5. **Perf checks without new tooling (D6):** each wave compares the existing `perf()` readings with `main`, plus a playtest on the XS (§8.7).
 6. **Crash reporting goes through GA4**, with no new service (§8.7).
 7. **Localization is prepared but not built** (§8.6).
 8. **Numbers:** buffer 120 ms, debounce 250 ms, stick 0.15, 0.95 and 1.6, voices 3 per name and 16 in total, input delay 4–10 ticks starting at 6, 8 KB/s. The kits tune all of these in one place.
@@ -741,6 +763,16 @@ D2 is lockstep with input delay. Items that only make sense for prediction or se
 10. **Minigame passes make each game online-ready** (fixed step, dmath, seat-aware inputs) even while multiplayer is on hold. Fixed step also makes offline play the same at any frame rate, and each game is opened only once (D3).
 11. **Fairness telemetry and dev-only invariants** sit beside the existing GA4 (#59). No new service or personal data is added.
 
-## 14. Questions for Joey
+## 14. Answers to the open questions (chat, 2026-12-09)
 
-See the hand-over message. They are listed here once answered.
+1. **Fix `main` first?** Yes. W0 restores #69's boot guard and the engine-split wiring (D4).
+2. **Multiplayer hold?** It stands. W5 stays gated (D5).
+3. **Performance tooling while the mobile performance plan is parked?** It stays parked (D6).
+4. **Collection book, photo mode, emotes?** Yes to all. Emotes wait for the hold (D7).
+
+## 15. Left to the builder
+
+- Exact recipe values in the moments table, and the reaction table per hero, tuned against MP7 reference beats with A/B captures.
+- Where the kit code lives: `packages/shared` once W0 restores the split, keeping §8's boundary rule.
+- Probe and test names, and how the +0.5 s turn budget is timed (outside autoplay).
+- Which lively scenery is tappable, the fork-arrow look, and the per-board impulse responses for reverb.
