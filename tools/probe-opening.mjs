@@ -1,4 +1,4 @@
-// Match-opening probe: a menu-style start plays the flyover, the line-up, the
+// Match-opening probe: a menu-style start plays the board showcase, the line-up, the
 // "How does this board work?" prompt (with its tour), the order-block roll,
 // then deals the starting coins and begins turn 1 in roll order.
 //
@@ -30,9 +30,10 @@ try {
   const match = () => page.evaluate(() => window.__SSP__.state().match);
 
   await page.goto(URL, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".ssp-intro-skip", { timeout: 60000 });
-  check((await match()).players.every((p) => p.coins === 0), "flyover plays with empty purses");
-  await page.mouse.click(10, 300); // skip the flyover
+  // The board showcase (main's boardShowcaseIntro: cards with NEXT and SKIP) replaced the flyover.
+  await page.waitForSelector(".ssp-showcase__btn--skip", { timeout: 60000 });
+  check((await match()).players.every((p) => p.coins === 0), "board showcase plays with empty purses");
+  await page.locator(".ssp-showcase__btn--skip").click(); // skip the showcase
 
   await btn(/yes, show me/i).waitFor({ timeout: 60000 });
   check(true, "line-up asks how the board works");

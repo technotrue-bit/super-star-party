@@ -545,7 +545,7 @@ export interface AdaptiveTriggerState {
   feltTension: number;
 }
 
-class GameFeelDirector {
+export class GameFeelDirector {
   private hitstopRemaining = 0;
   private impactFrameRemaining = 0;
   private trauma = 0;

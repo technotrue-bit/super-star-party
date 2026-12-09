@@ -24,6 +24,7 @@ import { applyTextureFilteringState, setRendererMaxAnisotropy } from "./render/p
 import { ensureStudioEnvironment } from "./render/stylizedPbr";
 import { warmPortraits } from "@ssp/shared/characters/portrait";
 import { gameFeel } from "./game/gameFeel";
+import { frameGameDt } from "./core/frameDt";
 import { spatialAudio } from "./audio/spatialAudio";
 import { applySceneLodAndCulling, perfEngine } from "./render/performanceEngine";
 import { qualityMonitor } from "./core/productionStudio";
@@ -253,7 +254,7 @@ function boot(): void {
     }
 
     const rawDt = (fixedStep ? 1 / 60 : pacedDelta) * speed;
-    const dt = fixedStep ? rawDt : gameFeel.step(rawDt);
+    const dt = frameGameDt(pacedDelta, speed, fixedStep, (d) => gameFeel.step(d));
     tickFrame(rawDelta * 1000, dt);
     if (isAutoplay()) autoplayTick();
     tickSharedSurfaceTime(dt);
