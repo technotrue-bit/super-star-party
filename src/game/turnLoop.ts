@@ -26,11 +26,13 @@ import { palette } from "@ssp/shared/palette";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
 import { moment } from "@ssp/shared/kit/feel/feel";
+import { chaseLift } from "../audio/mix";
+import { distanceTo } from "../board/boardGraph";
 import { ui } from "../ui/kit";
 import { setAutoplayHook, isAutoplay } from "../core/debug";
 import { characterDice, characterColor } from "@ssp/shared/characters/roster";
 import type { BoardScene } from "../board/boardScene";
-import { liveStayOf, branchOf, forkLabel, ahead } from "../board/boardData";
+import { liveStayOf, branchOf, forkLabel, ahead, liveNext } from "../board/boardData";
 import { activeBoard } from "../board/registry";
 import { stampLabel, jackpotWord } from "../board/boardText";
 import type { Character } from "@ssp/shared/characters/characterFactory";
@@ -335,6 +337,8 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     hopTo: number;
     hopT: number;
     hopActive: boolean;
+    /** The music's lift state before a star-chase lift (null: no chase lift on). */
+    chaseLiftPrev: boolean | null;
     afterMove: AfterMove;
     moveFromOverride: number | null;
     // blocking UI
@@ -423,6 +427,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     hopTo: 0,
     hopT: 0,
     hopActive: false,
+    chaseLiftPrev: null,
     afterMove: "effect",
     moveFromOverride: null,
     shopOpen: false,
@@ -1964,7 +1969,15 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     refreshHud();
   };
 
+  /** Hand the music back the lift state it had before a star chase. */
+  const endChaseLift = (): void => {
+    if (S.chaseLiftPrev === null) return;
+    audio.music.lift(S.chaseLiftPrev);
+    S.chaseLiftPrev = null;
+  };
+
   const finishTurn = (): void => {
+    endChaseLift();
     S.phase = "space-effect";
     match.phase = "space-effect";
     pause(turnEndDelay(), nextTurn);
@@ -2047,6 +2060,13 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     moment("dice.land", { seat: pid });
     // The walker gathers for the leap while the result shows: no time added.
     chars[pid]?.anim.anticipate();
+    // Star chase: a roll that can carry the walker to the star lifts the music until the walk ends.
+    const def = activeBoard();
+    const steps = distanceTo({ next: liveNext(def, match.gateOpen), startIndex: def.startIndex }, match.players[pid].space, match.starBalloonPos);
+    if (S.chaseLiftPrev === null && chaseLift(steps ?? Number.POSITIVE_INFINITY, raw)) {
+      S.chaseLiftPrev = audio.music.lifted();
+      audio.music.lift(true);
+    }
     for (const face of faces) {
       bus.emit("dice:land", { player: pid, face });
     }
@@ -3448,6 +3468,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
           match.players[pid].space = S.hopTo;
           if (S.moveIdx >= S.moveQueue.length) {
             // final tile
+            endChaseLift();
             ch.anim.squash();
             audio.sfx.play("land");
             const landType = effectiveSpaceType(activeBoard(), S.hopTo, match.fixedBalloonsSwapped);
@@ -3622,6 +3643,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
 
   const dispose = (): void => {
     S.disposed = true;
+    endChaseLift();
     // A ceremony cut short (quit mid-purchase) must not leave the debug flag or camera hold on.
     if (S.starCeremony) {
       board.setPrizeFlyHold(false);

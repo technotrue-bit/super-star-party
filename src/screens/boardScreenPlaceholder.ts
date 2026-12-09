@@ -53,6 +53,7 @@ import { addTrauma, feelStep, setFeelMode, setFeelSink } from "@ssp/shared/kit/f
 import { setKitGates } from "@ssp/shared/kit/gates";
 import { createBoardFeelSink } from "../board/feelSink";
 import { burstAt } from "../board/lively/landFx";
+import { themeOf } from "../audio/reverb";
 import {
   captureBoardSnapshotDataUrl,
   deletePartySave,
@@ -484,6 +485,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
 
     // ---- board ----
     const boardDef = activeBoard();
+    audio.reverb(themeOf(boardDef)); // the board's room: fairground, ship's hull, mall atrium
     const board = buildBoardScene(boardDef);
     this._board = board;
     this._camAim = null;

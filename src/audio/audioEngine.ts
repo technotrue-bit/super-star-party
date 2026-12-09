@@ -55,6 +55,10 @@ import type { CrowdHandle } from "./music/crowd";
 import { SFX, resolvePitch } from "./sfx/sounds";
 import type { SfxPlayOpts } from "./sfx/sounds";
 import type { StopFn } from "./sfx/synth";
+import { MIX, admit, sfxPriority, vary, type VoiceRef } from "./mix";
+import { REVERB, SEND, impulseSamples, reverbTheme, sendFor, setReverbTheme, type ReverbTheme } from "./reverb";
+import { flagOn } from "../config/flags";
+import { mulberry32 } from "@ssp/contract/rng";
 
 /* ------------------------------------------------------------------ */
 /*  Module state                                                       */
@@ -68,6 +72,14 @@ let musicGain: GainNode | null = null;
 let sfxGain: GainNode | null = null;
 let crowdGain: GainNode | null = null;
 let stingerGain: GainNode | null = null;
+/** UI sounds: the sfx bus's level and compressor, but no reverb send. */
+let sfxDryGain: GainNode | null = null;
+/** The room: one convolver fed from the sfx and crowd buses through their sends. */
+let convolver: ConvolverNode | null = null;
+let sfxSend: GainNode | null = null;
+let crowdSend: GainNode | null = null;
+let convolverTheme: ReverbTheme | null = null;
+const impulses = new Map<ReverbTheme, AudioBuffer>();
 let duckGain: GainNode | null = null;
 
 let sequencer: Sequencer | null = null;
@@ -123,7 +135,18 @@ let reactionsWired = false;
 let visibilityWired = false;
 
 const lastPlay = new Map<string, number>();
-const activeStops: Array<{ stop: StopFn; until: number; node?: AudioNode }> = [];
+
+/** A playing one-shot: counted by the voice pool until `until`, its nodes dropped after `dropAt`. */
+interface Voice extends VoiceRef {
+  stop: StopFn;
+  dropAt: number;
+  node?: AudioNode;
+}
+/** How long a one-shot counts against the voice limits (most are well under this). */
+const VOICE_LEN = 1.5;
+const activeStops: Voice[] = [];
+/** Pitch and level variation: a private stream, presentation only. */
+const varyRng = mulberry32(0xa0d10);
 
 // Bus volumes live here, not on the nodes, so they can be set before the
 // first gesture builds the graph. Saved slider values load at startup so
@@ -246,12 +269,31 @@ function buildGraph(c: AudioContext): void {
   sfxGain.connect(sfxComp);
   sfxComp.connect(master);
 
+  // dry sfx bus (ui): same level and compressor, no room
+  sfxDryGain = c.createGain();
+  sfxDryGain.gain.value = sfxVolume;
+  sfxDryGain.connect(sfxComp);
+
   // crowd bus (murmur + reactions)
   crowdGain = c.createGain();
   crowdGain.gain.value = settings.crowdVolume;
   const crowdComp = makeCompressor(c, -16, 2.5, 2, 0.02, 0.25);
   crowdGain.connect(crowdComp);
   crowdComp.connect(master);
+
+  // the room: sfx and crowd buses send into one convolver (levels per theme, see applyReverb)
+  convolver = c.createConvolver();
+  convolverTheme = null;
+  sfxSend = c.createGain();
+  sfxSend.gain.value = 0;
+  crowdSend = c.createGain();
+  crowdSend.gain.value = 0;
+  sfxGain.connect(sfxSend);
+  crowdGain.connect(crowdSend);
+  sfxSend.connect(convolver);
+  crowdSend.connect(convolver);
+  convolver.connect(master);
+  applyReverb();
 
   // master limiter -> safety clipper -> analyser -> destination
   // true limiter: high ratio + low ceiling so peaks can never exceed ~-6.5 dBFS
@@ -419,6 +461,48 @@ function startTrack(track: string, opts?: PlayOpts): void {
 /*  SFX                                                                */
 /* ------------------------------------------------------------------ */
 
+/** Stop a voice now and drop it from the pool (a steal). */
+function stopVoice(v: Voice): void {
+  try {
+    v.stop();
+  } catch {
+    /* already stopped */
+  }
+  v.node?.disconnect();
+  const i = activeStops.indexOf(v);
+  if (i >= 0) activeStops.splice(i, 1);
+}
+
+/** Set the convolver and send levels for the current theme (and the `reverb` flag). */
+function applyReverb(): void {
+  if (!ctx || !convolver || !sfxSend || !crowdSend) return;
+  const theme = reverbTheme();
+  const room = REVERB[theme];
+  const on = flagOn("reverb") && room.wet > 0;
+  let wet = on;
+  if (on && convolverTheme !== theme) {
+    try {
+      let buf = impulses.get(theme);
+      if (!buf) {
+        // Fixed seed per room: the same impulse every session. Presentation only.
+        const [l, r] = impulseSamples(theme, ctx.sampleRate, mulberry32(0x7eb0 + theme.length));
+        buf = ctx.createBuffer(2, l.length, ctx.sampleRate);
+        buf.getChannelData(0).set(l);
+        buf.getChannelData(1).set(r);
+        impulses.set(theme, buf);
+      }
+      convolver.buffer = buf;
+      convolverTheme = theme;
+    } catch (e) {
+      // A room that fails to build leaves the sfx dry; it never takes the audio down.
+      console.warn(`[audio] reverb '${theme}' unavailable`, e);
+      wet = false;
+    }
+  }
+  sfxSend.gain.value = wet ? SEND.sfx * room.wet : 0;
+  crowdSend.gain.value = wet ? SEND.crowd * room.wet : 0;
+}
+
 function playSfx(name: string, opts?: SfxPlayOpts, internal = false): void {
   if (disabled || !ctx) return;
   const def = SFX[name];
@@ -430,22 +514,41 @@ function playSfx(name: string, opts?: SfxPlayOpts, internal = false): void {
   const gap = def.gap ?? settings.sfxMinGapMs;
   const last = lastPlay.get(name) ?? -Infinity;
   if (nowMs - last < gap) return;
+
+  // Voice pool: a 4th copy or a 17th voice takes the oldest low-priority
+  // voice, or is refused. UI and ceremony sounds are never taken.
+  const now = ctx.currentTime;
+  const prio = sfxPriority(name);
+  if (flagOn("voiceLimit")) {
+    const r = admit(activeStops, name, prio, now);
+    if (!r.ok) return;
+    if (r.steal) stopVoice(r.steal as Voice);
+  }
   lastPlay.set(name, nowMs);
 
-  const t = ctx.currentTime + 0.01;
-  const dest = def.route === "crowd" ? crowdGain! : sfxGain!;
+  const t = now + 0.01;
+  const crowdRoute = def.route === "crowd";
+  // UI (and everything in a dry room) skips the reverb send.
+  const dest = crowdRoute ? crowdGain! : sendFor(name) === 0 ? sfxDryGain! : sfxGain!;
+  let vol = opts?.volume ?? 1;
+  let pitch = resolvePitch(opts);
+  const mix = flagOn("audioMix");
+  if (mix) {
+    // A little detune and level spread: repeats never sound machine-gunned.
+    const v = vary(varyRng);
+    pitch += v.cents / 100;
+    vol *= Math.pow(10, v.db / 20);
+  }
   // A panned one-shot gets its own stereo panner, dropped when the one-shot is pruned.
-  const pan = opts?.pan ? Math.max(-1, Math.min(1, opts.pan)) : 0;
+  const pan = mix && opts?.pan ? Math.max(-MIX.panMax, Math.min(MIX.panMax, opts.pan)) : 0;
   let panner: StereoPannerNode | undefined;
   if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
     panner = ctx.createStereoPanner();
     panner.pan.value = pan;
     panner.connect(dest);
   }
-  const vol = opts?.volume ?? 1;
-  const pitch = resolvePitch(opts);
   const stop = def.build(ctx, panner ?? dest, t, { vol, pitch });
-  activeStops.push({ stop, until: t + 6, node: panner });
+  activeStops.push({ name, prio, start: t, until: t + VOICE_LEN, stop, dropAt: t + 6, node: panner });
   if (!internal) bus.emit("audio:sfx", { name });
 }
 
@@ -453,7 +556,7 @@ function playSfx(name: string, opts?: SfxPlayOpts, internal = false): void {
 function pruneStops(): void {
   const now = ctx ? ctx.currentTime : 0;
   for (let i = activeStops.length - 1; i >= 0; i--) {
-    if (activeStops[i].until < now - 1) {
+    if (activeStops[i].dropAt < now - 1) {
       activeStops[i].node?.disconnect();
       activeStops.splice(i, 1);
     }
@@ -539,6 +642,12 @@ export function unlock(): void {
 export const audio = {
   ready,
   unlock,
+
+  /** The room the sfx play in (a board's theme; see reverb.ts). Applies now, or when audio starts. */
+  reverb(theme: ReverbTheme): void {
+    setReverbTheme(theme);
+    applyReverb();
+  },
 
   master: {
     get gain(): number {
@@ -723,6 +832,11 @@ export const audio = {
       director.lift(on);
     },
 
+    /** Whether the lift is on (to hand it back after a temporary lift). */
+    lifted(): boolean {
+      return director.lifted;
+    },
+
     /** The board "board" resolves for. Loads its sample set and frees the previous board's. */
     setBoard(id: string): void {
       if (disabled) return;
@@ -750,6 +864,7 @@ export const audio = {
     set volume(v: number) {
       sfxVolume = clampVolume(v, sfxVolume);
       if (sfxGain) sfxGain.gain.value = sfxVolume;
+      if (sfxDryGain) sfxDryGain.gain.value = sfxVolume;
     },
 
     play(name: string, opts?: SfxPlayOpts): void {
