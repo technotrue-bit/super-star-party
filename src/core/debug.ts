@@ -122,6 +122,7 @@ import { crowdDebug } from "../board/lively/crowd";
 import type { nightDebug } from "../board/lively/night";
 import { Color, Light, HemisphereLight, type Fog, type WebGLRenderer } from "three";
 import { allFlags } from "../config/flags";
+import { recentMoments } from "@ssp/shared/kit/feel/feel";
 
 export interface SSPDebug {
   state(): Record<string, unknown>;
@@ -150,6 +151,8 @@ export interface SSPDebug {
   perf(): PerfSample;
   /** Every flag as resolved for this page (URL, then localStorage, then default). */
   flags(): ReturnType<typeof allFlags>;
+  /** The last 64 feel moments with the channels each one fired (probes: "every coin had sound and picture"). */
+  moments(): ReturnType<typeof recentMoments>;
   /** Gameplay rng draws since the last reseed (isolation probe). */
   rngDraws(): number;
   /**
@@ -573,6 +576,9 @@ export function installDebugAPI(): void {
     },
     flags() {
       return allFlags();
+    },
+    moments() {
+      return recentMoments();
     },
     rngDraws() {
       return rng.draws;
