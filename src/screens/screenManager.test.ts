@@ -53,6 +53,57 @@ describe("screen manager", () => {
     expect(later.calls).toEqual(["enter"]);
   });
 
+  it("a goto made while the boot screen loads is not dropped by the boot render", async () => {
+    // A test or deep link can navigate before the title chunk has arrived
+    // (CI's pad probe: __SSP__.goto("minigames") right after __SSP__ exists).
+    // The boot render must not supersede it as a newer navigation.
+    const title = fakeScreen("title");
+    const menu = fakeScreen("minigames");
+    let releaseMenu: () => void = () => {};
+    screens.registerLazy("title", () => {
+      screens.register(title.screen);
+      return Promise.resolve();
+    });
+    screens.registerLazy(
+      "minigames",
+      () =>
+        new Promise<void>((done) => {
+          releaseMenu = () => {
+            screens.register(menu.screen);
+            done();
+          };
+        }),
+    );
+    screens.goto("minigames"); // waits on the menu chunk
+    await screens.prefetch("title");
+    screens.bootTo("title"); // the title chunk arrived first
+    releaseMenu();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screens.current).toBe("minigames");
+    expect(menu.calls[0]).toBe("enter");
+  });
+
+  it("enters the boot screen after all if the goto it waited on never loads", async () => {
+    const title = fakeScreen("title");
+    screens.registerLazy("title", () => {
+      screens.register(title.screen);
+      return Promise.resolve();
+    });
+    screens.registerLazy("broken", () => Promise.reject(new Error("chunk 404")));
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      screens.goto("broken");
+      await screens.prefetch("title");
+      screens.bootTo("title");
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      console.warn = warn;
+    }
+    expect(screens.current).toBe("title");
+    expect(title.calls[0]).toBe("enter");
+  });
+
   it("emits from: 'none' on the initial boot screen:change event", () => {
     const title = fakeScreen("title");
     screens.register(title.screen);

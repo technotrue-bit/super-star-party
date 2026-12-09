@@ -30,6 +30,11 @@ class ScreenManager {
   /** Monotonic navigation counter so stale async lazy loads never hijack a newer goto(). */
   private _navToken = 0;
 
+  /** The screen a goto() is waiting on (its chunk is still loading), or null. */
+  private _awaiting: string | null = null;
+  /** The boot screen, held while a goto() made during boot waits on its chunk. */
+  private _bootFallback: string | null = null;
+
   /** Loads the screens that arrive after the title (see main.ts). Null when everything loaded at boot. */
   private _deferredLoader: (() => Promise<unknown>) | null = null;
   private _deferredRun: Promise<unknown> | null = null;
@@ -96,19 +101,45 @@ class ScreenManager {
    * Re-entrancy: if goto() is called while a wipe is in flight, the new target
    * is stored and replayed once the current wipe finishes. Last-wins.
    */
+  /**
+   * The boot render: enter `id` unless something already took the first render.
+   */
+  bootTo(id: string): void {
+    if (this._phase !== "booting") return;
+    // A goto() made during boot (a test hook, a deep link) is waiting on its
+    // chunk: the boot render must not supersede it as a newer navigation.
+    // Keep the boot screen as the fallback should that load fail.
+    if (this._awaiting !== null) {
+      this._bootFallback = id;
+      return;
+    }
+    this.goto(id);
+  }
+
+  /** A waiting goto() finished loading: enter it, or the boot screen if it never registered. */
+  private _settleAwait(id: string): void {
+    this._awaiting = null;
+    if (this.registry.has(id)) this.goto(id);
+    else if (this._phase === "booting" && this._bootFallback) this.goto(this._bootFallback);
+    else console.warn(`[screens] unknown screen "${id}"`);
+  }
+
   goto(id: string): void {
     const token = ++this._navToken;
+    this._awaiting = null;
     const next = this.registry.get(id);
     if (!next) {
       if (this._lazyLoaders.has(id)) {
+        this._awaiting = id;
         void this.prefetch(id).then(() => {
-          if (this._navToken === token && this.registry.has(id)) this.goto(id);
+          if (this._navToken === token) this._settleAwait(id);
         });
         return;
       }
       if (this._deferredLoader && !this._deferredSettled) {
+        this._awaiting = id;
         void this.loadDeferred().then(() => {
-          if (this._navToken === token) this.goto(id);
+          if (this._navToken === token) this._settleAwait(id);
         });
         return;
       }
@@ -190,6 +221,8 @@ class ScreenManager {
     this._wiping = false;
     this._pendingGoto = null;
     this._navToken = 0;
+    this._awaiting = null;
+    this._bootFallback = null;
     this._deferredLoader = null;
     this._deferredRun = null;
     this._deferredSettled = false;

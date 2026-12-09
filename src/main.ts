@@ -148,7 +148,7 @@ function boot(): void {
     // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
     // every screen chunk has loaded. That goto already took the wipe-free first
     // render; going to the boot screen now would wipe it away and cancel it.
-    if (screens.phase === "booting") screens.goto(screen);
+    screens.bootTo(screen);
   };
 
   // Load ONLY the requested boot screen first (title, or deep-linked ?screen=board / ?screen=lab).
@@ -169,7 +169,7 @@ function boot(): void {
     .catch((err) => {
       console.error("[SSP] boot screen load failed, retrying title:", err);
       void screens.prefetch("title").then(() => {
-        if (screens.phase === "booting") screens.goto("title");
+        screens.bootTo("title");
         dismissBootSplash();
       });
     });
