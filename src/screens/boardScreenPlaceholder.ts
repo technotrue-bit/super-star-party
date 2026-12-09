@@ -436,6 +436,8 @@ function emitSparkle(x: number, y: number, count: number, color: string): void {
 
 /** The impact frame: two frames of ink at 60 fps. */
 const IMPACT_FRAME_MS = 33;
+/** How long an onlooker's cheer, groan or look lasts before they go back to idle. */
+const REACT_HOLD_SEC = 1.6;
 
 const boardScreenImpl: BoardScreenState & Screen = {
   id: "board",
@@ -781,8 +783,23 @@ const boardScreenImpl: BoardScreenState & Screen = {
           if (sc) emitSparkle(sc.x, sc.y, count, kind === "puff" ? palette.cream : palette.sun);
         },
         impactFrame,
-        react: () => {
-          /* acting reactions arrive with the acting kit */
+        cast: () => ({
+          walker: match.currentPlayer,
+          stars: match.players.map((p) => p.stars),
+          coins: match.players.map((p) => p.coins),
+          key: (seat) => this._chars?.[seat]?.kind.key ?? "",
+          current: (seat) => this._chars?.[seat]?.anim.current(),
+        }),
+        act: (seat, beat, size, actor) => {
+          const anim = this._chars?.[seat]?.anim;
+          if (!anim) return;
+          // Looping beats play as timed reactions; the one-shots end on their own.
+          if (beat === "cheer") anim.cheer(size, REACT_HOLD_SEC);
+          else if (beat === "sad") anim.sad(size, REACT_HOLD_SEC);
+          else if (beat === "shock") anim.shock(size);
+          else if (beat === "laugh") anim.laugh(size);
+          else if (beat === "sulkBig") anim.sulkBig(size);
+          else anim.lookAt(seatPos(actor).clone(), REACT_HOLD_SEC);
         },
         screenX: (pos) => {
           const sc = projectToScreen(pos);

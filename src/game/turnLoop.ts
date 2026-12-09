@@ -2045,6 +2045,8 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const raw = faces.reduce((s, f) => s + f, 0);
     dice.setFace(faces);
     moment("dice.land", { seat: pid });
+    // The walker gathers for the leap while the result shows: no time added.
+    chars[pid]?.anim.anticipate();
     for (const face of faces) {
       bus.emit("dice:land", { player: pid, face });
     }

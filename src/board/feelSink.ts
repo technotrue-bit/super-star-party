@@ -13,8 +13,20 @@ import type { FeelSink, MomentOpts } from "@ssp/shared/kit/feel/feel";
 import type { ParticlePreset } from "@ssp/shared/kit/feel/moments";
 import { deviceHaptic } from "@ssp/shared/kit/feel/haptics";
 import { palette } from "@ssp/shared/palette";
+import { reactionsFor, type ReactBeat } from "@ssp/shared/kit/acting/reactions";
 import type { audio } from "../audio/audioEngine";
 import type { BurstKind } from "./lively/landFx";
+
+/** Who is on the board, as a moment's reactions need it. */
+export interface BoardCast {
+  /** The seat whose turn it is: the turn loop owns its animation. */
+  walker: number;
+  stars: readonly number[];
+  coins: readonly number[];
+  key(seat: number): string;
+  /** The seat's current animation (undefined when it has no character). */
+  current(seat: number): string | undefined;
+}
 
 export interface BoardFeelDeps {
   audio: typeof audio;
@@ -25,8 +37,9 @@ export interface BoardFeelDeps {
   confetti(pos: THREE.Vector3, count: number): void;
   burst(pos: THREE.Vector3, kind: BurstKind, count: number): void;
   impactFrame(): void;
-  /** Acting reactions (Task 5); a no-op until then. */
-  react(event: string, seat: number | undefined): void;
+  cast(): BoardCast;
+  /** Play a reaction beat on a seat; `actor` is who the moment happened to (a "look" turns toward them). */
+  act(seat: number, beat: ReactBeat, size: number, actor: number): void;
   /** 0..1 screen x of a world point, for pan. */
   screenX?(pos: THREE.Vector3): number | undefined;
   /** Rumble; defaults to the device's. */
@@ -79,7 +92,14 @@ export function createBoardFeelSink(deps: BoardFeelDeps): FeelSink {
       }
     },
     react(event, seat) {
-      deps.react(event, seat);
+      // Onlookers only, and only when standing idle: the turn loop owns the
+      // walker, and a seat mid-animation keeps what it is doing.
+      const c = deps.cast();
+      const actor = seat ?? c.walker;
+      for (const r of reactionsFor(event, { actor, stars: c.stars, coins: c.coins, key: (s) => c.key(s) })) {
+        if (r.seat === c.walker || c.current(r.seat) !== "idle") continue;
+        deps.act(r.seat, r.beat, r.size, actor);
+      }
     },
     screenX(at) {
       return deps.screenX?.(at);
