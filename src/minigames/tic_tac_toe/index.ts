@@ -18,7 +18,7 @@ import {
   type MinigameContext,
 } from "../framework";
 import { registerMinigame } from "../registry";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";
 import {
   createTournament,

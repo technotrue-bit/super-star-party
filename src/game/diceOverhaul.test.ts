@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { roster, characterDice, FAIR_DIE } from "../characters/roster";
+import { roster, characterDice, FAIR_DIE } from "@ssp/shared/characters/roster";
 import { startMatch, match } from "../core/game";
 import { rng } from "../core/rng";
 import {
