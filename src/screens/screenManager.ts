@@ -91,6 +91,20 @@ class ScreenManager {
   }
 
   /**
+   * Load every deferred screen, then go to `id` (the debug startMatch hook) —
+   * unless a newer goto() came first. Loading all fifteen screen chunks can
+   * finish long after a test's next goto; the late jump must not undo it.
+   * During boot it waits like any goto(): the boot render steps aside.
+   */
+  gotoAfterLoad(id: string): void {
+    const token = ++this._navToken;
+    this._awaiting = id;
+    void this.loadDeferred().then(() => {
+      if (this._navToken === token) this._settleAwait(id);
+    });
+  }
+
+  /**
    * Transition to another screen with an MP7-style full-screen wipe.
    *
    * On the FIRST call (boot render from main.ts) the wipe is skipped so the

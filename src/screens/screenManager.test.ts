@@ -1,6 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bus } from "../core/events";
 import { screens, type Screen } from "./screenManager";
+
+// The wipe is DOM animation; a test of where navigation lands covers and uncovers at once.
+vi.mock("../ui/transitions", () => ({
+  playWipe: (opts: { onCover: () => void; onDone: () => void }) => {
+    opts.onCover();
+    opts.onDone();
+  },
+  peekWipeKind: () => "iris",
+}));
 
 function fakeScreen(id: string) {
   const calls: string[] = [];
@@ -102,6 +111,55 @@ describe("screen manager", () => {
     }
     expect(screens.current).toBe("title");
     expect(title.calls[0]).toBe("enter");
+  });
+
+  it("a goto made while startMatch's screens load is not undone by its board goto", async () => {
+    // __SSP__.startMatch loads every deferred screen, then goes to the board.
+    // With main's per-screen chunks that load can finish long after a test's
+    // next goto (CI's pad probe: goto("minigames") 700 ms later): the late
+    // board goto then replaced the menu.
+    const title = fakeScreen("title");
+    const menu = fakeScreen("minigames");
+    const board = fakeScreen("board");
+    screens.register(title.screen);
+    screens.register(menu.screen);
+    let finishLoad: () => void = () => {};
+    screens.setDeferredLoader(
+      () =>
+        new Promise<void>((done) => {
+          finishLoad = () => {
+            screens.register(board.screen);
+            done();
+          };
+        }),
+    );
+    screens.goto("title");
+    screens.gotoAfterLoad("board");
+    screens.goto("minigames");
+    finishLoad();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(board.calls).toEqual([]);
+  });
+
+  it("startMatch during boot still reaches the board once its screens load", async () => {
+    const title = fakeScreen("title");
+    const board = fakeScreen("board");
+    screens.register(title.screen);
+    let finishLoad: () => void = () => {};
+    screens.setDeferredLoader(
+      () =>
+        new Promise<void>((done) => {
+          finishLoad = () => {
+            screens.register(board.screen);
+            done();
+          };
+        }),
+    );
+    screens.gotoAfterLoad("board");
+    screens.bootTo("title");
+    finishLoad();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(board.calls[0]).toBe("enter");
   });
 
   it("emits from: 'none' on the initial boot screen:change event", () => {

@@ -525,7 +525,11 @@ export function installDebugAPI(): void {
       };
     },
     goto(screen: string) {
-      void screens.loadDeferred().then(() => screens.goto(screen));
+      // Go now: the per-screen lazy loader fetches just this screen. Waiting
+      // for all fifteen chunks first could take past a probe's timeout on a
+      // cold dev server. The rest still load behind it.
+      screens.goto(screen);
+      void screens.loadDeferred();
     },
     advance(n = 1) {
       for (let i = 0; i < n; i++) screens.update(1 / 60);
@@ -621,7 +625,7 @@ export function installDebugAPI(): void {
       // replays are byte-identical; plain startMatch still reseeds randomly.
       setOnlineMatch(false);
       startMatch(kinds, names ?? [], 10, match.seed, controllers);
-      void screens.loadDeferred().then(() => screens.goto("board"));
+      screens.gotoAfterLoad("board");
     },
     /** Debug-only: start a match with varied data and jump to finale. */
     endMatch() {
