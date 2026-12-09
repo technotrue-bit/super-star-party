@@ -145,7 +145,7 @@ async function cakeJump(browser, tag, extra) {
   await page.evaluate(() => window.__SSP__.goto("minigame"));
   const t0 = Date.now();
   let phase = "";
-  while (Date.now() - t0 < 120000) {
+  while (Date.now() - t0 < 300000) {
     phase = await page.evaluate(() => window.__SSP__.mgProbe().phase);
     if (phase === "play") break;
     if (phase === "vs-splash") await page.keyboard.press("Space");
@@ -215,9 +215,6 @@ async function perfIdle(browser, base, extra) {
 const browser = await launch();
 const summary = { base: BASE, baseline: BASELINE, ab: {}, turnTime: {}, perf: {}, errors: [] };
 try {
-  // Turn time runs in the background of the captures (game time is frame-exact, so sharing the CPU cannot skew it).
-  const timing = Promise.all(VARIANTS.map(([tag, extra]) => turnTime(browser, tag, extra)));
-
   for (const [tag, extra] of VARIANTS) {
     const board = await boardRun(browser, tag, extra);
     const cake = await cakeJump(browser, tag, extra);
@@ -233,7 +230,9 @@ try {
   }
   check(summary.ab.on.shots.length === 4 && summary.ab.off.shots.length === 4, "A/B: 4 beats captured on and off");
 
-  const [ton, toff] = await timing;
+  // Turn time runs after the captures, both variants side by side: game time is frame-exact, so
+  // sharing the CPU cannot skew it, but it starves the capture pages (a Cake Dash splash never ends).
+  const [ton, toff] = await Promise.all(VARIANTS.map(([tag, extra]) => turnTime(browser, tag, extra)));
   summary.turnTime = { on: ton, off: toff, delta: +(ton.mean - toff.mean).toFixed(3), budget: BUDGET_S };
   summary.errors.push(...ton.errors, ...toff.errors);
   check(ton.turns.length === 3 && toff.turns.length === 3, `turn time: turns 2-4 measured (on ${ton.turns.length}, off ${toff.turns.length})`);
