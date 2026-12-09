@@ -11,7 +11,8 @@
 //      its first turn.
 //   2. Turn time: a 4-CPU match (no autoplay, speed 1, ?fixedstep=1 so game
 //      time is frame-exact). A turn runs announce to announce: turn:start to
-//      the next turn:start, or to minigame:start for the round's last turn.
+//      the next turn:start, or to phase:minigame for the round's last turn
+//      (minigame:start waits on a START MINI GAME press that no CPU makes).
 //      The mean of turns 2-4 with flags on minus off must be <= 0.5 s.
 //   3. Perf: __SSP__.perf() on the idle overview at a fixed game time (fixed
 //      step, SETTLE_FRAMES in: the opening flyover has settled and both builds
@@ -180,8 +181,8 @@ async function turnTime(browser, tag, extra) {
   let marks = [];
   while (Date.now() - t0 < TURN_CAP_MS) {
     await page.waitForTimeout(3000);
-    marks = await page.evaluate(() => window.__SSP__.phaseLog().filter((m) => m.event === "turn:start" || m.event === "minigame:start"));
-    if (marks.filter((m) => m.event === "turn:start").length >= 4 && marks.some((m) => m.event === "minigame:start")) break;
+    marks = await page.evaluate(() => window.__SSP__.phaseLog().filter((m) => m.event === "turn:start" || m.event === "phase:minigame"));
+    if (marks.filter((m) => m.event === "turn:start").length >= 4 && marks.some((m) => m.event === "phase:minigame")) break;
   }
   const starts = marks.filter((m) => m.event === "turn:start");
   const turns = [];
