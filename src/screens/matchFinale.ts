@@ -47,6 +47,9 @@ import { finalResults, decideFinalResults, clearFinalResults, type FinalResults 
 import type { BonusStarKind } from "../game/economy";
 import type { ButtonHandle } from "../ui/button";
 import type { Screen } from "./screenManager";
+import { getProfile, recordMatchCompletion, type MatchRewardSummary } from "../game/profile";
+import { getActiveToybox } from "../game/toybox";
+import { isAutoplay } from "../core/debug";
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -184,7 +187,11 @@ function injectStyles(): void {
 .ssp-fin-row.first .ssp-fin-row__stars { color: ${palette.ink}; text-shadow: none; }
 .ssp-fin-row__coins { font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ssp-fin-btns { display: flex; gap: 10px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
-.ssp-fin-btns .ssp-btn { flex: 1 1 140px; max-width: 200px; }
+.ssp-fin-btns .ssp-btn { flex: 1 1 120px; max-width: 185px; }
+.ssp-fin-rewards { margin-top: 10px; padding: 8px 10px; border-radius: 14px; border: 3px solid ${palette.ink}; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+.ssp-fin-rewards__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: ${palette.ink}; font-variant-numeric: tabular-nums; }
+.ssp-fin-rewards__tickets { color: ${palette.candyDeep}; }
+.ssp-fin-rewards__stickers { font-size: 12px; font-weight: 600; color: ${palette.inkSoft}; }
 `;
   document.head.appendChild(s);
 }
@@ -276,6 +283,7 @@ class FinaleScreen implements Screen {
 
   private _rng: RNG = mulberry32(0xf1a1e);
   private _results: FinalResults = { ranking: [], bonuses: [], stats: [] };
+  private _rewardSummary: MatchRewardSummary | null = null;
   private _seats: Seat[] = [];
   private _beats: Beat[] = [];
   private _bi = 0;
@@ -376,6 +384,22 @@ class FinaleScreen implements Screen {
     // already. Reaching the finale any other way (debug goto) decides them
     // here, once.
     this._results = finalResults() ?? decideFinalResults();
+    this._rewardSummary = null;
+    if (!isAutoplay() && this._results.ranking.length > 0) {
+      const localIdx = match.players.findIndex((p) => p.controller === "local");
+      const targetPid = localIdx >= 0 ? match.players[localIdx].id : this._results.ranking[0].playerId;
+      const placeIdx = this._results.ranking.findIndex((r) => r.playerId === targetPid);
+      const entry = this._results.ranking[placeIdx >= 0 ? placeIdx : 0];
+      if (entry) {
+        this._rewardSummary = recordMatchCompletion({
+          boardId: match.boardId,
+          won: placeIdx === 0,
+          stars: entry.stars,
+          coins: entry.coins,
+          usedToybox: getActiveToybox().isToyboxMatch,
+        });
+      }
+    }
     markMatchFinished({
       board: match.boardId,
       mode: onlineMatch() ? "friends" : "solo",
@@ -670,9 +694,11 @@ class FinaleScreen implements Screen {
     const ranking = this._results.ranking;
     const ids = match.players.map((p) => p.id).filter((id) => ranking.some((r) => r.playerId === id));
     const n = ids.length;
+    const equippedHat = getProfile().equipped.hatId;
     ids.forEach((pid, i) => {
       const p = match.players[pid];
       const ch = createCharacter(p?.kind ?? "pip");
+      if (p?.controller === "local") ch.setHat(equippedHat);
       ch.group.position.set((i - (n - 1) / 2) * this._spacing, 0, 0);
       ch.setFacing(0);
       ch.anim.idle();
@@ -1504,27 +1530,56 @@ class FinaleScreen implements Screen {
       row.append(place, who, stars, coins);
       card.appendChild(row);
     });
+    if (this._rewardSummary) {
+      const rw = document.createElement("div");
+      rw.className = "ssp-fin-rewards";
+      const rwTop = document.createElement("div");
+      rwTop.className = "ssp-fin-rewards__top";
+      const tk = document.createElement("span");
+      tk.className = "ssp-fin-rewards__tickets";
+      tk.textContent = `+${this._rewardSummary.ticketsEarned} Star Tickets`;
+      const rk = document.createElement("span");
+      rk.textContent = `Rank ${this._rewardSummary.newRank} · Board Grade ${this._rewardSummary.boardGrade}`;
+      rwTop.append(tk, rk);
+      rw.appendChild(rwTop);
+      if (this._rewardSummary.unlockedStickers.length > 0) {
+        const stEl = document.createElement("div");
+        stEl.className = "ssp-fin-rewards__stickers";
+        stEl.textContent = `New Stickers: ${this._rewardSummary.unlockedStickers.map((s) => `${s.icon} ${s.title}`).join(" · ")}`;
+        rw.appendChild(stEl);
+      }
+      card.appendChild(rw);
+    }
+
     const btns = document.createElement("div");
     btns.className = "ssp-fin-btns";
     const play = ui.button({
       label: "PLAY AGAIN",
       kind: "gold",
-      size: "lg",
+      size: "md",
       sound: null,
       ariaLabel: "Play again: a new match with the same players",
       onClick: () => this._playAgain(),
     });
+    const club = ui.button({
+      label: "PARTY CLUB",
+      kind: "primary",
+      size: "md",
+      sound: null,
+      ariaLabel: "Visit Party Club to spend Star Tickets",
+      onClick: () => this._goClub(),
+    });
     const menu = ui.button({
       label: "MAIN MENU",
-      kind: "primary",
-      size: "lg",
+      kind: "ghost",
+      size: "md",
       sound: null,
       ariaLabel: "Back to the main menu",
       onClick: () => this._goTitle(),
     });
-    btns.append(play.el, menu.el);
+    btns.append(play.el, club.el, menu.el);
     card.appendChild(btns);
-    this._buttons = [play, menu];
+    this._buttons = [play, club, menu];
     dom.appendChild(card);
     void card.offsetWidth;
     card.classList.add("on");
@@ -1627,12 +1682,15 @@ class FinaleScreen implements Screen {
     }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Tab") {
       e.preventDefault();
-      this._highlighted = this._highlighted === 0 ? 1 : 0;
+      const total = Math.max(1, this._buttons.length);
+      const step = e.key === "ArrowLeft" ? -1 : 1;
+      this._highlighted = (this._highlighted + step + total) % total;
       this._applyHighlight();
       audio.sfx.play("pop");
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (this._highlighted === 0) this._playAgain();
+      else if (this._highlighted === 1) this._goClub();
       else this._goTitle();
     } else if (e.key === "Escape") {
       this._goTitle();
@@ -1663,6 +1721,14 @@ class FinaleScreen implements Screen {
     this._leaveRoom();
     startMatch(kinds, names, turns);
     screens.goto("board");
+  }
+
+  private _goClub(): void {
+    if (this._leaving) return;
+    this._leaving = true;
+    audio.sfx.play("pop");
+    this._leaveRoom();
+    screens.goto("club");
   }
 
   private _goTitle(): void {

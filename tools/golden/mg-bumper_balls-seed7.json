@@ -37,177 +37,177 @@
     {
       "tick": 0,
       "sim": "5f3b7ad7",
-      "scene": "ccfa490e"
+      "scene": "a84d600e"
     },
     {
       "tick": 30,
       "sim": "07062a2b",
-      "scene": "14575dd3"
+      "scene": "b3d0b72f"
     },
     {
       "tick": 60,
       "sim": "e5ecea17",
-      "scene": "f477380e"
+      "scene": "c2bfa7b0"
     },
     {
       "tick": 90,
       "sim": "1b51b131",
-      "scene": "1e09faa9"
+      "scene": "e9c7d881"
     },
     {
       "tick": 120,
       "sim": "dfc87ffa",
-      "scene": "faaed3ef"
+      "scene": "94e2c187"
     },
     {
       "tick": 150,
       "sim": "03335bde",
-      "scene": "d1d88dfe"
+      "scene": "33fe60ae"
     },
     {
       "tick": 180,
       "sim": "75b8b21d",
-      "scene": "83a95b88"
+      "scene": "70069756"
     },
     {
       "tick": 210,
       "sim": "ea567f12",
-      "scene": "24985b70"
+      "scene": "d06b6acc"
     },
     {
       "tick": 240,
       "sim": "bc1d14af",
-      "scene": "d5ded046"
+      "scene": "ce794294"
     },
     {
       "tick": 270,
       "sim": "50b27269",
-      "scene": "e01a7d53"
+      "scene": "9ffa0f1b"
     },
     {
       "tick": 300,
       "sim": "8f628a2f",
-      "scene": "285724e9"
+      "scene": "d0bc2411"
     },
     {
       "tick": 330,
       "sim": "59b93d56",
-      "scene": "80aab16a"
+      "scene": "a8fbd774"
     },
     {
       "tick": 360,
       "sim": "6bdaa39c",
-      "scene": "412fdf4f"
+      "scene": "afa96ee9"
     },
     {
       "tick": 390,
       "sim": "92d600be",
-      "scene": "97e80ff9"
+      "scene": "252e8645"
     },
     {
       "tick": 420,
       "sim": "9b5c563c",
-      "scene": "d80893a1"
+      "scene": "d4f7b849"
     },
     {
       "tick": 450,
       "sim": "fd583d07",
-      "scene": "09cbadd4"
+      "scene": "5db11544"
     },
     {
       "tick": 480,
       "sim": "bf3e9327",
-      "scene": "4fb5014a"
+      "scene": "f7b0f632"
     },
     {
       "tick": 510,
       "sim": "c27d81d4",
-      "scene": "b4121c01"
+      "scene": "156fc339"
     },
     {
       "tick": 540,
       "sim": "c4ba890c",
-      "scene": "681a5192"
+      "scene": "036e1a84"
     },
     {
       "tick": 570,
       "sim": "b0676fd5",
-      "scene": "c6c24561"
+      "scene": "075ace1d"
     },
     {
       "tick": 600,
       "sim": "8387f52b",
-      "scene": "708cba3e"
+      "scene": "07c8684e"
     },
     {
       "tick": 630,
       "sim": "4c054fa4",
-      "scene": "b8464bf9"
+      "scene": "8d0e4327"
     },
     {
       "tick": 660,
       "sim": "74827c2a",
-      "scene": "e9c7ed4d"
+      "scene": "bfba5da5"
     },
     {
       "tick": 690,
       "sim": "493a193c",
-      "scene": "ec6df9ba"
+      "scene": "eb199d7c"
     },
     {
       "tick": 720,
       "sim": "c552f4fb",
-      "scene": "dc215ba2"
+      "scene": "f0b1dbe0"
     },
     {
       "tick": 750,
       "sim": "531b89b2",
-      "scene": "1ae8faa8"
+      "scene": "86e76d86"
     },
     {
       "tick": 780,
       "sim": "35a12890",
-      "scene": "2852e575"
+      "scene": "e080b95d"
     },
     {
       "tick": 810,
       "sim": "97406d7d",
-      "scene": "8b6d9c30"
+      "scene": "e21cb0ae"
     },
     {
       "tick": 840,
       "sim": "82addfb0",
-      "scene": "21115b28"
+      "scene": "10a7954c"
     },
     {
       "tick": 870,
       "sim": "27fcacb9",
-      "scene": "3caffe4d"
+      "scene": "6ad1bbe7"
     },
     {
       "tick": 900,
       "sim": "4cfd3c2a",
-      "scene": "d478cf1f"
+      "scene": "86d08495"
     },
     {
       "tick": 930,
       "sim": "fce02e7d",
-      "scene": "d4570f64"
+      "scene": "1ecfed84"
     },
     {
       "tick": 960,
       "sim": "2c7ef9d4",
-      "scene": "20191f6f"
+      "scene": "68547acb"
     },
     {
       "tick": 990,
       "sim": "ceb8d3a4",
-      "scene": "f57d052c"
+      "scene": "fc8499da"
     },
     {
       "tick": 1000,
       "sim": "7cb41ce6",
-      "scene": "38971868"
+      "scene": "1adfdb9c"
     }
   ],
   "result": {
@@ -228,7 +228,7 @@
       "3": "OUT"
     },
     "simHash": "7cb41ce6",
-    "sceneHash": "38971868",
+    "sceneHash": "1adfdb9c",
     "rngDraws": 293
   },
   "events": {
@@ -251,7 +251,7 @@
   },
   "audit": {
     "mathRandom": {
-      "three/three.core.js": 5616,
+      "three/three.core.js": 5672,
       "src/ui/confetti.ts": 630
     },
     "perfNow": {

@@ -65,14 +65,12 @@ const CROWD_COOLDOWN = 0.35; /* min seconds between crowd SFX */
 
 /* Finish staging */
 const POST_GAME_TIME = 2.0; /* win ceremony (s): must outlast the 2.2s banner so the celebration plays BEFORE the results card */
-const VIGNETTE_DARKNESS = 0.62;
 
 /* --- Escalation: readable-in-pixels staging (presentation only, NO rng) --- */
 /* Vignette: a noticeable stage-lighting darkening. ~0.36 at rest, climbs to a
  * clear pulse at surge peak and endgame. Radial gradient keeps the centre
  * court bright so it never washes out — only the edges stage-darken. */
 const VIGNETTE_BASE = 0.36;        /* clearly visible even at rest (was 0.168) */
-const VIGNETTE_SURGE_PEAK = 0.68;  /* peak during a POWER SURGE */
 const VIGNETTE_ENDGAME = 0.58;     /* ceremony climax */
 const VIGNETTE_TENSION = 0.22;     /* +darkness as the crate nears a goal line */
 const VIGNETTE_MAX = 0.85;         /* hard ceiling so court stays readable */
@@ -800,6 +798,7 @@ function updateVisuals(st: PushOfWarState, dt: number): void {
 }
 
 let round: PushOfWarState | null = null;
+let vsHighlightTimer: number | null = null;
 
 /* ------------------------------------------------------------------ */
 /*  Audio escalation — music intensity + crowd reacts to the fight     */
@@ -1018,7 +1017,9 @@ const pushOfWar: Minigame = {
     }
 
     /* Re-mark the VS splash: highlight the SOLO player, not P0 */
-    setTimeout(() => {
+    if (vsHighlightTimer !== null) window.clearTimeout(vsHighlightTimer);
+    vsHighlightTimer = window.setTimeout(() => {
+      vsHighlightTimer = null;
       const pips = document.querySelectorAll(".ssp-vs-player");
       if (pips.length === 4) {
         (pips[0] as HTMLElement).classList.remove("ssp-vs-player--highlight");
@@ -1116,6 +1117,10 @@ const pushOfWar: Minigame = {
   },
 
   teardown() {
+    if (vsHighlightTimer !== null) {
+      window.clearTimeout(vsHighlightTimer);
+      vsHighlightTimer = null;
+    }
     const st = round;
     if (!st) return;
     st.rail?.dispose();

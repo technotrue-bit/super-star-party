@@ -54,16 +54,16 @@ export function characterPortrait(key: string): string | null {
  * Give the portraits the game renderer and draw them one hero per idle
  * moment, so no frame carries more than one small offscreen render.
  */
-export function warmPortraits(renderer: THREE.WebGLRenderer): void {
+export function warmPortraits(renderer: THREE.WebGLRenderer, initialDelayMs = 1500): void {
   host = renderer;
   if (typeof window === "undefined") return;
-  const idle = (fn: () => void): void => {
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
-      .requestIdleCallback;
-    // A short timeout: a slow device that is never idle still finishes the
-    // eight portraits within a couple of seconds on the title screen.
-    if (ric) ric(fn, { timeout: 250 });
-    else window.setTimeout(fn, 120);
+  const idle = (fn: () => void, delayMs = 280): void => {
+    window.setTimeout(() => {
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
+        .requestIdleCallback;
+      if (ric) ric(fn, { timeout: 600 });
+      else fn();
+    }, delayMs);
   };
   const step = (): void => {
     if (failed) return;
@@ -73,9 +73,9 @@ export function warmPortraits(renderer: THREE.WebGLRenderer): void {
       return;
     }
     renderOne(next);
-    idle(step);
+    idle(step, 280);
   };
-  idle(step);
+  idle(step, initialDelayMs);
 }
 
 function setup(): boolean {
@@ -89,16 +89,16 @@ function setup(): boolean {
   // An sRGB target: WebGL2 encodes on write, so the pixels read back are
   // already display colors (a linear target would need a per-pixel gamma).
   const target = new THREE.WebGLRenderTarget(px, px, { colorSpace: THREE.SRGBColorSpace });
-  // The game world's lights, plus a soft front fill: at 48px a face lit
-  // only from above reads darker than the colored circle behind it.
+  // Calibrated Golden Afternoon 3-point portrait rig so HUD portraits look
+  // plush, warm, and dimensional without blown-out highlights.
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x2b1d4e, 1.1));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.position.set(3, 7, 9);
+  scene.add(new THREE.HemisphereLight(0xa4c8fa, 0x5c3e58, 0.65));
+  const key = new THREE.DirectionalLight(0xffe4b8, 1.25);
+  key.position.set(4.5, 7.5, 9.0);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.7);
-  fill.position.set(-2, 1, 10);
-  scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffd0a8, 0.42);
+  rim.position.set(-5.0, 3.5, -6.5);
+  scene.add(rim);
   const big = document.createElement("canvas");
   big.width = px;
   big.height = px;

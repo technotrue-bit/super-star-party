@@ -1,6 +1,7 @@
 /**
  * Full-map look. Opens over the live board camera so the player can drag
- * (or mouse-drag) around the whole fairground, then hands the camera back.
+ * (or mouse-drag) around the whole board with smooth damped inertia, then
+ * smoothly hands the camera pose back to the board camera director.
  */
 import * as THREE from "three";
 import { palette } from "@ssp/shared/palette";
@@ -10,6 +11,10 @@ export interface MapLook {
   open(): void;
   close(): void;
   isOpen(): boolean;
+  /** Advance smooth map glide & drag inertia while open. */
+  update(dt: number): void;
+  /** Current map look target (used by the board camera to glide back smoothly on close). */
+  getLookTarget(): THREE.Vector3;
   /** True while the player is dragging, so the board camera should not fight. */
   holding(): boolean;
   destroy(): void;
@@ -95,6 +100,8 @@ export function createMapLook(opts: {
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minY + b.maxY) / 2;
   const span = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+  let targetPanX = 0;
+  let targetPanZ = 0;
   let panX = 0;
   let panZ = 0;
   let dragging = false;
@@ -102,27 +109,44 @@ export function createMapLook(opts: {
   let lastY = 0;
   let pointerId: number | null = null;
   let opened = false;
-  const saved = {
-    pos: new THREE.Vector3(),
-    quat: new THREE.Quaternion(),
-    fov: 45,
-    near: 0.1,
-  };
+  let openT = 0;
+  const openStartPos = new THREE.Vector3();
+  const openStartLook = new THREE.Vector3();
+  let openStartFov = 45;
+  const curLook = new THREE.Vector3(cx, 0, cz);
+  const goalPos = new THREE.Vector3();
+  const goalLook = new THREE.Vector3();
 
-  const apply = (): void => {
-    const cam = opts.camera;
+  const computeGoal = (): { dist: number } => {
     const { w, h } = viewportSize();
     const aspect = w / Math.max(1, h);
     const dist = span * (aspect < 1 ? 1.55 : 1.15);
-    cam.fov = 48;
+    goalPos.set(cx + panX, dist * 0.9, cz + dist * 0.44 + panZ);
+    goalLook.set(cx + panX, 0, cz + panZ);
+    return { dist };
+  };
+
+  const applyCamera = (dt: number): void => {
+    const cam = opts.camera;
+    const { w, h } = viewportSize();
+    const aspect = w / Math.max(1, h);
+
+    // Silky damped drag inertia
+    const damp = 1 - Math.exp(-Math.max(0.001, dt) * 14);
+    panX += (targetPanX - panX) * damp;
+    panZ += (targetPanZ - panZ) * damp;
+
+    const { dist } = computeGoal();
+    openT = Math.min(1, openT + dt / 0.42);
+    const u = openT * openT * openT * (openT * (openT * 6 - 15) + 10);
+
+    cam.position.lerpVectors(openStartPos, goalPos, u);
+    curLook.lerpVectors(openStartLook, goalLook, u);
+    cam.fov = THREE.MathUtils.lerp(openStartFov, 48, u);
     cam.aspect = aspect;
-    // Pulled far back, the 0.1 close-up near plane leaves too little depth
-    // precision to keep the sandy lanes from bleeding through the space
-    // disks; nothing on the board is anywhere near a fifth of the way out.
-    cam.near = Math.max(0.1, dist * 0.2);
+    cam.near = Math.max(0.1, cam.position.distanceTo(curLook) * 0.16);
     cam.updateProjectionMatrix();
-    cam.position.set(cx + panX, dist * 0.92, cz + dist * 0.42 + panZ);
-    cam.lookAt(cx + panX, 0, cz + panZ);
+    cam.lookAt(curLook);
   };
 
   const onDown = (e: PointerEvent): void => {
@@ -138,14 +162,13 @@ export function createMapLook(opts: {
     if (!dragging || e.pointerId !== pointerId) return;
     const { w } = viewportSize();
     const scale = span / Math.max(240, w);
-    panX -= (e.clientX - lastX) * scale;
-    panZ -= (e.clientY - lastY) * scale;
+    targetPanX -= (e.clientX - lastX) * scale;
+    targetPanZ -= (e.clientY - lastY) * scale;
     const limit = span * 0.45;
-    panX = Math.max(-limit, Math.min(limit, panX));
-    panZ = Math.max(-limit, Math.min(limit, panZ));
+    targetPanX = Math.max(-limit, Math.min(limit, targetPanX));
+    targetPanZ = Math.max(-limit, Math.min(limit, targetPanZ));
     lastX = e.clientX;
     lastY = e.clientY;
-    apply();
   };
   const onUp = (e: PointerEvent): void => {
     if (e.pointerId !== pointerId) return;
@@ -164,15 +187,20 @@ export function createMapLook(opts: {
     open(): void {
       if (opened) return;
       opened = true;
+      targetPanX = 0;
+      targetPanZ = 0;
       panX = 0;
       panZ = 0;
-      saved.pos.copy(opts.camera.position);
-      saved.quat.copy(opts.camera.quaternion);
-      saved.fov = opts.camera.fov;
-      saved.near = opts.camera.near;
+      openT = 0;
+      openStartPos.copy(opts.camera.position);
+      const fwd = new THREE.Vector3();
+      opts.camera.getWorldDirection(fwd);
+      openStartLook.copy(opts.camera.position).addScaledVector(fwd, 18);
+      openStartFov = opts.camera.fov;
+      curLook.copy(openStartLook);
       root.style.display = "block";
       document.body.classList.add("ssp-maplook-on");
-      apply();
+      applyCamera(1 / 60);
       opts.onChange?.(true);
     },
     close(): void {
@@ -181,12 +209,15 @@ export function createMapLook(opts: {
       dragging = false;
       root.style.display = "none";
       document.body.classList.remove("ssp-maplook-on");
-      opts.camera.position.copy(saved.pos);
-      opts.camera.quaternion.copy(saved.quat);
-      opts.camera.fov = saved.fov;
-      opts.camera.near = saved.near;
-      opts.camera.updateProjectionMatrix();
+      // Let the BoardCameraDirector glide smoothly back from the current map vantage
       opts.onChange?.(false);
+    },
+    update(dt: number): void {
+      if (!opened) return;
+      applyCamera(Math.min(0.05, Math.max(0.001, dt)));
+    },
+    getLookTarget(): THREE.Vector3 {
+      return curLook;
     },
     isOpen: () => opened,
     holding: () => dragging,

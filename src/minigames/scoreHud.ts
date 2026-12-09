@@ -111,6 +111,7 @@ export function createScoreHud(players: ScoreHudPlayer[]): ScoreHud {
 
   const values = new Map<number, number | string>();
   const chips = new Map<number, { chip: HTMLDivElement; score: HTMLSpanElement; tag: HTMLSpanElement }>();
+  const bumpTimers = new Map<number, number>();
   let unit = "";
   let on = false;
 
@@ -154,10 +155,16 @@ export function createScoreHud(players: ScoreHudPlayer[]): ScoreHud {
       c.score.textContent = text;
       // A little bump when a number goes up.
       if (typeof value === "number" && typeof prev === "number" && value > prev) {
+        const oldTimer = bumpTimers.get(id);
+        if (oldTimer !== undefined) window.clearTimeout(oldTimer);
         c.chip.classList.remove("ssp-mg-hud__chip--bump");
         void c.chip.offsetWidth;
         c.chip.classList.add("ssp-mg-hud__chip--bump");
-        window.setTimeout(() => c.chip.classList.remove("ssp-mg-hud__chip--bump"), 130);
+        const tid = window.setTimeout(() => {
+          bumpTimers.delete(id);
+          c.chip.classList.remove("ssp-mg-hud__chip--bump");
+        }, 130);
+        bumpTimers.set(id, tid);
       }
     },
     tag(id, text) {
@@ -192,6 +199,8 @@ export function createScoreHud(players: ScoreHudPlayer[]): ScoreHud {
       root.style.visibility = "hidden";
     },
     destroy() {
+      for (const tid of bumpTimers.values()) window.clearTimeout(tid);
+      bumpTimers.clear();
       root.remove();
       document.body.classList.remove("ssp-mg-hud-on");
     },

@@ -26,6 +26,8 @@ import { titleOrbitNear, titleOrbitPose, type OrbitPose } from "../board/titleOr
 import { getMusicGain, setMusicGain, getSfxGain, setSfxGain } from "../ui/sound";
 import { mountPackPicker } from "../ui/packPicker";
 import { setOnlineMatch } from "../net/mode";
+import { surfaceState } from "../render/graphicsState";
+import { applyStageLighting } from "../render/lightingDirector";
 import type { Screen } from "./screenManager";
 
 /* ------------------------------------------------------------------ */
@@ -305,8 +307,9 @@ const LS_SPEED = "ssp.speed";
 interface TitleState {
   _board?: BoardScene;
   _orbit?: OrbitPose;
-  /** Camera near plane before the title raised it for the far orbit. */
+  /** Camera near/far planes before the title adjusted them for the scenic orbit. */
   _savedNear?: number;
+  _savedFar?: number;
   _confettiTimer?: number;
   _t?: number;
   _onKeyDown?: (e: KeyboardEvent) => void;
@@ -349,11 +352,13 @@ const titleImpl: TitleState & Screen = {
     // Snapshot existing scene children so exit() only sweeps what we add.
     this._existing = new Set(world.scene?.children ?? []);
 
-    // ---- backdrop: the first board, seen from a slow overhead orbit ----
-    this._board = buildBoardScene(fizzyFairground);
+    // ---- backdrop: the first board, seen from a graceful scenic orbit ----
+    applyStageLighting("board", surfaceState.lightingMood, world.scene, world.renderer);
+    this._board = buildBoardScene(fizzyFairground, { fastBackdrop: true });
     const cam = world.camera!;
     cam.fov = 45;
     this._savedNear = cam.near;
+    this._savedFar = cam.far;
     cam.updateProjectionMatrix();
     this._orbit = undefined;
     this._placeCamera();
@@ -399,6 +404,19 @@ const titleImpl: TitleState & Screen = {
     });
     playBtn.el.classList.add("ssp-title-btn");
 
+    const clubBtn = ui.button({
+      label: "PARTY CLUB",
+      kind: "primary",
+      size: "lg",
+      onClick: () => {
+        audio.sfx.play("pop");
+        screens.goto("club");
+      },
+      sound: "pop",
+      ariaLabel: "Party Club — Style Locker, Sticker Album, and Photo Vault",
+    });
+    clubBtn.el.classList.add("ssp-title-btn");
+
     const friendsBtn = ui.button({
       label: "WITH FRIENDS",
       kind: "primary",
@@ -420,6 +438,19 @@ const titleImpl: TitleState & Screen = {
     });
     howBtn.el.classList.add("ssp-title-btn");
 
+    const labBtn = ui.button({
+      label: "GRAPHICS LAB",
+      kind: "primary",
+      size: "lg",
+      onClick: () => {
+        audio.sfx.play("pop");
+        screens.goto("lab");
+      },
+      sound: "pop",
+      ariaLabel: "Graphics Lab — Materials, Surfaces, and Cinematic Camera Studio",
+    });
+    labBtn.el.classList.add("ssp-title-btn");
+
     const setBtn = ui.button({
       label: "SETTINGS",
       kind: "ghost",
@@ -430,7 +461,7 @@ const titleImpl: TitleState & Screen = {
     });
     setBtn.el.classList.add("ssp-title-btn");
 
-    this._buttons = [playBtn, friendsBtn, howBtn, setBtn];
+    this._buttons = [playBtn, clubBtn, friendsBtn, howBtn, labBtn, setBtn];
     for (const b of this._buttons) menu.appendChild(b.el);
     stage.appendChild(menu);
 
@@ -522,20 +553,20 @@ const titleImpl: TitleState & Screen = {
     }, 2400);
   },
 
-  /* ---- camera: slow overhead orbit (dt-driven, presentation only) ---- */
+  /* ---- camera: graceful scenic island orbit (dt-driven, presentation only) ---- */
   _placeCamera() {
     const cam = world.camera;
     if (!cam) return;
     this._orbit = titleOrbitPose(fizzyFairground, this._t ?? 0, cam.aspect, cam.fov, this._orbit);
     cam.position.copy(this._orbit.pos);
     cam.lookAt(this._orbit.look);
-    // The orbit sits 100+ units out. With the game's close-up near plane
-    // (0.1) a 24-bit depth buffer can't tell the sandy lanes from the space
-    // disks a few hundredths above them, so the path bleeds through the disks.
-    // Nothing is closer than a quarter of that distance, so pull near out.
+    // Keep depth precision crisp between lanes & disks, and ensure the sky dome
+    // (radius 300) never clips on the far horizon from the lower scenic angle.
     const near = titleOrbitNear(this._orbit);
-    if (Math.abs(cam.near - near) > 1e-3) {
+    const far = Math.max(540, this._orbit.pos.distanceTo(this._orbit.look) + 360);
+    if (Math.abs(cam.near - near) > 1e-3 || Math.abs(cam.far - far) > 1) {
       cam.near = near;
+      cam.far = far;
       cam.updateProjectionMatrix();
     }
   },
@@ -797,11 +828,13 @@ const titleImpl: TitleState & Screen = {
     if (cam) {
       cam.position.set(0, 2.6, 7.5);
       cam.lookAt(0, 1, 0);
-      // Give the close-up screens back their near plane.
+      // Give the close-up screens back their near & far planes.
       cam.near = this._savedNear ?? 0.1;
+      cam.far = this._savedFar ?? 400;
       cam.updateProjectionMatrix();
     }
     this._savedNear = undefined;
+    this._savedFar = undefined;
     this._stage?.remove();
     this._stage = undefined;
     this._buttons = undefined;

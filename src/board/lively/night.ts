@@ -16,6 +16,8 @@ import * as THREE from "three";
 import { settings, prefersReducedMotion } from "../../config/settings";
 import { palette } from "@ssp/shared/palette";
 import { blankTimeOfDay, sampleTimeOfDay, timeOfDay, FOG_OFF_FAR, type TimeOfDay } from "./timeOfDay";
+import { subscribeGraphics, surfaceState } from "../../render/graphicsState";
+import { resolveEffectiveLighting, type LightingStage } from "../../render/lightingDirector";
 import type { Fireworks } from "./fireworks";
 
 export interface NightHost {
@@ -38,11 +40,17 @@ export interface NightHost {
    * carnival (the cruise ship's overview). Default 1.
    */
   fogScale?: number;
+  /** Venue lighting stage profile (e.g. outdoor board vs cozy indoor mall). */
+  stage?: LightingStage;
 }
 
 export interface Night {
   /** Feed the live turn; the look eases toward its target. */
   setTurn(turn: number, totalTurns: number): void;
+  /** Override time-of-day lighting (for Photo Mode or Toybox time-of-day lock). */
+  setLightingOverride(mode: "live" | "day" | "dusk" | "night"): void;
+  /** Current eased lampGlow intensity (0 = day, 1 = night). */
+  lampGlow(): number;
   update(dt: number): void;
   /** Restore the scene rig and free everything. */
   dispose(): void;
@@ -149,8 +157,11 @@ function findLight<T extends THREE.Light>(scene: THREE.Scene, name: string, type
 export function createNight(host: NightHost): Night {
   const scene = host.scene;
   const fogScale = host.fogScale ?? 1;
+  const stage: LightingStage = host.stage ?? "board";
   const hemi = findLight(scene, "world:hemi", THREE.HemisphereLight);
   const key = findLight(scene, "world:key", THREE.DirectionalLight);
+  const rimNamed = scene.getObjectByName("world:rim");
+  const rim = rimNamed instanceof THREE.DirectionalLight ? rimNamed : null;
 
   // ---- snapshot everything this touches on the shared scene ---------------------------
   const saved = {
@@ -161,6 +172,10 @@ export function createNight(host: NightHost): Night {
     hemiIntensity: hemi ? hemi.intensity : 0,
     keyColor: key ? key.color.clone() : null,
     keyIntensity: key ? key.intensity : 0,
+    keyPos: key ? key.position.clone() : null,
+    rimColor: rim ? rim.color.clone() : null,
+    rimIntensity: rim ? rim.intensity : 0,
+    rimPos: rim ? rim.position.clone() : null,
   };
   const bg = new THREE.Color();
   const fog = new THREE.Fog(palette.nightSky, FOG_OFF_FAR, FOG_OFF_FAR * 2);
@@ -202,7 +217,7 @@ export function createNight(host: NightHost): Night {
   host.root.add(bulbs);
 
   // ---- state ---------------------------------------------------------------------------
-  let target: TimeOfDay = timeOfDay(1, 1);
+  let target: TimeOfDay = timeOfDay(1, 1, surfaceState.lightingMood, stage);
   let snapped = false;
   let progress = 0;
   const cur = blankTimeOfDay();
@@ -214,9 +229,19 @@ export function createNight(host: NightHost): Night {
   let disposed = false;
   let lastTurn = 1;
   let lastTotal = 1;
+  let lightOverride: "live" | "day" | "dusk" | "night" = "live";
+
+  const targetProgressFor = (): number => {
+    if (lightOverride === "day") return 0;
+    if (lightOverride === "dusk") return 0.56;
+    if (lightOverride === "night") return 1;
+    return target.progress;
+  };
 
   const apply = (): void => {
-    sampleTimeOfDay(progress, cur);
+    const mood = surfaceState.lightingMood;
+    const eff = resolveEffectiveLighting(mood, stage);
+    sampleTimeOfDay(progress, cur, mood, stage);
     if (hemi) {
       hemi.color.setHex(cur.hemiSky);
       hemi.groundColor.setHex(cur.hemiGround);
@@ -225,6 +250,18 @@ export function createNight(host: NightHost): Night {
     if (key) {
       key.color.setHex(cur.keyColor);
       key.intensity = cur.keyIntensity;
+      // Gently lower the sun elevation as dusk arrives while anchoring on the mood's afternoon angle
+      const duskDrop = Math.min(1, progress * 1.4);
+      key.position.set(
+        eff.keyPosition[0],
+        Math.max(5.5, eff.keyPosition[1] - duskDrop * 2.4),
+        eff.keyPosition[2],
+      );
+    }
+    if (rim) {
+      rim.color.setHex(cur.rimColor);
+      rim.intensity = cur.rimIntensity;
+      rim.position.set(eff.rimPosition[0], eff.rimPosition[1], eff.rimPosition[2]);
     }
     scene.background = bg.setHex(cur.sky);
     host.sky?.(cur.skyTop, cur.skyHorizon);
@@ -252,6 +289,10 @@ export function createNight(host: NightHost): Night {
     bulbMat.opacity = Math.min(1, g * 1.2);
   };
 
+  const unsubMood = subscribeGraphics(() => {
+    if (!disposed && snapped) apply();
+  });
+
   const night: Night = {
     setTurn(turn: number, totalTurns: number): void {
       if (disposed) return;
@@ -259,22 +300,35 @@ export function createNight(host: NightHost): Night {
       if (snapped && t === lastTurn && totalTurns === lastTotal) return;
       lastTurn = t;
       lastTotal = totalTurns;
-      target = timeOfDay(t, totalTurns);
+      target = timeOfDay(t, totalTurns, surfaceState.lightingMood, stage);
       if (!snapped) {
         // Board entry (match start, or back from a minigame at night): no fade from day.
         snapped = true;
-        progress = target.progress;
+        progress = targetProgressFor();
         apply();
       }
+    },
+
+    setLightingOverride(mode: "live" | "day" | "dusk" | "night"): void {
+      if (disposed) return;
+      lightOverride = mode;
+      progress = targetProgressFor();
+      snapped = true;
+      apply();
+    },
+
+    lampGlow(): number {
+      return cur.lampGlow;
     },
 
     update(dt: number): void {
       if (disposed || !snapped) return;
       const reduced = prefersReducedMotion();
-      if (progress !== target.progress) {
+      const goal = targetProgressFor();
+      if (progress !== goal) {
         const k = reduced ? 1 : 1 - Math.exp(-dt / L.nightTween);
-        progress += (target.progress - progress) * k;
-        if (Math.abs(target.progress - progress) < 1e-4) progress = target.progress;
+        progress += (goal - progress) * k;
+        if (Math.abs(goal - progress) < 1e-4) progress = goal;
         apply();
       }
 
@@ -323,6 +377,7 @@ export function createNight(host: NightHost): Night {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      unsubMood();
       // Put the shared rig back exactly as it was found.
       if (hemi && saved.hemiColor && saved.hemiGround) {
         hemi.color.copy(saved.hemiColor);
@@ -332,6 +387,12 @@ export function createNight(host: NightHost): Night {
       if (key && saved.keyColor) {
         key.color.copy(saved.keyColor);
         key.intensity = saved.keyIntensity;
+        if (saved.keyPos) key.position.copy(saved.keyPos);
+      }
+      if (rim && saved.rimColor) {
+        rim.color.copy(saved.rimColor);
+        rim.intensity = saved.rimIntensity;
+        if (saved.rimPos) rim.position.copy(saved.rimPos);
       }
       scene.background = saved.background;
       scene.fog = saved.fog;

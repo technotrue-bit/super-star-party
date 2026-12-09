@@ -36,6 +36,4 @@ export const MINIGAME_MODULES: Array<() => Promise<Minigame>> = [
   () => import("./chalk_trails/index").then((m) => m.loadChalkTrails()),
   // ---- v1.0 Update (2v2 tournament) ----
   () => import("./tic_tac_toe/index").then((m) => m.loadTicTacToe()),
-  // ---- Hidden test rigs (never in the menu or the roulette) ----
-  () => import("./control_lab/index").then((m) => m.loadControlLab()),
 ];

@@ -12,17 +12,20 @@ import type { BoardDef } from "./boardData";
 import type { SpaceType, StampKind } from "../core/game";
 import { STAMP_LABEL } from "../core/game";
 import { settings } from "../config/settings";
+import { BOARD_SECRETS } from "./lively/boardSecrets";
 
 /** Where the camera looks for a stop. */
 export type GuideFocus =
   | { kind: "overview" }
   | { kind: "space"; index: number }
   | { kind: "prize" } // the Grand Prize Balloon, wherever it is right now
-  | { kind: "point"; x: number; z: number };
+  | { kind: "point"; x: number; z: number }
+  | { kind: "secret"; space: number; offset: readonly [number, number, number] };
 
 export interface GuideStop {
   title: string;
   body: string;
+  hint?: string;
   focus: GuideFocus;
 }
 
@@ -34,6 +37,8 @@ const WELCOME: Record<string, string> = {
     "Welcome to Downtown! Race around the Ring Road, cut through the side streets, and collect the most Stars by the final turn. Coins buy Stars.",
   "cruise-ship":
     "Welcome aboard the S.S. Super Star, a party cruise out at sea! Collect the most Stars by the final turn. Coins buy Stars, so grab every coin you can on the way round the decks.",
+  "bubble-gum-mall":
+    "Welcome to Bubble Gum Mall, a dazzling two-floor shopping palace! Ride escalators and glass elevators between floors, catch half-price Flash Sales, and collect the most Stars by the final turn.",
 };
 
 /** Extra stops a board adds after the fork stop, keyed by board id. */
@@ -42,11 +47,27 @@ const EXTRA: Record<string, GuideStop[]> = {
     {
       title: "Upstairs, Downstairs",
       body: "The Lido Deck runs round the pool the other way. Climb any Lido Stairs to double back, cross the Pool Bridge, then take the Promenade Stairs down. The Captain's Walk climbs up into the glass Panorama Lounge to cut off the bow, and the Grand Ballroom steps down into its sunken hall to cut off the stern.",
+      hint: "Tip: Use the Lido Stairs to reverse direction whenever a Star spawns behind you!",
       focus: { kind: "point", x: 0, z: -0.5 },
     },
     {
       title: "The Sea Report",
       body: "Every round the Captain calls the weather. A Tailwind moves everyone 1 extra space, Choppy Seas make red spaces take double, Treasure Waters make blue spaces pay double, and the Captain's Dinner hands everyone coins. Green spaces have sea surprises too: dolphin rides, cannonballs and men overboard!",
+      hint: "Tip: Check the Sea Report badge next to the Star distance pill each round.",
+      focus: { kind: "overview" },
+    },
+  ],
+  "bubble-gum-mall": [
+    {
+      title: "Escalators & Glass Elevators",
+      body: "Bubble Gum Mall spans two full levels! Step onto an escalator or ride a glass elevator up to the VIP Mezzanine and Glass Balcony to loop across the upper atrium.",
+      hint: "Tip: Peek at the Star before taking a floor fork so you ride to the right level!",
+      focus: { kind: "point", x: 0, z: 0 },
+    },
+    {
+      title: "Flash Sales & 2× Turns",
+      body: "Landing on blue spaces can trigger surprise half-price Flash Sales on rare items! Watch out for 2× turns too—both blue rewards and red penalties double.",
+      hint: "Tip: Keep spare coins in your pocket so you never miss a Flash Sale bargain.",
       focus: { kind: "overview" },
     },
   ],
@@ -164,6 +185,17 @@ export function boardGuide(def: BoardDef, totalTurns: number = settings.totalTur
         focus: { kind: "space", index: g },
       });
     }
+  }
+
+  const secrets = BOARD_SECRETS.filter((s) => s.boardId === def.id);
+  if (secrets.length > 0) {
+    const first = secrets[0];
+    stops.push({
+      title: `Board Secrets (${secrets.length} Hidden!)`,
+      body: `Keep your eyes peeled off the path! ${secrets.length} interactive curiosities are tucked around ${def.name}—starting with the ${first.name}.`,
+      hint: "Secret Hint: Look for faint golden rings beside landmarks and tap them mid-match for Star Tickets, stickers, and secret lore!",
+      focus: { kind: "secret", space: first.anchorSpace, offset: first.offset },
+    });
   }
 
   stops.push({

@@ -55,6 +55,9 @@ import { buildBigTop, buildHelterSkelter, buildPier, buildFunhouseGate, LANDMARK
 import { buildCruiseShip, type CruiseShip } from "./cruise/cruiseShip";
 import { buildMallScene, type MallSceneHandle } from "./mall/mallScene";
 import { buildOpeningHub } from "./boardHub";
+import { isSoftwareGl, surfaceState } from "../render/graphicsState";
+import { applyStageLighting } from "../render/lightingDirector";
+import { upgradeBoardMaterials, type BoardMaterialUpgradeHandle } from "../render/boardMaterialUpgrader";
 
 export interface BoardScene {
   /** Root group, added to world.scene by buildBoardScene(). */
@@ -84,6 +87,10 @@ export interface BoardScene {
    * Call every frame; the look eases toward it. No-op with `?lively=0`.
    */
   setTimeOfDay(turn: number, totalTurns: number): void;
+  /** Override lighting for Photo Mode or Toybox time-of-day lock. */
+  setLightingOverride(mode: "live" | "day" | "dusk" | "night"): void;
+  /** Live lamp glow level (0 = day, 1 = night) for ambient wildlife. */
+  lampGlow(): number;
   /** Advance idle animations (ferris, stars, pennants, highlights). */
   update(dt: number): void;
   /**
@@ -203,7 +210,10 @@ function buildDowntownWater(kit: BoardTextures): THREE.Mesh[] {
   return out;
 }
 
-export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
+export function buildBoardScene(
+  def: BoardDef = activeBoard(),
+  opts?: { fastBackdrop?: boolean },
+): BoardScene {
   builtDef = def;
   const n = def.spaces.length;
   const B = settings.board;
@@ -543,12 +553,12 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     const cam = sh.camera;
     const before = {
       l: cam.left, r: cam.right, t: cam.top, b: cam.bottom, near: cam.near, far: cam.far,
-      w: sh.mapSize.x, h: sh.mapSize.y, bias: sh.bias, normalBias: sh.normalBias,
+      w: sh.mapSize.x, h: sh.mapSize.y, bias: sh.bias, normalBias: sh.normalBias, radius: sh.radius,
     };
     const E = cruise || mall ? settings.board.cruiseShadowExtent : settings.board.shadowExtent;
     if (cruise || mall) cam.near = -40;
     const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-    const size = coarse ? 1024 : 2048;
+    const size = isSoftwareGl ? 512 : coarse ? 1024 : 2048;
     cam.left = -E;
     cam.right = E;
     cam.top = E;
@@ -556,8 +566,9 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     cam.far = 80;
     cam.updateProjectionMatrix();
     sh.mapSize.set(size, size);
-    sh.bias = -0.0006;
-    sh.normalBias = 0.02;
+    sh.bias = -0.00045;
+    sh.normalBias = 0.025;
+    sh.radius = coarse ? 2.2 : 2.8;
     sh.map?.dispose();
     sh.map = null;
     restoreShadow = () => {
@@ -571,6 +582,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
       sh.mapSize.set(before.w, before.h);
       sh.bias = before.bias;
       sh.normalBias = before.normalBias;
+      sh.radius = before.radius;
       sh.map?.dispose();
       sh.map = null;
     };
@@ -665,6 +677,8 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     // Day -> dusk -> night: lamps, string lights, LAST 5 fireworks. Own group,
     // so the slice 1 and 2 budgets stay their own.
     if (world.scene) {
+      const boardStage = mall ? "mall" : "board";
+      applyStageLighting(boardStage, surfaceState.lightingMood, world.scene, world.renderer);
       const nightRoot = new THREE.Group();
       nightRoot.name = "lively-night";
       group.add(nightRoot);
@@ -677,9 +691,18 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
         center: { x: cx, z: cy },
         sky: island ? island.setSky : ship ? ship.setSky : undefined,
         fogScale: cruise ? settings.board.cruiseFogScale : 1,
+        stage: boardStage,
       });
     }
   }
+
+  // Upgrade procedural toon board meshes to Stylized PBR Toybox with instant
+  // toggle back to Classic Cel, plus subtle projected fairground decals.
+  // Skip on the distant title-screen orbital backdrop for instant startup.
+  const spaceWorldPositions = def.spaces.map((sp, i) => new THREE.Vector3(sp.x, spaceY[i], sp.y));
+  const pbrUpgrade: BoardMaterialUpgradeHandle | null = opts?.fastBackdrop
+    ? null
+    : upgradeBoardMaterials(group, spaceWorldPositions);
 
   // ---- the BoardScene contract -------------------------------------------------------
   const scene: BoardScene = {
@@ -826,6 +849,14 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
       mallScene?.setElevatorProgress(id, t01);
     },
 
+    setLightingOverride(mode: "live" | "day" | "dusk" | "night"): void {
+      night?.setLightingOverride(mode);
+    },
+
+    lampGlow(): number {
+      return night?.lampGlow() ?? 0;
+    },
+
     update(dt: number): void {
       if (disposed) return;
       t += dt;
@@ -934,6 +965,7 @@ export function buildBoardScene(def: BoardDef = activeBoard()): BoardScene {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      pbrUpgrade?.dispose();
       landFx?.dispose();
       landFx = null;
       crowd?.dispose();

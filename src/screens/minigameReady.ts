@@ -22,6 +22,8 @@ import { loadMinigame, setPendingMinigame, type Minigame } from "../minigames/fr
 import { minigameEntry } from "../minigames/registry";
 import { skipNextMinigamePreScreen } from "./minigameScreen";
 import { freeplayMinigame, minigameMediaUrl, prettyMinigameId } from "../game/freeplay";
+import { surfaceState } from "../render/graphicsState";
+import { applyStageLighting } from "../render/lightingDirector";
 
 const STYLE_ID = "ssp-mgready-styles";
 const PARTY_FOV = 45;
@@ -157,10 +159,7 @@ const readyImpl: ReadyState & Screen & { _fit(): void; _play(): void; _back(): v
     // ---- 3D: a little stage with the four players in a row ----
     const scene = world.scene;
     if (scene) {
-      scene.add(new THREE.HemisphereLight(0xffffff, hex(palette.ink), 0.8));
-      const key = new THREE.DirectionalLight(0xffffff, 1.6);
-      key.position.set(2, 6, 5);
-      scene.add(key);
+      applyStageLighting("showcase", surfaceState.lightingMood, scene, world.renderer);
       const grass = new THREE.Mesh(
         new THREE.CircleGeometry(16, 48),
         new THREE.MeshToonMaterial({ color: hex(palette.grassA) }),

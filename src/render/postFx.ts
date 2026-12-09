@@ -18,6 +18,15 @@ import {
 import type { ActiveEffectsQuality, PostFxSession } from "./postFxLazy";
 import { flagRaw } from "../config/flags";
 import { setKitGates } from "@ssp/shared/kit/gates";
+import {
+  getCameraPipeline,
+  installCameraPipeline,
+  shouldCameraPipelineRun,
+  type CinematicCameraPipeline,
+} from "./cameraPipeline";
+import { cameraState, surfaceState } from "./graphicsState";
+import { getActiveLightingStage, resolveEffectiveLighting } from "./lightingDirector";
+import { ACESFilmicToneMapping, NeutralToneMapping, NoToneMapping } from "three";
 
 type LazyModule = typeof import("./postFxLazy");
 
@@ -28,6 +37,7 @@ let quality: EffectsQuality = "off";
 let width = 1;
 let height = 1;
 let session: PostFxSession | null = null;
+let cameraPipeline: CinematicCameraPipeline | null = null;
 let loading: Promise<LazyModule> | null = null;
 let generation = 0;
 let warnedLoadFailure = false;
@@ -121,6 +131,8 @@ export function installPostFx(
   nextRenderer.getSize(sizeScratch);
   width = Math.max(1, sizeScratch.x);
   height = Math.max(1, sizeScratch.y);
+  // Keep CinematicCameraPipeline 100% lazy: zero HalfFloat VRAM allocated until an optical/Lab/Photo effect turns on.
+  cameraPipeline = null;
   setEffectsQuality(resolveEffectsQuality(), false);
 }
 
@@ -128,13 +140,40 @@ export function resizePostFx(nextWidth: number, nextHeight: number): void {
   width = Math.max(1, nextWidth);
   height = Math.max(1, nextHeight);
   session?.setSize(width, height);
+  cameraPipeline?.setSize(width, height);
 }
 
-export function renderPostFx(): void {
+/** Reset temporal TAA/TAAU history across camera cuts and screen transitions. */
+export function resetCameraHistory(): void {
+  getCameraPipeline()?.resetHistory();
+}
+
+export function renderPostFx(dt = 1 / 60): void {
   if (!renderer || !scene || !camera) return;
+  if (shouldCameraPipelineRun()) {
+    if (!cameraPipeline) {
+      cameraPipeline = installCameraPipeline(renderer, width, height);
+    }
+    cameraPipeline.render(scene, camera, dt);
+    return;
+  }
   if (session && isActive(quality)) {
     session.render();
     return;
+  }
+  // Native hardware-MSAA direct fast path with silky calibrated tone mapping
+  const targetTone =
+    cameraState.toneMap === "neutral"
+      ? NeutralToneMapping
+      : cameraState.toneMap === "aces" || cameraState.toneMap === "agx"
+      ? ACESFilmicToneMapping
+      : NoToneMapping;
+  if (renderer.toneMapping !== targetTone) {
+    renderer.toneMapping = targetTone;
+  }
+  const desiredExposure = resolveEffectiveLighting(surfaceState.lightingMood, getActiveLightingStage()).exposure;
+  if (Math.abs(renderer.toneMappingExposure - desiredExposure) > 0.002) {
+    renderer.toneMappingExposure = desiredExposure;
   }
   renderer.render(scene, camera);
 }

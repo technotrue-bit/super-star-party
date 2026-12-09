@@ -1,13 +1,18 @@
 /**
  * SUPER STAR PARTY — day -> golden dusk -> night across the match (lively board, slice 3).
  *
- * A pure function of (turn, totalTurns): no clock, no randomness, no state.
- * The board eases toward the result (lively/night.ts); the target itself only
- * moves when match.turn does. Colours are 0xRRGGBB in sRGB, blended between
- * palette keyframes. The day keyframe is the boot rig in main.ts exactly, so
- * turn 1 looks like a plain board.
+ * A pure function of (turn, totalTurns, lightingMood, stage): no clock, no
+ * randomness, no state. The board eases toward the result (lively/night.ts);
+ * the target itself only moves when match.turn or the player's Lighting Mood
+ * changes. Colours are 0xRRGGBB in sRGB, blended smoothly between mood-anchored
+ * daylight, glowing apricot dusk, and readable starlit night.
  */
 import { palette, hex } from "@ssp/shared/palette";
+import {
+  resolveEffectiveLighting,
+  type LightingMoodId,
+  type LightingStage,
+} from "../../render/lightingDirector";
 
 export type TimePhase = "day" | "dusk" | "night";
 
@@ -26,10 +31,12 @@ export interface TimeOfDay {
   hemiIntensity: number;
   keyColor: number;
   keyIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
   fogColor: number;
   fogNear: number;
   fogFar: number;
-  /** Lamp and string-light glow, 0 by day. */
+  /** Lamp and string-light glow, 0 by day (or mood floor for Twilight). */
   lampGlow: number;
 }
 
@@ -46,65 +53,89 @@ interface Key {
   hemiIntensity: number;
   keyColor: number;
   keyIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
   fogColor: number;
   fogNear: number;
   fogFar: number;
   lampGlow: number;
 }
 
-const DAY = {
-  sky: hex(palette.ink),
-  skyTop: hex(palette.skyTop),
-  skyHorizon: hex(palette.skyHorizon),
-  hemiSky: hex(palette.white),
-  hemiGround: hex(palette.ink),
-  hemiIntensity: 1.1,
-  keyColor: hex(palette.white),
-  keyIntensity: 1.6,
-  fogColor: hex(palette.duskSky),
-  fogNear: 600,
-  fogFar: 1200,
-  lampGlow: 0,
-};
-const DUSK = {
+const DUSK_BASE = {
   sky: hex(palette.duskSky),
   skyTop: hex(palette.duskSkyTop),
   skyHorizon: hex(palette.duskSky),
-  hemiSky: hex(palette.duskHemi),
-  hemiGround: hex(palette.duskGround),
-  hemiIntensity: 0.78,
-  keyColor: hex(palette.duskKey),
-  keyIntensity: 0.95,
+  hemiSky: 0x9c8de8,
+  hemiGround: 0x4b2a54,
+  hemiIntensity: 0.62,
+  keyColor: 0xffa666,
+  keyIntensity: 1.02,
+  rimColor: 0xff80be,
+  rimIntensity: 0.46,
   fogColor: hex(palette.duskSky),
-  fogNear: 34,
-  fogFar: 110,
-  lampGlow: 0.6,
+  fogNear: 58,
+  fogFar: 175,
+  lampGlow: 0.68,
 };
-// The follow camera sits ~21 units from the active space and looks steeply
-// down, so the sky barely shows: night has to live in the light on the grass.
-// Fog starts past the active area and tints the top of the frame.
-const NIGHT = {
+
+// Readable starlit night: cool moonlit rim + luminous indigo shadows + warm
+// carnival lamps, with distant horizon fog well past the gameplay area.
+const NIGHT_BASE = {
   sky: hex(palette.nightSky),
   skyTop: hex(palette.nightSkyTop),
   skyHorizon: hex(palette.nightSky),
-  hemiSky: hex(palette.nightHemi),
-  hemiGround: hex(palette.nightGround),
-  hemiIntensity: 0.62,
-  keyColor: hex(palette.nightKey),
-  keyIntensity: 0.32,
+  hemiSky: 0x6f84d8,
+  hemiGround: 0x261740,
+  hemiIntensity: 0.54,
+  keyColor: 0x9cb8ff,
+  keyIntensity: 0.54,
+  rimColor: 0x7cb8ff,
+  rimIntensity: 0.52,
   fogColor: hex(palette.nightSky),
-  fogNear: 24,
-  fogFar: 78,
+  fogNear: 48,
+  fogFar: 140,
   lampGlow: 1,
 };
 
-const KEYS: readonly Key[] = [
-  { at: 0, ...DAY },
-  { at: 0.3, ...DAY },
-  { at: 0.55, ...DUSK },
-  { at: 0.8, ...NIGHT },
-  { at: 1, ...NIGHT },
-];
+function buildDayKey(mood: LightingMoodId, stage: LightingStage): Omit<Key, "at"> {
+  const eff = resolveEffectiveLighting(mood, stage);
+  return {
+    sky: hex(palette.ink),
+    skyTop: eff.skyTop,
+    skyHorizon: eff.skyHorizon,
+    hemiSky: eff.hemiSky,
+    hemiGround: eff.hemiGround,
+    hemiIntensity: eff.hemiIntensity,
+    keyColor: eff.keyColor,
+    keyIntensity: eff.keyIntensity,
+    rimColor: eff.rimColor,
+    rimIntensity: eff.rimIntensity,
+    fogColor: hex(palette.duskSky),
+    // Zero daylight board fog: keep boards crystal clear and sunlit
+    fogNear: 600,
+    fogFar: 1200,
+    lampGlow: eff.lampGlowFloor,
+  };
+}
+
+const KEY_CACHE = new Map<string, readonly Key[]>();
+
+function keysFor(mood: LightingMoodId, stage: LightingStage): readonly Key[] {
+  const id = `${mood}:${stage}`;
+  let list = KEY_CACHE.get(id);
+  if (!list) {
+    const day = buildDayKey(mood, stage);
+    list = [
+      { at: 0, ...day },
+      { at: 0.3, ...day },
+      { at: 0.55, ...DUSK_BASE },
+      { at: 0.8, ...NIGHT_BASE },
+      { at: 1, ...NIGHT_BASE },
+    ];
+    KEY_CACHE.set(id, list);
+  }
+  return list;
+}
 
 /** Match progress for a turn: 0 on turn 1, 1 on the last turn (clamped). */
 export function progressOf(turn: number, totalTurns: number): number {
@@ -133,12 +164,18 @@ function lerpHex(a: number, b: number, u: number): number {
  * board can sample an eased progress every frame. `phase` and `last5` are
  * left alone: they belong to the turn, not the blend.
  */
-export function sampleTimeOfDay(progress: number, out: TimeOfDay): TimeOfDay {
+export function sampleTimeOfDay(
+  progress: number,
+  out: TimeOfDay,
+  mood: LightingMoodId = "golden",
+  stage: LightingStage = "board",
+): TimeOfDay {
+  const keys = keysFor(mood, stage);
   const p = progress <= 0 ? 0 : progress >= 1 ? 1 : progress;
   let k = 0;
-  while (k < KEYS.length - 2 && p > KEYS[k + 1].at) k++;
-  const a = KEYS[k];
-  const b = KEYS[k + 1];
+  while (k < keys.length - 2 && p > keys[k + 1].at) k++;
+  const a = keys[k];
+  const b = keys[k + 1];
   const x = b.at > a.at ? (p - a.at) / (b.at - a.at) : 0;
   const u = x * x * (3 - 2 * x);
   out.progress = p;
@@ -150,6 +187,8 @@ export function sampleTimeOfDay(progress: number, out: TimeOfDay): TimeOfDay {
   out.hemiIntensity = a.hemiIntensity + (b.hemiIntensity - a.hemiIntensity) * u;
   out.keyColor = lerpHex(a.keyColor, b.keyColor, u);
   out.keyIntensity = a.keyIntensity + (b.keyIntensity - a.keyIntensity) * u;
+  out.rimColor = lerpHex(a.rimColor, b.rimColor, u);
+  out.rimIntensity = a.rimIntensity + (b.rimIntensity - a.rimIntensity) * u;
   out.fogColor = lerpHex(a.fogColor, b.fogColor, u);
   out.fogNear = a.fogNear + (b.fogNear - a.fogNear) * u;
   out.fogFar = a.fogFar + (b.fogFar - a.fogFar) * u;
@@ -171,6 +210,8 @@ export function blankTimeOfDay(): TimeOfDay {
     hemiIntensity: 0,
     keyColor: 0,
     keyIntensity: 0,
+    rimColor: 0,
+    rimIntensity: 0,
     fogColor: 0,
     fogNear: 0,
     fogFar: 0,
@@ -179,9 +220,14 @@ export function blankTimeOfDay(): TimeOfDay {
 }
 
 /** The target look for a turn of the match. */
-export function timeOfDay(turn: number, totalTurns: number): TimeOfDay {
+export function timeOfDay(
+  turn: number,
+  totalTurns: number,
+  mood: LightingMoodId = "golden",
+  stage: LightingStage = "board",
+): TimeOfDay {
   const progress = progressOf(turn, totalTurns);
-  const out = sampleTimeOfDay(progress, blankTimeOfDay());
+  const out = sampleTimeOfDay(progress, blankTimeOfDay(), mood, stage);
   out.phase = phaseOf(progress);
   out.last5 = isLast5(turn, totalTurns);
   return out;

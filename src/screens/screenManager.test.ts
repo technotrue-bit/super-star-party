@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { bus } from "../core/events";
 import { screens, type Screen } from "./screenManager";
 
 function fakeScreen(id: string) {
@@ -50,5 +51,46 @@ describe("screen manager", () => {
     await screens.loadDeferred();
     await Promise.resolve();
     expect(later.calls).toEqual(["enter"]);
+  });
+
+  it("emits from: 'none' on the initial boot screen:change event", () => {
+    const title = fakeScreen("title");
+    screens.register(title.screen);
+    const events: Array<{ from: string; to: string }> = [];
+    const off = bus.on("screen:change", (e) => events.push(e));
+    try {
+      screens.goto("title");
+      expect(events).toEqual([{ from: "none", to: "title" }]);
+    } finally {
+      off();
+    }
+  });
+
+  it("ignores stale lazy goto completions superseded by a newer navigation", async () => {
+    const slow = fakeScreen("slow");
+    const fast = fakeScreen("fast");
+    let resolveSlow!: () => void;
+    const slowPromise = new Promise<void>((resolve) => {
+      resolveSlow = () => {
+        screens.register(slow.screen);
+        resolve();
+      };
+    });
+
+    screens.registerLazy("slow", () => slowPromise);
+    screens.register(fast.screen);
+
+    screens.goto("slow");
+    screens.goto("fast");
+    expect(screens.current).toBe("fast");
+    expect(fast.calls).toEqual(["enter"]);
+
+    resolveSlow();
+    await slowPromise;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(screens.current).toBe("fast");
+    expect(slow.calls).toEqual([]);
   });
 });

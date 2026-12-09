@@ -546,13 +546,10 @@ function buildArena(st: State): void {
     }
   }
 
-  // ---- flat cel fill so the arena reads bright from the front ----
-  const fill = new THREE.DirectionalLight(0xffffff, 1.1);
-  fill.position.set(0, 9, 12);
+  // ---- subtle bounce accent over the calibrated 3-point world rig ----
+  const fill = new THREE.DirectionalLight(0xdceaff, 0.22);
+  fill.position.set(-3, 9, 12);
   st.root.add(fill);
-  const fillBack = new THREE.DirectionalLight(0xffffff, 0.75);
-  fillBack.position.set(0, 10, -14);
-  st.root.add(fillBack);
   void ink;
 }
 
