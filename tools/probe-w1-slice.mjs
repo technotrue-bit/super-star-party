@@ -62,11 +62,6 @@ const frames = (page, n) =>
     n,
   );
 
-const rollVisible = () =>
-  [...document.querySelectorAll("button")].some(
-    (b) => /ROLL/.test(b.textContent ?? "") && b.getBoundingClientRect().width > 0 && getComputedStyle(b).display !== "none" && !b.disabled,
-  );
-
 /** Record every feel moment (name -> first feel-clock t) on every frame; moments() is a 64-entry ring. */
 async function watchMoments(page) {
   await page.evaluate(() => {
