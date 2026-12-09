@@ -54,6 +54,8 @@ import { setKitGates } from "@ssp/shared/kit/gates";
 import { createBoardFeelSink } from "../board/feelSink";
 import { burstAt } from "../board/lively/landFx";
 import { themeOf } from "../audio/reverb";
+import { createGamepadPoller, type PadPoll } from "@ssp/shared/kit/input/gamepad";
+import { kitGates } from "@ssp/shared/kit/gates";
 import {
   captureBoardSnapshotDataUrl,
   deletePartySave,
@@ -303,6 +305,8 @@ interface BoardScreenState {
   _headY?: Map<number, number>;
   _rollWrap?: HTMLDivElement;
   _rollBtn?: ReturnType<typeof ui.button>;
+  /** The gamepad on the board: A (confirm) presses ROLL. */
+  _pad?: { poll(): PadPoll };
   _itemBar?: HTMLDivElement;
   _die?: HTMLDivElement;
   _die3d?: Die3DHandle;
@@ -1215,6 +1219,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     setHudViewReader(null);
     this._rollBtn?.destroy();
     this._rollBtn = undefined;
+    this._pad = undefined;
     this._rollWrap?.remove();
     this._rollWrap = undefined;
     this._itemBar?.remove();
@@ -1288,6 +1293,16 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // stops (the gate is read every frame: a probe can toggle it mid-match).
     setKitGates({ autoplay: isAutoplay() });
     const dt = feelStep(realDt);
+    // Gamepad A presses ROLL while it is up and enabled (a real click: its sound and debounce apply).
+    if (kitGates().gamepad) {
+      this._pad ??= createGamepadPoller(() =>
+        typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [],
+      );
+      const roll = this._rollBtn?.el;
+      if (this._pad.poll().pressed.includes("confirm") && roll?.isConnected && !roll.disabled && roll.style.display !== "none") {
+        roll.click();
+      }
+    }
     if (this._mapBtn) {
       const myTurn = playerController(match.currentPlayer) === "local" && (match.phase === "dice" || match.phase === "moving");
       this._mapBtn.classList.toggle("ssp-map-fab--on", myTurn && !this._mapLook?.isOpen());

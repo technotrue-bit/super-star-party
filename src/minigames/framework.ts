@@ -56,6 +56,7 @@ import { assertMinigameHowTos, registerMinigame, type MinigameEntry } from "./re
 import { match } from "../core/game";
 import { cpuSkillOf } from "../config/cpuLevel";
 import { MINIGAME_MODULES } from "./index";
+import { SENSITIVITY, shapeStick } from "@ssp/shared/kit/input/stick";
 
 export type { MinigameEntry }; // pending-entry hand-off uses registry entries
 
@@ -127,16 +128,19 @@ export const STICK_DEADZONE = 0.15;
 /**
  * Camera-relative ground direction from a thumb stick.
  * `x` is screen-right, `y` is screen-down, each about -1..1.
- * Returns a ground vector whose length is the stick magnitude (analog speed),
- * or null inside the deadzone. Does not draw from any rng.
+ * The stick is shaped first (kit/input shapeStick): nothing inside the dead
+ * zone, full speed from 0.95 out, linear between (touch aim). A pad's softer
+ * middle is applied where the pad is read (rawFor), so the wire stays raw.
+ * Returns a ground vector whose length is the shaped magnitude (analog
+ * speed), or null inside the dead zone. Does not draw from any rng.
  */
 export function stickGround(
   camera: THREE.Camera,
-  x: number,
-  y: number,
+  rawX: number,
+  rawY: number,
 ): { x: number; z: number; mag: number } | null {
-  const mag = Math.min(1, Math.hypot(x, y));
-  if (mag < STICK_DEADZONE) return null;
+  const { x, y, mag } = shapeStick(rawX, rawY, { inner: STICK_DEADZONE, exponent: SENSITIVITY.aim.touch });
+  if (mag <= 0) return null;
   camera.updateMatrixWorld();
   const e = camera.matrixWorld.elements;
   // Camera matrix columns: X right, Y up, Z backward.
