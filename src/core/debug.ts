@@ -121,6 +121,7 @@ import { livelyShotsDebug } from "../board/lively/shots";
 import { crowdDebug } from "../board/lively/crowd";
 import type { nightDebug } from "../board/lively/night";
 import { Color, Light, HemisphereLight, type Fog, type WebGLRenderer } from "three";
+import { allFlags } from "../config/flags";
 
 export interface SSPDebug {
   state(): Record<string, unknown>;
@@ -147,6 +148,8 @@ export interface SSPDebug {
    * render() in the last frame (shadow map, scene, post passes).
    */
   perf(): PerfSample;
+  /** Every flag as resolved for this page (URL, then localStorage, then default). */
+  flags(): ReturnType<typeof allFlags>;
   /** Gameplay rng draws since the last reseed (isolation probe). */
   rngDraws(): number;
   /**
@@ -567,6 +570,9 @@ export function installDebugAPI(): void {
         points: lastRender.points,
         lines: lastRender.lines,
       };
+    },
+    flags() {
+      return allFlags();
     },
     rngDraws() {
       return rng.draws;

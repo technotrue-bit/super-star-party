@@ -6,7 +6,8 @@ import * as THREE from "three";
 import "@fontsource/fredoka/500.css";
 import "@fontsource/fredoka/600.css";
 import "@fontsource/fredoka/700.css";
-import { settings } from "./config/settings";
+import { settings, prefersReducedMotion } from "./config/settings";
+import { applyKitGates } from "./config/flags";
 import { palette } from "@ssp/shared/palette";
 import { rng } from "./core/rng";
 import { screens } from "./screens/screenManager";
@@ -16,7 +17,7 @@ import { bus } from "./core/events";
 import { audio, unlock } from "./audio/audioEngine";
 import { fitAppToViewport, onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import { installScreenLock } from "@ssp/shared/screenLock";
-import { installPostFx, renderPostFx, resizePostFx } from "./render/postFx";
+import { installPostFx, renderPostFx, resizePostFx, resolveEffectsQuality } from "./render/postFx";
 import { warmPortraits } from "@ssp/shared/characters/portrait";
 
 import "./analytics";
@@ -163,6 +164,8 @@ function boot(): void {
   fit();
 
   installDebugAPI();
+  // Kit gates: every polish kit's kill switch, reduced motion and the effects level.
+  applyKitGates({ reducedMotion: prefersReducedMotion(), effects: resolveEffectsQuality() });
 
   // Debug-only URL hook: ?quickend=1 jumps straight to the finale screen.
   if (new URLSearchParams(window.location.search).get("quickend") === "1") {

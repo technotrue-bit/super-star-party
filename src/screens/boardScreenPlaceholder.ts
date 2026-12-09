@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { world } from "../main";
 import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
+import { flagRaw } from "../config/flags";
 import { match, playerController, startMatch, rollForTurnOrder } from "../core/game";
 import { playerLabel, labelDoes } from "../ui/labels";
 import { setOnlineMatch } from "../net/mode";
@@ -1031,7 +1032,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
       // Match-start flyover over the island first (menu starts only; never
       // under autoplay, ?speed, reduced motion, or online play). ?intro=1
       // forces it, ?intro=0 turns it off.
-      const introParam = params.get("intro");
+      const introParam = flagRaw("intro");
       const wantIntro =
         introParam === "1" ||
         (introParam !== "0" &&
