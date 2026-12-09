@@ -177,6 +177,8 @@ export type LoopPhase =
  */
 type AfterMove = "effect" | "done" | "preroll";
 
+const NO_SPACES: readonly number[] = [];
+
 /** Items that change this turn's roll. They arm the die directly (no menu step). */
 const ROLL_MODS = new Set(["mushroom", "double_dice", "triple_dice", "dash_mushroom", "golden_dash"]);
 
@@ -208,6 +210,8 @@ export interface TurnLoop {
   readonly phase: LoopPhase;
   /** Display only: hops still to walk in the current rolled walk, or null (teleports, landed, ceremonies). */
   readonly moveCountdown: { pid: number; left: number } | null;
+  /** Camera look-ahead: the space being hopped to and the one after it; empty when nobody walks. */
+  readonly walkAhead: readonly number[];
   dispose(): void;
 }
 
@@ -3668,6 +3672,11 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     },
     get starCeremonyActive(): boolean {
       return S.starCeremony && !S.disposed;
+    },
+    get walkAhead() {
+      if (S.phase !== "moving" || !S.hopActive) return NO_SPACES;
+      const after = S.moveQueue[S.moveIdx];
+      return after === undefined ? [S.hopTo] : [S.hopTo, after];
     },
     get moveCountdown() {
       if (S.phase !== "moving" || !countedWalk || S.shopOpen || S.starCeremony || S.starPopup) return null;

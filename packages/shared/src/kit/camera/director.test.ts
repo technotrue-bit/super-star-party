@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Vector3 } from "three";
+import { resetKitGates, setKitGates } from "../gates";
+import { addTrauma, resetFeel, setFeelMode } from "../feel/feel";
+import { CAM, createDirector, settleFor, smoothDampV } from "./director";
+
+const DT = 1 / 60;
+
+function freshDirector(onExpire = vi.fn()) {
+  const d = createDirector({ onExpire });
+  d.reset(new Vector3(0, 10, 0), new Vector3(0, 0, 0));
+  return { d, onExpire };
+}
+
+/** One frame of a plain spring, the way the director's first layer moves. */
+function springStep(settle: number): number {
+  const cur = new Vector3(0, 0, 0);
+  const vel = new Vector3();
+  smoothDampV(cur, new Vector3(10, 0, 0), vel, settle, DT);
+  return cur.x;
+}
+
+beforeEach(() => {
+  resetFeel();
+  resetKitGates();
+});
+afterEach(() => {
+  resetFeel();
+  resetKitGates();
+});
+
+describe("camera director", () => {
+  it("springs settle without overshoot", () => {
+    const cur = new Vector3();
+    const vel = new Vector3();
+    const target = new Vector3(5, -3, 2);
+    for (let i = 0; i < 180; i++) {
+      smoothDampV(cur, target, vel, CAM.settle, DT);
+      expect(cur.x).toBeLessThanOrEqual(5 + 1e-9);
+      expect(cur.y).toBeGreaterThanOrEqual(-3 - 1e-9);
+    }
+    expect(cur.distanceTo(target)).toBeLessThan(1e-3);
+  });
+
+  it("walk uses settleMove, hold uses settleHold", () => {
+    const walk = freshDirector().d;
+    walk.reset(new Vector3(0, 0, 0), new Vector3(0, 0, 0));
+    walk.update(DT, "followWalker", new Vector3(10, 0, 0), new Vector3(10, 0, 0));
+    expect(walk.follow.pos.x).toBeCloseTo(springStep(CAM.settleMove), 9);
+
+    const hold = freshDirector().d;
+    hold.reset(new Vector3(0, 0, 0), new Vector3(0, 0, 0));
+    hold.request("hold", "ceremonyHold", 9);
+    hold.update(DT, "ceremonyHold", new Vector3(10, 0, 0), new Vector3(10, 0, 0));
+    expect(hold.follow.pos.x).toBeCloseTo(springStep(settleFor(CAM.settleHold, 10)), 9);
+  });
+
+  it("no trauma → pose equals output spring exactly", () => {
+    const { d } = freshDirector();
+    for (let i = 0; i < 30; i++) {
+      const p = d.update(DT, "follow", new Vector3(4, 8, 2), new Vector3(4, 0, 2));
+      expect(p.pos.equals(d.out.pos)).toBe(true);
+      expect(p.look.equals(d.out.look)).toBe(true);
+      expect(p.roll).toBe(0);
+    }
+  });
+
+  it("trauma offsets after the output spring", () => {
+    const a = freshDirector().d;
+    const b = freshDirector().d;
+    const ideal = new Vector3(4, 8, 2);
+    const look = new Vector3(4, 0, 2);
+    for (let i = 0; i < 10; i++) {
+      a.update(DT, "follow", ideal, look);
+      b.update(DT, "follow", ideal, look);
+    }
+    addTrauma(1);
+    const pa = a.update(DT, "follow", ideal, look);
+    const shaken = pa.pos.clone();
+    // The spring state itself is never shaken: b (same inputs) has the same out.pos.
+    b.update(DT, "follow", ideal, look);
+    expect(a.out.pos.distanceTo(b.out.pos)).toBeLessThan(1e-12);
+    const off = shaken.distanceTo(a.out.pos);
+    expect(off).toBeGreaterThan(0);
+    expect(off).toBeLessThanOrEqual(Math.SQRT2 * 0.35 + 1e-9);
+  });
+
+  it("minigame mode or reduced motion never shakes", () => {
+    const { d } = freshDirector();
+    setFeelMode("minigame");
+    addTrauma(1);
+    let p = d.update(DT, "follow", new Vector3(1, 8, 1), new Vector3(1, 0, 1));
+    expect(p.pos.equals(d.out.pos)).toBe(true);
+    setFeelMode("board");
+    addTrauma(1);
+    setKitGates({ reducedMotion: true });
+    p = d.update(DT, "follow", new Vector3(1, 8, 1), new Vector3(1, 0, 1));
+    expect(p.pos.equals(d.out.pos)).toBe(true);
+    expect(p.roll).toBe(0);
+  });
+
+  it("watchdog releases a forgotten shot once", () => {
+    const { d, onExpire } = freshDirector();
+    d.request("hold", "ceremonyHold", 1);
+    expect(d.active()).toEqual({ owner: "hold", shot: "ceremonyHold" });
+    for (let t = 0; t < 3.01; t += DT) d.update(DT, "ceremonyHold", new Vector3(), new Vector3());
+    expect(d.active()).toBe(null);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(onExpire).toHaveBeenCalledWith("hold");
+  });
+
+  it("released shot never expires", () => {
+    const { d, onExpire } = freshDirector();
+    d.request("aim", "aim", 1);
+    d.update(DT, "aim", new Vector3(), new Vector3());
+    d.release("aim");
+    for (let t = 0; t < 5; t += DT) d.update(DT, "follow", new Vector3(), new Vector3());
+    expect(onExpire).not.toHaveBeenCalled();
+    expect(d.active()).toBe(null);
+  });
+
+  it("lead caps at leadMax and resets on a jump", () => {
+    const { d } = freshDirector();
+    const tok = new Vector3();
+    let lead = new Vector3();
+    for (let i = 0; i < 120; i++) {
+      tok.x += 0.5; // 30 units/s
+      lead = d.lead(tok, 0, DT).clone();
+    }
+    expect(lead.length()).toBeCloseTo(CAM.leadMax, 6);
+    tok.x += 50; // teleport
+    expect(d.lead(tok, 0, DT).length()).toBe(0);
+    expect(d.lead(tok, 1, DT).length()).toBe(0); // new player
+  });
+
+  it("lead leans toward the next two spaces", () => {
+    const { d } = freshDirector();
+    const tok = new Vector3(2, 0, 2);
+    d.lead(tok, 0, DT);
+    const lead = d.lead(tok, 0, DT, new Vector3(6, 3, 2));
+    expect(lead.x).toBeCloseTo(1, 9);
+    expect(lead.y).toBe(0);
+    expect(lead.z).toBeCloseTo(0, 9);
+  });
+
+  it("settleFor stretches long moves only", () => {
+    expect(settleFor(CAM.settle, 1)).toBe(CAM.settle);
+    expect(settleFor(CAM.settle, 60)).toBeCloseTo(Math.min(1.15, 0.25 + 60 * 0.016), 9);
+  });
+});

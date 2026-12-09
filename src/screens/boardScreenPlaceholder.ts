@@ -48,6 +48,8 @@ import { createMapLook, type MapLook } from "../ui/mapLook";
 import { createOrbMarkers, type OrbMarkers } from "../board/orbProp";
 import { installTips, resetRemindersForMatch, type TipsHandle } from "../ui/tips";
 import { applyCameraShots } from "../board/lively/shots";
+import { createDirector, type Director, type ShotName } from "@ssp/shared/kit/camera/director";
+import { addTrauma } from "@ssp/shared/kit/feel/feel";
 import {
   captureBoardSnapshotDataUrl,
   deletePartySave,
@@ -134,23 +136,6 @@ interface CamFit {
  * - lookAt biased toward the ferris corner so the signature landmark stays
  *   readable, with the board center projecting near the screen center.
  */
-/**
- * Critically damped spring toward `target` (per axis), like Unity's
- * SmoothDamp: it eases in AND out, never overshoots, and a target that jumps
- * (a hop landing, a new player's turn) never jerks the camera into motion.
- * `vel` is the spring's velocity, kept between frames.
- */
-function smoothDampV(cur: THREE.Vector3, target: THREE.Vector3, vel: THREE.Vector3, smoothTime: number, dt: number): void {
-  const omega = 2 / Math.max(1e-4, smoothTime);
-  const x = omega * dt;
-  const k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
-  for (const a of ["x", "y", "z"] as const) {
-    const change = cur[a] - target[a];
-    const temp = (vel[a] + omega * change) * dt;
-    vel[a] = (vel[a] - omega * temp) * k;
-    cur[a] = target[a] + (change + temp) * k;
-  }
-}
 
 /** The party camera's framing of a player standing at `at`: high, pulled back, looking down. */
 function followPose(at: THREE.Vector3): { pos: THREE.Vector3; look: THREE.Vector3 } {
@@ -162,31 +147,10 @@ function followPose(at: THREE.Vector3): { pos: THREE.Vector3; look: THREE.Vector
   return { pos, look };
 }
 
-/**
- * Long camera moves (the next player across the board, the star reveal) get a
- * longer settle so they glide instead of whipping: about a second for a move
- * across a big board. Short hops keep the base settle.
- */
-function settleFor(base: number, distance: number): number {
-  return Math.max(base, Math.min(1.15, 0.25 + distance * 0.016));
-}
-
-/** Seconds the follow camera takes to settle: steady by default, gentler when aiming. */
-const CAM_SETTLE = 0.36;
-const CAM_SETTLE_SOFT = 0.75;
-/** Tighter settle while a token walks, so the camera keeps up (the lead covers the rest). */
-const CAM_SETTLE_MOVE = 0.26;
-/** Seconds of averaged walking velocity the camera aims ahead (≈ the total smoothing lag). */
-const CAM_LEAD_TIME = 0.48;
-/** Velocity averaging window (s): spans a couple of hops, so no per-hop bob. */
-const CAM_LEAD_AVG = 0.3;
-/** Lead never more than this (world units), and a per-frame jump above CAM_LEAD_JUMP is a teleport. */
-const CAM_LEAD_MAX = 4;
-const CAM_LEAD_JUMP = 2.5;
-/** Settle time toward a ceremony hold ("THE STAR IS HERE!"): there in about a second. */
-const CAM_SETTLE_HOLD = 0.4;
-/** Final smoothing over swoops and punches (s): short, so shots still read. */
-const CAM_OUTPUT_SMOOTH = 0.22;
+/** A ceremony hold's longest beat (the star ceremony runs ~7.4 s); the director's watchdog adds 2 s. */
+const HOLD_BEAT_SEC = 9;
+/** Orb aiming and the throw. */
+const AIM_BEAT_SEC = 6;
 /** Camera-to-target distance past which the near plane is pulled out (see update). */
 const FAR_VIEW = 60;
 
@@ -347,25 +311,14 @@ interface BoardScreenState {
   _punch?: Punch | null;
   /** Orb aim / throw: the follow camera looks here instead of the active player. */
   _camAim?: THREE.Vector3 | null;
-  /** Seconds left of the slow, gentle follow after an aim change. */
-  _camSoftT?: number;
   _orbMarkers?: OrbMarkers;
   /** One-time beginner tips (src/ui/tips.ts). */
   _tips?: TipsHandle;
-  /** Spring velocities for the follow camera (position, look target). */
-  _followVel?: THREE.Vector3;
-  _lookVel?: THREE.Vector3;
-  /** Final camera after swoops and punches, lightly smoothed (and its velocities). */
-  _outPos?: THREE.Vector3;
-  /** Walk lead: last token position, its player, and averaged velocity. */
-  _tokPrev?: THREE.Vector3;
-  _tokPid?: number;
-  _tokVel?: THREE.Vector3;
-  _outLook?: THREE.Vector3;
-  _outVel?: THREE.Vector3;
-  _outLookVel?: THREE.Vector3;
-  _followPos?: THREE.Vector3;
-  _followLook?: THREE.Vector3;
+  /** The board camera's layers (kit/camera): springs, swoops, output spring, shake. */
+  _director?: Director;
+  _releaseHold(): void;
+  /** Reused scratch for the walk look-ahead point. */
+  _aheadPt?: THREE.Vector3;
   _t?: number;
   _onResize?: () => void;
   _offResize?: () => void;
@@ -526,7 +479,6 @@ const boardScreenImpl: BoardScreenState & Screen = {
     const board = buildBoardScene(boardDef);
     this._board = board;
     this._camAim = null;
-    this._camSoftT = 0;
     this._orbMarkers = createOrbMarkers(board);
     this._tips?.dispose();
     if (match.turn === 1 && !match.startCoinsDealt) resetRemindersForMatch();
@@ -758,15 +710,15 @@ const boardScreenImpl: BoardScreenState & Screen = {
     cam.position.copy(this._cam.base);
     cam.lookAt(this._cam.look);
 
-    // init smooth follow targets
-    this._followPos = this._cam.base.clone();
-    this._followLook = this._cam.look.clone();
-    this._followVel = new THREE.Vector3();
-    this._lookVel = new THREE.Vector3();
-    this._outPos = this._cam.base.clone();
-    this._outLook = this._cam.look.clone();
-    this._outVel = new THREE.Vector3();
-    this._outLookVel = new THREE.Vector3();
+    // The camera director: springs, swoops, output spring and shake in one place.
+    // A ceremony that forgets to release its shot is released by the watchdog.
+    this._director = createDirector({
+      onExpire: (owner) => {
+        if (owner === "hold") this._releaseHold();
+        if (owner === "aim") this._camAim = null;
+      },
+    });
+    this._director.reset(this._cam.base, this._cam.look);
 
     const onResize = (): void => {
       if (this._cam) this._cam = computeCameraFit();
@@ -854,27 +806,30 @@ const boardScreenImpl: BoardScreenState & Screen = {
       punchCamera: (target: THREE.Vector3) => {
         // A small push in from where the camera already is (not from the
         // whole-board overview, which used to swing the view on every roll).
-        if (!this._followPos || !this._followLook) return;
+        const f = this._director?.follow;
+        if (!f) return;
         this._punch = {
-          pos: this._followPos.clone().lerp(target, 0.14),
-          look: this._followLook.clone().lerp(target, 0.35),
+          pos: f.pos.clone().lerp(target, 0.14),
+          look: f.look.clone().lerp(target, 0.35),
           t: 0,
         };
       },
       ceremony: {
         focusCamera: (target: THREE.Vector3, intensity: number) => {
           // Lean toward the moment from the current framing, never a jump cut.
-          if (!this._followPos || !this._followLook) return;
+          const f = this._director?.follow;
+          if (!f) return;
           const k = Math.min(0.5, Math.max(0, intensity));
           this._punch = {
-            pos: this._followPos.clone().lerp(target, k * 0.4),
-            look: this._followLook.clone().lerp(target, k),
+            pos: f.pos.clone().lerp(target, k * 0.4),
+            look: f.look.clone().lerp(target, k),
             t: 0,
           };
         },
         holdCamera: (pos: THREE.Vector3, look: THREE.Vector3, fov: number) => {
           if (!this._cam) return;
-          this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), fov: cam.fov };
+          if (!this._camHold) this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), fov: cam.fov };
+          this._director?.request("hold", "ceremonyHold", HOLD_BEAT_SEC);
           this._cam.base.copy(pos);
           this._cam.look.copy(look);
           cam.fov = fov;
@@ -882,16 +837,13 @@ const boardScreenImpl: BoardScreenState & Screen = {
         },
         aimCamera: (target: THREE.Vector3 | null) => {
           this._camAim = target ? target.clone() : null;
-          // Glide (not snap) there and back again.
-          this._camSoftT = 1.4;
+          // Glide (not snap) there and back again: the director softens both ways.
+          if (target) this._director?.request("aim", "aim", AIM_BEAT_SEC);
+          else this._director?.release("aim");
         },
         releaseCamera: () => {
-          if (!this._cam || !this._camHold) return;
-          this._cam.base.copy(this._camHold.base);
-          this._cam.look.copy(this._camHold.look);
-          cam.fov = this._camHold.fov;
-          cam.updateProjectionMatrix();
-          this._camHold = null;
+          this._director?.release("hold");
+          this._releaseHold();
         },
         projectToScreen,
         flashOverlay: (color: string) => {
@@ -901,25 +853,10 @@ const boardScreenImpl: BoardScreenState & Screen = {
           flash.style.setProperty("z-index", "9999999", "important");
           stingFlash(color);
         },
-        shakeScreen: (amp: number, duration: number) => {
-          const canvas = world.renderer?.domElement;
-          if (!canvas) return;
-          const dur = Math.round(duration * 1000);
-          const steps = Math.max(6, Math.round(duration * 24));
-          const keyframes = [];
-          let seed = 0x5eed >>> 0;
-          for (let i = 0; i <= steps; i++) {
-            const decay = 1 - i / steps;
-            seed = (seed * 1664525 + 1013904223) >>> 0;
-            const sx = ((seed / 4294967296) - 0.5) * 2 * amp * decay;
-            seed = (seed * 1664525 + 1013904223) >>> 0;
-            const sy = ((seed / 4294967296) - 0.5) * 2 * amp * decay;
-            keyframes.push({ transform: `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)` });
-          }
-          keyframes.push({ transform: "translate(0,0)" });
-          try {
-            canvas.animate(keyframes, { duration: dur, easing: "ease-out", fill: "both" });
-          } catch {}
+        shakeScreen: (amp: number, _duration: number) => {
+          // Trauma (kit/feel) replaces the old CSS canvas shake: it decays on its
+          // own, honours the comfort gates, and rides the camera director.
+          addTrauma(Math.min(0.7, Math.max(0, amp / 12)));
         },
         sparkle: (x: number, y: number, count: number, color: string) => {
           emitSparkle(x, y, count, color);
@@ -1233,6 +1170,17 @@ const boardScreenImpl: BoardScreenState & Screen = {
     }
   },
 
+  /** Undo a ceremony holdCamera: base pose and fov back to before the hold. */
+  _releaseHold(): void {
+    const cam = world.camera;
+    if (!this._cam || !this._camHold || !cam) return;
+    this._cam.base.copy(this._camHold.base);
+    this._cam.look.copy(this._camHold.look);
+    cam.fov = this._camHold.fov;
+    cam.updateProjectionMatrix();
+    this._camHold = null;
+  },
+
   update(dt: number) {
     // ---- freeze guard: while the pause overlay is open, NOTHING advances ----
     // No board idle animation, no character animation, no turn-loop phase
@@ -1298,20 +1246,15 @@ const boardScreenImpl: BoardScreenState & Screen = {
     if (cam && introPose) {
       cam.position.copy(introPose.pos);
       cam.lookAt(introPose.look);
-      this._followPos?.copy(introPose.pos);
-      this._followLook?.copy(introPose.look);
-      this._outPos?.copy(introPose.pos);
-      this._outLook?.copy(introPose.look);
-      this._followVel?.set(0, 0, 0);
-      this._lookVel?.set(0, 0, 0);
-      this._outVel?.set(0, 0, 0);
-      this._outLookVel?.set(0, 0, 0);
-    } else if (cam && this._cam && this._followPos && this._followLook) {
+      this._director?.reset(introPose.pos, introPose.look);
+    } else if (cam && this._cam && this._director) {
+      const director = this._director;
       const phase = match.phase;
       const currentPid = match.currentPlayer;
 
       let idealPos: THREE.Vector3;
       let idealLook: THREE.Vector3;
+      let idealIsFollow = false;
 
       if (
         (phase === "idle" || phase === "dice" || phase === "moving" || phase === "space-effect") &&
@@ -1330,26 +1273,19 @@ const boardScreenImpl: BoardScreenState & Screen = {
             );
         // Lead the walker: a smoothed camera trails a moving target by about
         // speed x settle time, which left a walking character near the screen
-        // edge. Aim ahead along its averaged velocity (over a few hops, so the
-        // camera does not bob per hop) to cancel that lag. A teleport or a new
-        // player is a jump, not a velocity.
-        this._tokVel ??= new THREE.Vector3();
-        if (token) {
-          const jumped =
-            !this._tokPrev || this._tokPid !== currentPid || this._tokPrev.distanceToSquared(token) > CAM_LEAD_JUMP ** 2;
-          if (jumped || dt <= 0) {
-            this._tokVel.set(0, 0, 0);
-          } else {
-            const raw = token.clone().sub(this._tokPrev!).divideScalar(dt);
-            raw.y = 0;
-            this._tokVel.lerp(raw, 1 - Math.exp(-dt / CAM_LEAD_AVG));
-          }
-          (this._tokPrev ??= new THREE.Vector3()).copy(token);
-          this._tokPid = currentPid;
-          const lead = this._tokVel.clone().multiplyScalar(CAM_LEAD_TIME);
-          if (lead.length() > CAM_LEAD_MAX) lead.setLength(CAM_LEAD_MAX);
-          playerPos.add(lead);
+        // edge. The director aims ahead along the averaged velocity (over a few
+        // hops, so no per-hop bob) and leans toward the next two spaces.
+        let ahead: THREE.Vector3 | null = null;
+        const next = this._loop?.walkAhead ?? [];
+        if (next.length > 0 && this._board) {
+          const pt = (this._aheadPt ??= new THREE.Vector3());
+          pt.copy(this._board.spaceWorldPos(next[0]));
+          if (next.length > 1) pt.add(this._board.spaceWorldPos(next[1])).multiplyScalar(0.5);
+          pt.x += off[0];
+          pt.z += off[1];
+          ahead = pt;
         }
+        playerPos.add(director.lead(token ?? null, currentPid, dt, ahead));
         // Orb aim / throw: frame the target instead (the turn loop glides it).
         if (this._camAim) playerPos.copy(this._camAim);
         // A ceremony hold ("THE STAR IS HERE!", a star buy) frames its look
@@ -1360,6 +1296,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
         const fp = followPose(playerPos);
         idealPos = fp.pos;
         idealLook = fp.look;
+        idealIsFollow = true;
       } else if (phase === "minigame") {
         // Slow graceful pan around the map center (while board still visible briefly)
         const center = new THREE.Vector3(0, 8, 0);
@@ -1380,49 +1317,28 @@ const boardScreenImpl: BoardScreenState & Screen = {
         idealLook.z += Math.sin(t * 0.21) * 0.3;
       }
 
-      // One critically damped spring for position AND look target, with the
-      // same settle time, so the camera glides without tilting or overshoot.
-      // Aiming / throwing an orb settles more gently still.
-      if (this._camHold) this._camSoftT = 1.2; // glide to the held spot, and back after release
-      const soft = this._camAim != null || this._camHold != null || (this._camSoftT ?? 0) > 0;
-      if (!this._camAim && (this._camSoftT ?? 0) > 0) this._camSoftT = Math.max(0, (this._camSoftT ?? 0) - dt);
-      // A ceremony hold arrives promptly (the beat is short); aiming and the
-      // glide back afterwards stay gentle.
-      const walking = phase === "moving" && !this._camAim && !this._camHold;
-      const baseSettle = this._camHold
-        ? CAM_SETTLE_HOLD
-        : walking
-          ? CAM_SETTLE_MOVE
-          : soft
-            ? CAM_SETTLE_SOFT
-            : CAM_SETTLE;
-      // A walk keeps its tight settle (the lead covers the lag); any other
-      // long move eases out over the distance still to go.
-      const settle = walking ? baseSettle : settleFor(baseSettle, this._followPos.distanceTo(idealPos));
-      this._followVel ??= new THREE.Vector3();
-      this._lookVel ??= new THREE.Vector3();
-      smoothDampV(this._followPos, idealPos, this._followVel, settle, dt);
-      smoothDampV(this._followLook, idealLook, this._lookVel, settle, dt);
-
-      let pos = this._followPos.clone();
-      let lk = this._followLook.clone();
-
-      // Lively swoops (lively/shots.ts) ride on the follow camera; the dice
-      // punch still takes priority (committed shot during roll) and pauses
-      // them, as does a ceremony holdCamera.
-      this._punch = applyCameraShots(dt, pos, lk, this._punch ?? null, !!this._camHold, this._board);
-
-      // Last, a light spring over the composed camera: a swoop cut short or a
-      // punch starting eases in instead of jolting the view.
-      if (this._outPos && this._outLook && this._outVel && this._outLookVel) {
-        smoothDampV(this._outPos, pos, this._outVel, CAM_OUTPUT_SMOOTH, dt);
-        smoothDampV(this._outLook, lk, this._outLookVel, CAM_OUTPUT_SMOOTH, dt);
-        pos = this._outPos;
-        lk = this._outLook;
-      }
-
-      cam.position.copy(pos);
-      cam.lookAt(lk);
+      // The director: critically damped springs (settle per shot), lively
+      // swoops and the dice punch, a short output spring, then trauma shake.
+      const shot: ShotName = this._camHold
+        ? "ceremonyHold"
+        : this._camAim
+          ? "aim"
+          : phase === "moving"
+            ? "followWalker"
+            : phase === "dice"
+              ? "dicePunch"
+              : idealIsFollow
+                ? "follow"
+                : "overview";
+      const pose = director.update(dt, shot, idealPos, idealLook, (sdt, pos, lk) => {
+        // Lively swoops (lively/shots.ts) ride on the follow camera; the dice
+        // punch still takes priority (committed shot during roll) and pauses
+        // them, as does a ceremony holdCamera.
+        this._punch = applyCameraShots(sdt, pos, lk, this._punch ?? null, !!this._camHold, this._board);
+      });
+      cam.position.copy(pose.pos);
+      cam.lookAt(pose.look);
+      if (pose.roll !== 0) cam.rotateZ(pose.roll);
     }
     // Probe aid (never set by the game): window.__SSP_CAM = { pos: [x, y, z], look: [x, y, z] }
     // holds the board camera on a pose, so screenshots can frame any spot of a board.
@@ -1435,7 +1351,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // with the close-up 0.1 near plane a 24-bit depth buffer can't tell the
     // lanes from the space disks a few hundredths above them, so the path
     // bleeds through the disks. Nothing is within a fifth of that distance.
-    const lookAt = probeCam ? new THREE.Vector3(probeCam.look[0], probeCam.look[1], probeCam.look[2]) : introPose ? introPose.look : this._outLook;
+    const lookAt = probeCam ? new THREE.Vector3(probeCam.look[0], probeCam.look[1], probeCam.look[2]) : introPose ? introPose.look : this._director?.out.look;
     if (cam && lookAt) {
       const d = cam.position.distanceTo(lookAt);
       const near = d > FAR_VIEW ? d * 0.2 : 0.1;
