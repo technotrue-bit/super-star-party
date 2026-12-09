@@ -13,10 +13,12 @@
 //      time is frame-exact). A turn runs announce to announce: turn:start to
 //      the next turn:start, or to minigame:start for the round's last turn.
 //      The mean of turns 2-4 with flags on minus off must be <= 0.5 s.
-//   3. Perf: __SSP__.perf() on the idle board (the local seat's ROLL) after a
-//      3 s settle, flags on and off, and the same on the baseline. Draw calls
-//      <= baseline + 2 and triangles <= baseline x 1.02 (medians of 5 reads).
-//      Headless fps is reported, not gated.
+//   3. Perf: __SSP__.perf() on the idle overview at a fixed game time (fixed
+//      step, SETTLE_FRAMES in: the opening flyover has settled and both builds
+//      frame the same view, as draw calls follow the camera), flags on and
+//      off, and the same on the baseline. Draw calls <= baseline + 2 and
+//      triangles <= baseline x 1.02 (medians of 5 reads). Headless fps is
+//      reported, not gated.
 //   4. Summary: JSON to stdout and tools/out/w1/summary.json.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -37,7 +39,8 @@ const VARIANTS = [
 const HEROES = ["pip", "bounce", "glimmer", "tusk"];
 const NAMES = ["Pip", "Bounce", "Glimmer", "Tusk"];
 const BUDGET_S = 0.5;
-const TURN_CAP_MS = 30 * 60 * 1000;
+const TURN_CAP_MS = 60 * 60 * 1000;
+const SETTLE_FRAMES = 3600;
 mkdirSync(OUT, { recursive: true });
 
 const fails = [];
@@ -165,7 +168,7 @@ async function cakeJump(browser, tag, extra) {
 /* ---------------- 2. Turn time ---------------- */
 
 async function turnTime(browser, tag, extra) {
-  const { page, errors } = await newPage(browser, { width: 480, height: 270 });
+  const { page, errors } = await newPage(browser, { width: 320, height: 180 });
   await page.goto(`${BASE}/?seed=7&audio=0&fixedstep=1${extra}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !!window.__SSP__?.startMatch, null, { timeout: 30000 });
   await page.evaluate(([h, n]) => {
@@ -197,17 +200,19 @@ async function turnTime(browser, tag, extra) {
 
 async function perfIdle(browser, base, extra) {
   const { page, errors } = await newPage(browser, { width: 960, height: 540 });
-  await page.goto(`${base}/?seed=7&screen=board&audio=0${extra}`, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(rollVisible, null, { timeout: 120000 });
-  await page.waitForTimeout(3000);
+  await page.goto(`${base}/?seed=7&screen=board&audio=0&fixedstep=1${extra}`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !!window.__SSP__?.perf, null, { timeout: 120000 });
+  // Draw calls follow the camera, and the opening flyover moves it for about a minute: read at a
+  // fixed game time (fixed step, so frame-exact under any CPU load) where both builds frame alike.
+  await frames(page, SETTLE_FRAMES);
   const reads = [];
   for (let i = 0; i < 5; i++) {
-    reads.push(await page.evaluate(() => window.__SSP__.perf()));
-    await page.waitForTimeout(250);
+    reads.push(await page.evaluate(() => ({ ...window.__SSP__.perf(), cam: window.__SSP__.state().camera?.pos })));
+    await frames(page, 15);
   }
   await page.context().close();
   const med = (k) => reads.map((r) => r[k]).sort((a, b) => a - b)[2];
-  return { calls: med("calls"), triangles: med("triangles"), fps: med("fps"), avgMs: med("avgMs"), errors };
+  return { calls: med("calls"), triangles: med("triangles"), fps: med("fps"), avgMs: med("avgMs"), cam: reads[2].cam, errors };
 }
 
 /* ---------------- run ---------------- */
@@ -230,22 +235,22 @@ try {
   }
   check(summary.ab.on.shots.length === 4 && summary.ab.off.shots.length === 4, "A/B: 4 beats captured on and off");
 
-  // Turn time runs after the captures, both variants side by side: game time is frame-exact, so
-  // sharing the CPU cannot skew it, but it starves the capture pages (a Cake Dash splash never ends).
+  // Turn time and perf run after the captures, side by side: both are frame-exact (fixed step), so
+  // sharing the CPU cannot skew them, but they starve the capture pages (a Cake Dash splash never ends).
+  const perfRun = (async () => [await perfIdle(browser, BASE, ""), await perfIdle(browser, BASE, OFF), await perfIdle(browser, BASELINE, "")])();
+  perfRun.catch(() => {}); // awaited below; this only keeps an early turn-time failure from orphaning it
   const [ton, toff] = await Promise.all(VARIANTS.map(([tag, extra]) => turnTime(browser, tag, extra)));
   summary.turnTime = { on: ton, off: toff, delta: +(ton.mean - toff.mean).toFixed(3), budget: BUDGET_S };
   summary.errors.push(...ton.errors, ...toff.errors);
   check(ton.turns.length === 3 && toff.turns.length === 3, `turn time: turns 2-4 measured (on ${ton.turns.length}, off ${toff.turns.length})`);
   check(ton.mean - toff.mean <= BUDGET_S, `turn time: on ${ton.mean} s - off ${toff.mean} s = ${summary.turnTime.delta} s <= ${BUDGET_S} s`);
 
-  const pOn = await perfIdle(browser, BASE, "");
-  const pOff = await perfIdle(browser, BASE, OFF);
-  const pBase = await perfIdle(browser, BASELINE, "");
+  const [pOn, pOff, pBase] = await perfRun;
   summary.perf = { on: pOn, off: pOff, baseline: pBase };
   summary.errors.push(...pOn.errors, ...pOff.errors, ...pBase.errors);
   check(pOn.calls <= pBase.calls + 2, `perf: draw calls on ${pOn.calls} <= baseline ${pBase.calls} + 2`);
   check(pOn.triangles <= pBase.triangles * 1.02, `perf: triangles on ${pOn.triangles} <= baseline ${pBase.triangles} x 1.02`);
-  console.error(`       perf: fps on ${pOn.fps} / off ${pOff.fps} / baseline ${pBase.fps} (headless, reported only); calls off ${pOff.calls}`);
+  console.error(`       perf: fps on ${pOn.fps} / off ${pOff.fps} / baseline ${pBase.fps} (headless, reported only); calls off ${pOff.calls}; camera on ${pOn.cam} / baseline ${pBase.cam}`);
 
   check(summary.errors.length === 0, `zero page errors${summary.errors.length ? ` (${summary.errors.slice(0, 3).join(" | ")})` : ""}`);
 } catch (e) {
