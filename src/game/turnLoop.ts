@@ -50,7 +50,7 @@ import {
   canUseItem,
   decideShopPurchase,
   diceCountForItemFx,
-  activeDiceRule,
+  rollBaseDice,
   itemDesc,
   pickAutoItem,
   useItem,
@@ -112,7 +112,7 @@ import {
   publishChoice,
   shiftChoice,
 } from "../net/session";
-import { activeBaseDiceCount, activeStartCoins, getActiveToybox, isComebackEligible } from "./toybox";
+import { activeStartCoins, getActiveToybox, isComebackEligible } from "./toybox";
 import { rollFaces } from "./rollFaces";
 import { summarizeForkBranch } from "../board/lively/diegeticWorld";
 import { markFtueStep } from "./profile";
@@ -1208,7 +1208,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const hasRollMod = Boolean(player?.itemFx.mushroomDice || player?.itemFx.doubleDice || player?.itemFx.tripleDice);
     S.rollsNeeded = hasRollMod
       ? diceCountForItemFx(player?.itemFx)
-      : activeBaseDiceCount(match.turn, activeDiceRule().base, toy);
+      : rollBaseDice();
     if (player) {
       player.itemFx.mushroomDice = false;
       player.itemFx.doubleDice = false;

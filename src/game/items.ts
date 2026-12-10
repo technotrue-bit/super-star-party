@@ -24,6 +24,7 @@ import { canPlaceTrap, placeTrap } from "./traps";
 import { settings } from "../config/settings";
 import { cpuSlips } from "./cpuPlay";
 import { shopStockAt, shopVisitLog } from "./shopStock";
+import { activeBaseDiceCount, getActiveToybox } from "./toybox";
 import type { TrapKind } from "../core/game";
 
 export interface ItemDef {
@@ -650,23 +651,41 @@ export function activeDiceRule(): DiceRule {
   return DICE_RULES[activeBoard().dice ?? "classic"];
 }
 
-export function diceCountForItemFx(fx?: PlayerState["itemFx"], rule: DiceRule = activeDiceRule()): number {
-  if (fx?.tripleDice) return rule.triple;
-  if (fx?.doubleDice) return rule.double;
-  if (fx?.mushroomDice) return rule.mushroom;
-  return rule.base;
+/** The most dice one throw can hold (the 3D dice tray has six). */
+export const MAX_DICE_PER_ROLL = 6;
+
+/** This turn's plain roll: the board's dice rule, unless a Toybox match picks Turbo 4 or Chaos Mix. */
+export function rollBaseDice(rule: DiceRule = activeDiceRule()): number {
+  return activeBaseDiceCount(match.turn, rule.base, getActiveToybox());
+}
+
+/** How many dice an item throws when the turn's plain roll is `base`: the item's extra dice go on top. */
+function itemDiceOnTop(itemCount: number, rule: DiceRule, base: number): number {
+  if (base === rule.base) return itemCount;
+  return Math.max(itemCount, Math.min(MAX_DICE_PER_ROLL, base + itemCount - rule.base));
+}
+
+export function diceCountForItemFx(
+  fx?: PlayerState["itemFx"],
+  rule: DiceRule = activeDiceRule(),
+  base: number = rollBaseDice(rule),
+): number {
+  if (fx?.tripleDice) return itemDiceOnTop(rule.triple, rule, base);
+  if (fx?.doubleDice) return itemDiceOnTop(rule.double, rule, base);
+  if (fx?.mushroomDice) return itemDiceOnTop(rule.mushroom, rule, base);
+  return base;
 }
 
 /** "Roll N dice and move the total!", led by "+K dice!" when the item adds to a multi-die roll. */
-function diceItemText(count: number, rule: DiceRule): string {
-  const more = rule.base > 1 ? `+${count - rule.base} dice! ` : "";
+function diceItemText(count: number, base: number): string {
+  const more = base > 1 ? `+${count - base} dice! ` : "";
   return `${more}Roll ${count} dice and move the total!`;
 }
 
-/** An item's description for the current board: dice items name the board's dice count. */
-export function itemDesc(key: string, rule: DiceRule = activeDiceRule()): string {
-  if (key === "double_dice") return diceItemText(rule.double, rule);
-  if (key === "triple_dice") return diceItemText(rule.triple, rule);
+/** An item's description for the current board and turn: dice items name the real dice count. */
+export function itemDesc(key: string, rule: DiceRule = activeDiceRule(), base: number = rollBaseDice(rule)): string {
+  if (key === "double_dice") return diceItemText(itemDiceOnTop(rule.double, rule, base), base);
+  if (key === "triple_dice") return diceItemText(itemDiceOnTop(rule.triple, rule, base), base);
   return ITEM_DEFS[key]?.desc ?? "";
 }
 
@@ -896,36 +915,43 @@ export function useItem(
 
   if (key === "mushroom") {
     player.itemFx.mushroomDice = true;
+    const rule = activeDiceRule();
+    const base = rollBaseDice(rule);
+    const count = itemDiceOnTop(rule.mushroom, rule, base);
     return {
       ok: true,
       label: "MUSHROOM!",
-      message: "Roll twice and move the total!",
+      message: count === 2 ? "Roll twice and move the total!" : diceItemText(count, base),
       extraDice: true,
-      diceCount: 2,
+      diceCount: count,
     };
   }
 
   if (key === "double_dice") {
     player.itemFx.doubleDice = true;
     const rule = activeDiceRule();
+    const base = rollBaseDice(rule);
+    const count = itemDiceOnTop(rule.double, rule, base);
     return {
       ok: true,
       label: "DOUBLE DICE!",
-      message: diceItemText(rule.double, rule),
+      message: diceItemText(count, base),
       extraDice: true,
-      diceCount: rule.double,
+      diceCount: count,
     };
   }
 
   if (key === "triple_dice") {
     player.itemFx.tripleDice = true;
     const rule = activeDiceRule();
+    const base = rollBaseDice(rule);
+    const count = itemDiceOnTop(rule.triple, rule, base);
     return {
       ok: true,
       label: "TRIPLE DICE!",
-      message: diceItemText(rule.triple, rule),
+      message: diceItemText(count, base),
       extraDice: true,
-      diceCount: rule.triple,
+      diceCount: count,
     };
   }
 
