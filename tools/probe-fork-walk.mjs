@@ -173,8 +173,8 @@ async function forceRoll(page, seat, space, face) {
 }
 /** Two dice, forced one at a time: rollDice(a), ROLL, wait for ROLL to come back, rollDice(b), ROLL. */
 async function forceRoll2(page, seat, space, a, b) {
-  // Up to ~20 s per die: on a slow runner the between-rolls pause can outlast 6 s, and the die then lands after the
-  // probe has already given up on it (a downtown I-H-DOUBLE run rolled [3,2] and landed right, yet failed on this).
+  // Up to ~20 s for the throw: on a slow runner ROLL can take over 6 s to come back, and the dice then land after
+  // the probe has already given up on them (a downtown I-H-DOUBLE run rolled [3,2] and landed right, yet failed on this).
   const press = async () => {
     for (let i = 0; i < 130; i++) {
       await page.evaluate(() => document.querySelector(".ssp-roll-wrap button")?.click());
@@ -183,11 +183,8 @@ async function forceRoll2(page, seat, space, a, b) {
     }
     return false;
   };
-  await page.evaluate(([p, s, fc]) => { window.__SSP__.placePlayer(p, s); window.__SSP__.rollDice(fc); }, [seat, space, a]);
-  if (!(await press())) return false;
-  // Autoplay (on for every seat) presses ROLL the moment the between-rolls pause ends, so the second face must
-  // be armed now, before the first die lands, not after waiting for ROLL to come back.
-  await page.evaluate((fc) => window.__SSP__.rollDice(fc), b);
+  // One press throws every die of the roll at once, so both faces are forced together.
+  await page.evaluate(([p, s, fc]) => { window.__SSP__.placePlayer(p, s); window.__SSP__.rollDice(fc); }, [seat, space, [a, b]]);
   return press();
 }
 /** Queue a grant for the next human turn:start, wait for the item button, return the seat (or -1). */

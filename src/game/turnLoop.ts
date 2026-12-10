@@ -14,7 +14,7 @@
  * crowd reactions + debug API live.
  *
  * Determinism contract: every random decision goes through rng; the debug
- * API can force a face via window.__forcedDice (consumed once) and drive the
+ * API can force faces via window.__forcedDice (one throw, see rollFaces) and drive the
  * human's roll via the autoplay hook.
  */
 import * as THREE from "three";
@@ -113,6 +113,7 @@ import {
   shiftChoice,
 } from "../net/session";
 import { activeBaseDiceCount, activeStartCoins, getActiveToybox, isComebackEligible } from "./toybox";
+import { rollFaces } from "./rollFaces";
 import { summarizeForkBranch } from "../board/lively/diegeticWorld";
 import { markFtueStep } from "./profile";
 
@@ -2083,18 +2084,11 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     if (!fromNet && S.diceFaces.length === 0) {
       publishLocal(pid, { kind: "roll", playerId: pid });
     }
-    const w = window as unknown as { __forcedDice?: number };
+    const w = window as unknown as { __forcedDice?: number | number[] };
     const count = Math.max(1, S.rollsNeeded);
     const table = characterDice(player.kind);
-    const faces: number[] = [];
-    for (let i = 0; i < count; i++) {
-      if (i === 0 && typeof w.__forcedDice === "number" && Number.isFinite(w.__forcedDice)) {
-        faces.push(Math.max(1, Math.min(6, Math.round(w.__forcedDice))));
-        delete w.__forcedDice; // consume the forced face — once
-      } else {
-        faces.push(rng.pick(table));
-      }
-    }
+    const faces = rollFaces(count, w.__forcedDice, () => rng.pick(table));
+    delete w.__forcedDice; // forced faces are used by one throw only
     S.diceFaces = faces;
     S.rolling = true;
     S.diceT = settings.diceSuspense;

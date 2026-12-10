@@ -132,7 +132,8 @@ export interface SSPDebug {
   goto(screen: string): void;
   advance(n?: number): void;
   autoplay(on: boolean): void;
-  rollDice(face: number): void;
+  /** Force the next throw: a number sets its first die, a list sets its dice in order. */
+  rollDice(face: number | number[]): void;
   seed(n: number): void;
   /** True once the page screen lock (no pinch, double-tap zoom or scroll) is installed. */
   screenLockInstalled(): boolean;
@@ -540,9 +541,9 @@ export function installDebugAPI(): void {
     autoplay(on: boolean) {
       setAutoplay(on);
     },
-    rollDice(face: number) {
-      // Wave 2: route to the turn-loop's forced-dice hook.
-      (window as unknown as { __forcedDice?: number }).__forcedDice = face;
+    rollDice(face: number | number[]) {
+      // Wave 2: route to the turn-loop's forced-dice hook (rollFaces).
+      (window as unknown as { __forcedDice?: number | number[] }).__forcedDice = face;
     },
     screenLockInstalled() {
       return screenLockInstalled();
