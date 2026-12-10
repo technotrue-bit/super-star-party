@@ -50,6 +50,8 @@ import {
   canUseItem,
   decideShopPurchase,
   diceCountForItemFx,
+  activeDiceRule,
+  itemDesc,
   pickAutoItem,
   useItem,
   turnsLeft,
@@ -1111,7 +1113,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
       p.itemFx.mushroomDice = false;
       p.itemFx.doubleDice = false;
       p.itemFx.tripleDice = false;
-      // Immediately update the hovering 3D dice count (2 for Mushroom, 5 for Double, 6 for Triple)
+      // Immediately update the hovering 3D dice count (the board's dice rule sets each item's count)
       dice.hover(pid, S.rollsNeeded);
     }
     itemBarCleared = true;
@@ -1205,7 +1207,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     const hasRollMod = Boolean(player?.itemFx.mushroomDice || player?.itemFx.doubleDice || player?.itemFx.tripleDice);
     S.rollsNeeded = hasRollMod
       ? diceCountForItemFx(player?.itemFx)
-      : activeBaseDiceCount(match.turn, toy);
+      : activeBaseDiceCount(match.turn, activeDiceRule().base, toy);
     if (player) {
       player.itemFx.mushroomDice = false;
       player.itemFx.doubleDice = false;
@@ -1631,7 +1633,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     audio.sfx.play("happening.magic");
     S.vendorPopup = ui.popup({
       title: `🏷️ MALL FLASH SALE (${offer.discountPct}% OFF!)`,
-      body: `A roving Mall Vendor offers ${itemDef.icon} ${itemDef.name} for ${offer.salePrice} coins (normally ${offer.basePrice})! ${itemDef.desc}`,
+      body: `A roving Mall Vendor offers ${itemDef.icon} ${itemDef.name} for ${offer.salePrice} coins (normally ${offer.basePrice})! ${itemDesc(offer.itemKey)}`,
       closeOnEsc: false,
       sound: null,
       buttons: [
@@ -2669,7 +2671,7 @@ export function createTurnLoop(deps: TurnLoopDeps): TurnLoop {
     showPlayers();
     S.itemPopup = ui.popup({
       title: def?.name ?? "ITEM",
-      body: def?.desc ?? "Choose a rival.",
+      body: def ? itemDesc(key) : "Choose a rival.",
       content: sheet,
       sound: null,
       closeOnEsc: false,

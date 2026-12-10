@@ -60,11 +60,11 @@ export interface SpaceDef {
 export interface PlayerItemFx {
   rollBonus: number;
   rollPenalty: number;
-  /** Mushroom: keeps its classic 2-roll behavior (unchanged by dice overhaul). */
+  /** Mushroom: 2 dice on every board (DICE_RULES in game/items). */
   mushroomDice: boolean;
-  /** Double Dice: adds 2 more dice (3 + 2 = 5 dice total). */
+  /** Double Dice: 2 dice on a classic board, 5 on a big one. */
   doubleDice: boolean;
-  /** Triple Dice: adds 3 more dice (3 + 3 = 6 dice total). */
+  /** Triple Dice: 3 dice on a classic board, 6 on a big one. */
   tripleDice: boolean;
   /** Triple this player's pack weight on the next minigame roulette. */
   lucky: boolean;

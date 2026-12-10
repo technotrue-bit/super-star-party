@@ -12,6 +12,10 @@ import type { PlayerState } from "../core/game";
 export const TOYBOX_STORAGE_KEY = "ssp.toybox.v1";
 
 export type ComebackMode = "gentle" | "off" | "wild";
+/**
+ * "standard-3" is the stored key from before dice became a board setting (saved
+ * Toybox settings still carry it): it now means the board's own dice count.
+ */
 export type ToyboxDiceRule = "standard-3" | "turbo-4" | "chaos-mix";
 export type TimeOfDayLock = "auto" | "day" | "dusk" | "night";
 export type ToyboxPresetId = "classic" | "turbo" | "high_roller" | "midnight" | "custom";
@@ -204,9 +208,13 @@ export function activeStartCoins(cfg: ToyboxConfig = liveToybox): number {
   return cfg.isToyboxMatch ? cfg.startingCoins : settings.startCoins;
 }
 
-/** Effective base dice count for a normal roll (3 standard, 4 turbo, or 2-5 cycling chaos-mix). */
-export function activeBaseDiceCount(turn: number, cfg: ToyboxConfig = liveToybox): number {
-  if (!cfg.isToyboxMatch || cfg.diceRule === "standard-3") return 3;
+/**
+ * Effective base dice count for a normal roll: `standard` (the board's own
+ * count, from its dice rule) unless a Toybox match picks Turbo 4 or the
+ * 2-5 cycling Chaos Mix.
+ */
+export function activeBaseDiceCount(turn: number, standard: number, cfg: ToyboxConfig = liveToybox): number {
+  if (!cfg.isToyboxMatch || cfg.diceRule === "standard-3") return standard;
   if (cfg.diceRule === "turbo-4") return 4;
   // chaos-mix: deterministic turn-based variety (2, 4, 3, 5) — zero extra RNG draws!
   const cycle = [2, 4, 3, 5];

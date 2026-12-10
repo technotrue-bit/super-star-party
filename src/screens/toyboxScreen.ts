@@ -219,7 +219,7 @@ const toyboxImpl: ToyboxScreenState & Screen = {
     addSegRow<ToyboxDiceRule>(
       "Dice Style",
       [
-        { value: "standard-3", text: "Standard 3" },
+        { value: "standard-3", text: "Standard" },
         { value: "turbo-4", text: "Turbo 4" },
         { value: "chaos-mix", text: "Chaos Mix" },
       ],

@@ -228,7 +228,7 @@ export const TUTORIAL_REMINDERS: Record<ReminderId, ReminderDef> = {
     id: "roll_idle",
     icon: "🎲",
     title: "Ready to roll?",
-    text: "It's your turn! Tap the gold ROLL! button (or press Space) to throw your 3 dice.",
+    text: "It's your turn! Tap the gold ROLL! button (or press Space) to throw your dice.",
     cooldownTurns: 2,
     maxPerMatch: 2,
   },

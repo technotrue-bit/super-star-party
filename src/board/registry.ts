@@ -23,7 +23,10 @@ export interface BoardEntry {
   short?: string;
   /** Picker one-liner. */
   blurb: string;
-  /** Bumped whenever def or movement rules change in a way peers must agree on (net checks). */
+  /**
+   * Bumped whenever def or movement rules change in a way peers must agree on
+   * (net checks). Last bump: every board back to one die (BoardDef.dice).
+   */
   rev: number;
   /** Lazy scenery chunk. Absent: boardScene builds the theme in the main bundle. */
   loadScene?: () => Promise<unknown>;
@@ -34,27 +37,27 @@ export const BOARDS: Record<BoardId, BoardEntry> = {
     def: fizzyFairground,
     name: "Fizzy Fairground",
     blurb: "An island midway: a hilltop inner lane and a Funhouse Gate that flips every round.",
-    rev: 4,
+    rev: 5,
   },
   downtown: {
     def: downtown,
     name: "Downtown",
     blurb: "A city Ring Road with Market Street and the Riverside Walk.",
-    rev: 3,
+    rev: 4,
   },
   "cruise-ship": {
     def: cruiseShip,
     name: "The Cruise Ship",
     short: "Cruise",
     blurb: "A party liner at sea: two decks, stairways, lifeboats, and a new Sea Report every round.",
-    rev: 2,
+    rev: 3,
   },
   "bubble-gum-mall": {
     def: bubbleGumMall,
     name: "Bubble Gum Mall",
     short: "Mall",
     blurb: "A giant 2-floor shopping mall: 64 shops, a Food Court, Glass Balcony, escalators, elevators, and flash sales!",
-    rev: 1,
+    rev: 2,
   },
 };
 

@@ -3,7 +3,7 @@ import { roster, characterDice, FAIR_DIE } from "@ssp/shared/characters/roster";
 import { startMatch, match } from "../core/game";
 import { rng } from "../core/rng";
 import {
-  BASE_DICE_COUNT,
+  DICE_RULES,
   ITEM_DEFS,
   ITEM_ORDER,
   diceCountForItemFx,
@@ -25,10 +25,12 @@ describe("Dice overhaul & fair AI dice", () => {
     }
   });
 
-  it("rolls 3 dice normally, 2 with Mushroom, 5 with Double Dice, and 6 with Triple Dice", () => {
+  // The three-dice rule is now a board setting ("big"), kept for big boards.
+  it("on the big rule: rolls 3 dice normally, 2 with Mushroom, 5 with Double Dice, and 6 with Triple Dice", () => {
     const p = match.players[0];
-    expect(BASE_DICE_COUNT).toBe(3);
-    expect(diceCountForItemFx(p.itemFx)).toBe(3);
+    const big = DICE_RULES.big;
+    expect(big.base).toBe(3);
+    expect(diceCountForItemFx(p.itemFx, big)).toBe(3);
 
     // Mushroom keeps its classic 2-roll behavior
     p.items = ["mushroom"];
@@ -36,7 +38,7 @@ describe("Dice overhaul & fair AI dice", () => {
     expect(mRes.ok).toBe(true);
     expect(mRes.extraDice).toBe(true);
     expect(p.itemFx.mushroomDice).toBe(true);
-    expect(diceCountForItemFx(p.itemFx)).toBe(2);
+    expect(diceCountForItemFx(p.itemFx, big)).toBe(2);
     p.itemFx.mushroomDice = false;
 
     // Double Dice adds 2 more dice -> 3 + 2 = 5
@@ -45,7 +47,7 @@ describe("Dice overhaul & fair AI dice", () => {
     expect(dRes.ok).toBe(true);
     expect(dRes.extraDice).toBe(true);
     expect(p.itemFx.doubleDice).toBe(true);
-    expect(diceCountForItemFx(p.itemFx)).toBe(5);
+    expect(diceCountForItemFx(p.itemFx, big)).toBe(5);
     p.itemFx.doubleDice = false;
 
     // Triple Dice adds 3 more dice -> 3 + 3 = 6
@@ -54,7 +56,7 @@ describe("Dice overhaul & fair AI dice", () => {
     expect(tRes.ok).toBe(true);
     expect(tRes.extraDice).toBe(true);
     expect(p.itemFx.tripleDice).toBe(true);
-    expect(diceCountForItemFx(p.itemFx)).toBe(6);
+    expect(diceCountForItemFx(p.itemFx, big)).toBe(6);
   });
 
   it("registers Triple Dice in ITEM_DEFS, ITEM_ORDER, and shop STOCK_WEIGHTS", () => {

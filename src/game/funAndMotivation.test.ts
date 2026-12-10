@@ -145,8 +145,8 @@ describe("Fun & Motivation — Toybox Mutators, Pacing & Comeback Mode", () => {
     expect(getActiveToybox().isToyboxMatch).toBe(false);
     expect(activeStarCost()).toBe(10);
     expect(activeStartCoins()).toBe(10);
-    expect(activeBaseDiceCount(1)).toBe(3);
-    expect(activeBaseDiceCount(9)).toBe(3);
+    expect(activeBaseDiceCount(1, 1)).toBe(1);
+    expect(activeBaseDiceCount(9, 3)).toBe(3);
     expect(TOYBOX_PRESETS.length).toBe(4);
   });
 
@@ -156,11 +156,11 @@ describe("Fun & Motivation — Toybox Mutators, Pacing & Comeback Mode", () => {
     expect(getActiveToybox().isToyboxMatch).toBe(true);
     expect(activeStarCost()).toBe(5);
     expect(activeStartCoins()).toBe(25);
-    expect(activeBaseDiceCount(1)).toBe(4);
+    expect(activeBaseDiceCount(1, 1)).toBe(4);
 
     setActiveToybox({ ...DEFAULT_TOYBOX, isToyboxMatch: true, diceRule: "chaos-mix", trapFrenzy: true });
-    expect(activeBaseDiceCount(1)).toBe(2);
-    expect(activeBaseDiceCount(2)).toBe(4);
+    expect(activeBaseDiceCount(1, 1)).toBe(2);
+    expect(activeBaseDiceCount(2, 1)).toBe(4);
     expect(mutatorShopWeightScale("orb_coin10", "act2")).toBeGreaterThan(1);
   });
 
