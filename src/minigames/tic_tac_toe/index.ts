@@ -37,6 +37,12 @@ const CPU_THINK_BASE = 0.65;
 const DRAW_PAUSE_SEC = 0.9;
 const FINAL_INTRO_SEC = 1.25;
 const POST_FINISH_SEC = 2.0;
+/**
+ * The rules run in whole 1/60 s steps counted from the start, so a match plays
+ * out the same however game time is cut into frames (a slow runner's 0.2 s
+ * frames, a desktop's 1/60 s ones, a peer's own pace).
+ */
+const FIXED_DT = 1 / 60;
 
 const TEAM_COLORS = [
   { name: "GOLD TEAM", hex: palette.sun, dark: palette.sunDeep, markBg: "#FFF3C4" },
@@ -111,6 +117,9 @@ interface State {
   postFinishT: number;
   finished: boolean;
   presT: number;
+  /** Game seconds fed to the rules, and the whole FIXED_DT steps run so far. */
+  simT: number;
+  steps: number;
   disposables: Array<{ dispose(): void }>;
 }
 
@@ -375,6 +384,30 @@ function stepBoardTimers(st: State, m: BoardMatch, dt: number): void {
   }
 }
 
+/** One fixed step of the rules: the Final's intro, the CPU timers, the finish. */
+function stepRules(st: State, dt: number): void {
+  if (st.finalIntroT > 0) {
+    st.finalIntroT -= dt;
+    if (st.finalIntroT <= 0) renderBoards(st);
+    return;
+  }
+
+  if (st.tournament.phase === "round1") {
+    stepBoardTimers(st, st.tournament.matchA, dt);
+    if (st.tournament.phase === "round1") {
+      stepBoardTimers(st, st.tournament.matchB, dt);
+    }
+  } else if (st.tournament.phase === "final" && st.tournament.finalMatch) {
+    stepBoardTimers(st, st.tournament.finalMatch, dt);
+  } else if (st.tournament.phase === "done") {
+    st.postFinishT -= dt;
+    if (st.postFinishT <= 0) {
+      st.finished = true;
+      st.ctx.finish(st.tournament.ranking, st.tournament.coinWinners);
+    }
+  }
+}
+
 const ticTacToe: Minigame = {
   id: "tic_tac_toe",
   name: "Tic-Tac-Toe Showdown",
@@ -441,6 +474,8 @@ const ticTacToe: Minigame = {
       postFinishT: 0,
       finished: false,
       presT: 0,
+      simT: 0,
+      steps: 0,
       disposables,
     };
     state = st;
@@ -487,25 +522,13 @@ const ticTacToe: Minigame = {
 
     if (isPracticeBeat()) return;
 
-    if (st.finalIntroT > 0) {
-      st.finalIntroT -= dt;
-      if (st.finalIntroT <= 0) renderBoards(st);
-      return;
-    }
-
-    if (st.tournament.phase === "round1") {
-      stepBoardTimers(st, st.tournament.matchA, dt);
-      if (st.tournament.phase === "round1") {
-        stepBoardTimers(st, st.tournament.matchB, dt);
-      }
-    } else if (st.tournament.phase === "final" && st.tournament.finalMatch) {
-      stepBoardTimers(st, st.tournament.finalMatch, dt);
-    } else if (st.tournament.phase === "done") {
-      st.postFinishT -= dt;
-      if (st.postFinishT <= 0) {
-        st.finished = true;
-        st.ctx.finish(st.tournament.ranking, st.tournament.coinWinners);
-      }
+    st.simT += dt;
+    // The epsilon keeps a step boundary from slipping when float sums of
+    // different frame cuts land a hair either side of it.
+    const target = Math.floor(st.simT / FIXED_DT + 1e-6);
+    while (st.steps < target && !st.finished) {
+      st.steps += 1;
+      stepRules(st, FIXED_DT);
     }
   },
 
