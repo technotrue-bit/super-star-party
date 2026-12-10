@@ -7,6 +7,7 @@
 import { injectStyles } from "./styles";
 import { root } from "./root";
 import { sfx } from "./sound";
+import { createDebounce } from "@ssp/shared/kit/input/debounce";
 
 export interface ButtonOpts {
   label: string;
@@ -50,7 +51,10 @@ export function button(opts: ButtonOpts): ButtonHandle {
     el.appendChild(labelSpan);
   }
 
+  // A double tap is one click (menus that open on click would otherwise open twice).
+  const once = createDebounce(250);
   el.addEventListener("click", () => {
+    if (!once(performance.now())) return;
     const sound = opts.sound === undefined ? "ui.click" : opts.sound;
     sfx(sound);
     opts.onClick?.();

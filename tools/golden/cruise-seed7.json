@@ -1,10 +1,10 @@
 {
  "finale": true,
- "url": "http://127.0.0.1:5181/?seed=7&screen=board&autoplay=1&audio=0&speed=4&board=cruise",
+ "url": "http://127.0.0.1:5177/?seed=7&screen=board&autoplay=1&audio=0&speed=4&board=cruise&draw=0",
  "turns": [
   {
    "turn": 1,
-   "hash": "c8f924bd",
+   "hash": "8015c0bc",
    "coins": [],
    "spaces": [],
    "balloon": 0,
@@ -12,182 +12,182 @@
   },
   {
    "turn": 2,
-   "hash": "a20d2040",
+   "hash": "a006d322",
    "coins": [
-    17,
-    13,
-    8,
-    8
+    15,
+    14,
+    14,
+    14
    ],
    "spaces": [
     2,
-    2,
-    5,
-    5
+    3,
+    4,
+    7
    ],
    "balloon": 7,
    "boardId": "cruise-ship"
   },
   {
    "turn": 3,
-   "hash": "958d2db8",
+   "hash": "bd0b3d35",
    "coins": [
-    24,
-    6,
-    3,
-    0
+    18,
+    0,
+    17,
+    19
    ],
    "spaces": [
-    6,
-    9,
-    103,
-    101
+    4,
+    7,
+    64,
+    9
    ],
-   "balloon": 7,
+   "balloon": 122,
    "boardId": "cruise-ship"
   },
   {
    "turn": 4,
-   "hash": "dc404eda",
+   "hash": "1873cf2a",
    "coins": [
-    5,
-    26,
-    15,
-    1
+    24,
+    0,
+    23,
+    15
    ],
    "spaces": [
-    98,
-    101,
-    107,
-    104
+    86,
+    104,
+    0,
+    103
    ],
-   "balloon": 129,
+   "balloon": 122,
    "boardId": "cruise-ship"
   },
   {
    "turn": 5,
-   "hash": "a74db588",
+   "hash": "889eb831",
    "coins": [
-    7,
-    8,
-    36,
-    10
+    27,
+    15,
+    23,
+    21
    ],
    "spaces": [
-    108,
-    107,
-    28,
-    31
+    68,
+    106,
+    121,
+    104
    ],
-   "balloon": 129,
+   "balloon": 122,
    "boardId": "cruise-ship"
   },
   {
    "turn": 6,
-   "hash": "378cd1a1",
+   "hash": "2f47d708",
    "coins": [
-    30,
-    33,
-    41,
-    3
+    14,
+    12,
+    0,
+    24
    ],
    "spaces": [
-    30,
-    33,
-    33,
-    129
+    73,
+    29,
+    7,
+    30
    ],
-   "balloon": 7,
+   "balloon": 112,
    "boardId": "cruise-ship"
   },
   {
    "turn": 7,
-   "hash": "80f5ca37",
+   "hash": "b2a4cd14",
    "coins": [
-    38,
-    33,
-    49,
-    0
+    0,
+    24,
+    3,
+    47
    ],
    "spaces": [
-    80,
-    81,
-    35,
-    40
+    125,
+    34,
+    11,
+    31
    ],
-   "balloon": 7,
+   "balloon": 72,
    "boardId": "cruise-ship"
   },
   {
    "turn": 8,
-   "hash": "615a4f54",
+   "hash": "cfe586af",
    "coins": [
-    41,
+    0,
+    27,
     6,
-    49,
-    3
+    10
    ],
    "spaces": [
-    82,
-    65,
-    111,
-    76
+    7,
+    77,
+    14,
+    73
    ],
-   "balloon": 122,
+   "balloon": 41,
    "boardId": "cruise-ship"
   },
   {
    "turn": 9,
-   "hash": "15e12caa",
+   "hash": "ea788487",
    "coins": [
-    47,
+    0,
+    23,
     12,
-    46,
-    23
+    26
    ],
    "spaces": [
-    65,
-    1,
-    84,
-    79
+    8,
+    79,
+    18,
+    35
    ],
-   "balloon": 122,
+   "balloon": 41,
    "boardId": "cruise-ship"
   },
   {
    "turn": 10,
-   "hash": "2c045a27",
+   "hash": "1be8b32c",
    "coins": [
-    52,
-    5,
-    51,
-    23
+    3,
+    4,
+    9,
+    29
    ],
    "spaces": [
-    4,
-    6,
-    4,
-    83
+    11,
+    109,
+    23,
+    79
    ],
-   "balloon": 103,
+   "balloon": 18,
    "boardId": "cruise-ship"
   },
   {
    "turn": 11,
-   "hash": "6839eef7",
+   "hash": "739a7788",
    "coins": [
-    36,
-    8,
-    38,
-    20
+    0,
+    7,
+    12,
+    29
    ],
    "spaces": [
-    5,
-    100,
-    9,
-    87
+    15,
+    117,
+    28,
+    83
    ],
-   "balloon": 103,
+   "balloon": 18,
    "boardId": "cruise-ship"
   }
  ],
@@ -205,243 +205,228 @@
   {
    "event": "turn:start",
    "turn": 1,
-   "draws": 8
+   "draws": 12
   },
   {
    "event": "turn:start",
    "turn": 1,
-   "draws": 11
+   "draws": 19
   },
   {
    "event": "turn:start",
    "turn": 1,
-   "draws": 14
+   "draws": 25
   },
   {
    "event": "turn:start",
    "turn": 2,
-   "draws": 28
+   "draws": 43
   },
   {
    "event": "turn:start",
    "turn": 2,
-   "draws": 32
+   "draws": 52
   },
   {
    "event": "turn:start",
    "turn": 2,
-   "draws": 37
+   "draws": 58
   },
   {
    "event": "turn:start",
    "turn": 2,
-   "draws": 40
-  },
-  {
-   "event": "minigame:start",
-   "turn": 3,
-   "draws": 58
-  },
-  {
-   "event": "minigame:end",
-   "turn": 3,
-   "draws": 58
-  },
-  {
-   "event": "match:start",
-   "turn": 3,
-   "draws": 58
+   "draws": 66
   },
   {
    "event": "turn:start",
    "turn": 3,
-   "draws": 58
+   "draws": 85
   },
   {
    "event": "turn:start",
    "turn": 3,
-   "draws": 61
+   "draws": 93
   },
   {
    "event": "turn:start",
    "turn": 3,
-   "draws": 65
+   "draws": 100
   },
   {
    "event": "turn:start",
    "turn": 3,
-   "draws": 68
+   "draws": 108
   },
   {
    "event": "minigame:start",
    "turn": 4,
-   "draws": 84
+   "draws": 123
   },
   {
    "event": "minigame:end",
    "turn": 4,
-   "draws": 84
+   "draws": 123
   },
   {
    "event": "match:start",
    "turn": 4,
-   "draws": 84
+   "draws": 123
   },
   {
    "event": "turn:start",
    "turn": 4,
-   "draws": 84
+   "draws": 127
   },
   {
    "event": "turn:start",
    "turn": 4,
-   "draws": 88
+   "draws": 134
   },
   {
    "event": "turn:start",
    "turn": 4,
-   "draws": 92
+   "draws": 139
   },
   {
    "event": "turn:start",
    "turn": 4,
-   "draws": 96
-  },
-  {
-   "event": "minigame:start",
-   "turn": 5,
-   "draws": 112
-  },
-  {
-   "event": "minigame:end",
-   "turn": 5,
-   "draws": 112
-  },
-  {
-   "event": "match:start",
-   "turn": 5,
-   "draws": 112
+   "draws": 147
   },
   {
    "event": "turn:start",
    "turn": 5,
-   "draws": 112
+   "draws": 164
   },
   {
    "event": "turn:start",
    "turn": 5,
-   "draws": 117
+   "draws": 170
   },
   {
    "event": "turn:start",
    "turn": 5,
-   "draws": 120
-  },
-  {
-   "event": "turn:start",
-   "turn": 5,
-   "draws": 124
-  },
-  {
-   "event": "turn:start",
-   "turn": 6,
-   "draws": 138
-  },
-  {
-   "event": "turn:start",
-   "turn": 6,
-   "draws": 143
-  },
-  {
-   "event": "turn:start",
-   "turn": 6,
-   "draws": 146
-  },
-  {
-   "event": "turn:start",
-   "turn": 6,
-   "draws": 149
-  },
-  {
-   "event": "turn:start",
-   "turn": 7,
-   "draws": 163
-  },
-  {
-   "event": "turn:start",
-   "turn": 7,
-   "draws": 169
-  },
-  {
-   "event": "turn:start",
-   "turn": 7,
-   "draws": 175
-  },
-  {
-   "event": "turn:start",
-   "turn": 7,
    "draws": 178
   },
   {
    "event": "turn:start",
-   "turn": 8,
-   "draws": 192
+   "turn": 5,
+   "draws": 187
+  },
+  {
+   "event": "minigame:start",
+   "turn": 6,
+   "draws": 202
+  },
+  {
+   "event": "minigame:end",
+   "turn": 6,
+   "draws": 202
+  },
+  {
+   "event": "match:start",
+   "turn": 6,
+   "draws": 202
   },
   {
    "event": "turn:start",
-   "turn": 8,
-   "draws": 195
-  },
-  {
-   "event": "turn:start",
-   "turn": 8,
-   "draws": 200
-  },
-  {
-   "event": "turn:start",
-   "turn": 8,
+   "turn": 6,
    "draws": 205
   },
   {
    "event": "turn:start",
-   "turn": 9,
-   "draws": 219
+   "turn": 6,
+   "draws": 214
   },
   {
    "event": "turn:start",
-   "turn": 9,
-   "draws": 223
+   "turn": 6,
+   "draws": 221
   },
   {
    "event": "turn:start",
-   "turn": 9,
-   "draws": 229
+   "turn": 6,
+   "draws": 228
   },
   {
    "event": "turn:start",
-   "turn": 9,
-   "draws": 231
+   "turn": 7,
+   "draws": 251
   },
   {
    "event": "turn:start",
-   "turn": 10,
-   "draws": 245
-  },
-  {
-   "event": "turn:start",
-   "turn": 10,
-   "draws": 250
-  },
-  {
-   "event": "turn:start",
-   "turn": 10,
-   "draws": 256
-  },
-  {
-   "event": "turn:start",
-   "turn": 10,
+   "turn": 7,
    "draws": 258
+  },
+  {
+   "event": "turn:start",
+   "turn": 7,
+   "draws": 264
+  },
+  {
+   "event": "turn:start",
+   "turn": 7,
+   "draws": 274
+  },
+  {
+   "event": "turn:start",
+   "turn": 8,
+   "draws": 292
+  },
+  {
+   "event": "turn:start",
+   "turn": 8,
+   "draws": 305
+  },
+  {
+   "event": "turn:start",
+   "turn": 8,
+   "draws": 311
+  },
+  {
+   "event": "turn:start",
+   "turn": 8,
+   "draws": 317
+  },
+  {
+   "event": "turn:start",
+   "turn": 9,
+   "draws": 335
+  },
+  {
+   "event": "turn:start",
+   "turn": 9,
+   "draws": 348
+  },
+  {
+   "event": "turn:start",
+   "turn": 9,
+   "draws": 354
+  },
+  {
+   "event": "turn:start",
+   "turn": 9,
+   "draws": 361
+  },
+  {
+   "event": "turn:start",
+   "turn": 10,
+   "draws": 384
+  },
+  {
+   "event": "turn:start",
+   "turn": 10,
+   "draws": 393
+  },
+  {
+   "event": "turn:start",
+   "turn": 10,
+   "draws": 400
+  },
+  {
+   "event": "turn:start",
+   "turn": 10,
+   "draws": 406
   }
  ],
- "ms": 881148
+ "ms": 120706
 }

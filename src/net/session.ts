@@ -17,7 +17,7 @@
  * instead of BOARD OUT OF SYNC.
  */
 import { storedCpuLevel } from "../config/cpuLevel";
-import { roster } from "../characters/roster";
+import { roster } from "@ssp/shared/characters/roster";
 import { match, snapshot, startMatch } from "../core/game";
 import { ui } from "../ui/kit";
 import { assignPlayerPacks, blankPlayedByPack, clampTurns, readPersistedRules, readTurnsRule, setTurnsRule } from "../minigames/packRules";

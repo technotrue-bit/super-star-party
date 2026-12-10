@@ -9,12 +9,12 @@
  *  - Mastery: Party Rank XP progress, career stats, and per-board Mastery Grades.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { world } from "../main";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { screens, type Screen } from "./screenManager";
-import { createCharacter, type Character } from "../characters/characterFactory";
+import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { createDiceFaceTexture } from "../ui/die3d";
 import { BOARDS } from "../board/registry";
 import { BOARD_SECRETS } from "../board/lively/boardSecrets";

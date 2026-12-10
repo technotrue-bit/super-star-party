@@ -7,7 +7,7 @@
  * changes. Colours are 0xRRGGBB in sRGB, blended smoothly between mood-anchored
  * daylight, glowing apricot dusk, and readable starlit night.
  */
-import { palette, hex } from "../../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import {
   resolveEffectiveLighting,
   type LightingMoodId,

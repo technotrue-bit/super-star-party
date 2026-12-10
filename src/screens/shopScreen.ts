@@ -19,10 +19,10 @@
 import { match } from "../core/game";
 import { playerLabel } from "../ui/labels";
 import { bus } from "../core/events";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { ITEM_DEFS, buyItem, starCannonAvailable } from "../game/items";
+import { ITEM_DEFS, buyItem, itemDesc, starCannonAvailable } from "../game/items";
 import { shopSpaceFor, shopStockAt } from "../game/shopStock";
 import { activeBoard } from "../board/registry";
 import { shopTitle } from "../board/boardText";
@@ -251,7 +251,7 @@ export function openShop(playerId: number, opts?: OpenShopOpts): Promise<{ bough
       nm.textContent = def.name;
       const desc = document.createElement("div");
       desc.className = "ssp-shop__desc";
-      desc.textContent = def.desc;
+      desc.textContent = itemDesc(key);
       const price = document.createElement("div");
       price.className = "ssp-shop__price";
       const pc = document.createElement("span");

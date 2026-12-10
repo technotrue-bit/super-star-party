@@ -8,6 +8,14 @@
  */
 import type { SpaceDef, SpaceType, StampKind } from "../core/game";
 
+/**
+ * How many dice a roll throws on a board (the counts live in DICE_RULES in
+ * game/items). "classic": one die; Mushroom and Double Dice throw 2, Triple
+ * Dice 3. "big": three dice; Mushroom 2, Double Dice 5, Triple Dice 6, kept
+ * for big boards such as the planned 1000-space board.
+ */
+export type BoardDiceRule = "classic" | "big";
+
 export interface BoardDef {
   id: string;
   name: string;
@@ -32,6 +40,8 @@ export interface BoardDef {
    * loop into the outer one); "graph" walks the stay edges of `next`.
    */
   walk: "index" | "graph";
+  /** Dice rule for every roll on this board. Absent: "classic" (one die). */
+  dice?: BoardDiceRule;
   /** Grand Prize Balloon spots in rng.pick order. The order is gameplay data. */
   prizeSpots: number[];
   /** Space the Grand Prize Balloon starts on (unless prizeStartRandom). */

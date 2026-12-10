@@ -17,13 +17,14 @@ import { match, type PlayerState } from "../core/game";
 import { rng } from "../core/rng";
 import { audio } from "../audio/audioEngine";
 import { bus } from "../core/events";
-import { hopsBetween } from "../board/boardData";
+import { hopsBetween, type BoardDiceRule } from "../board/boardData";
 import { activeBoard } from "../board/registry";
 import { addCoins } from "./economy";
 import { canPlaceTrap, placeTrap } from "./traps";
 import { settings } from "../config/settings";
 import { cpuSlips } from "./cpuPlay";
 import { shopStockAt, shopVisitLog } from "./shopStock";
+import { activeBaseDiceCount, getActiveToybox } from "./toybox";
 import type { TrapKind } from "../core/game";
 
 export interface ItemDef {
@@ -81,14 +82,14 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   double_dice: {
     key: "double_dice",
     name: "Double Dice",
-    desc: "Add 2 more dice — roll 5 dice and move the total!",
+    desc: "Roll 2 dice and move the total!", // classic board text; itemDesc() follows the board
     price: 8,
     icon: "🎲",
   },
   triple_dice: {
     key: "triple_dice",
     name: "Triple Dice",
-    desc: "Add 3 more dice — roll 6 dice and move the total!",
+    desc: "Roll 3 dice and move the total!", // classic board text; itemDesc() follows the board
     price: 12,
     icon: "🎰",
   },
@@ -629,14 +630,63 @@ export interface UseItemResult {
   targetId?: number;
 }
 
-/** Normal roll throws 3 dice. Mushroom stays 2; Double Dice = +2 (5); Triple Dice = +3 (6). */
-export const BASE_DICE_COUNT = 3;
+/** Dice thrown by a plain roll and by each dice item. */
+export interface DiceRule {
+  base: number;
+  mushroom: number;
+  double: number;
+  triple: number;
+}
 
-export function diceCountForItemFx(fx?: PlayerState["itemFx"]): number {
-  if (fx?.tripleDice) return BASE_DICE_COUNT + 3; // 6 dice
-  if (fx?.doubleDice) return BASE_DICE_COUNT + 2; // 5 dice
-  if (fx?.mushroomDice) return 2; // Mushroom stays the same (2 rolls)
-  return BASE_DICE_COUNT; // Normal roll: 3 dice
+/** Every board picks one of these with BoardDef.dice (absent: classic). */
+export const DICE_RULES: Record<BoardDiceRule, DiceRule> = {
+  /** One die; Mushroom and Double Dice throw 2, Triple Dice 3. Every board today. */
+  classic: { base: 1, mushroom: 2, double: 2, triple: 3 },
+  /** Three dice; Mushroom 2, Double Dice 5, Triple Dice 6. For big boards (the 1000-space board). */
+  big: { base: 3, mushroom: 2, double: 5, triple: 6 },
+};
+
+/** The current match board's dice rule. */
+export function activeDiceRule(): DiceRule {
+  return DICE_RULES[activeBoard().dice ?? "classic"];
+}
+
+/** The most dice one throw can hold (the 3D dice tray has six). */
+export const MAX_DICE_PER_ROLL = 6;
+
+/** This turn's plain roll: the board's dice rule, unless a Toybox match picks Turbo 4 or Chaos Mix. */
+export function rollBaseDice(rule: DiceRule = activeDiceRule()): number {
+  return activeBaseDiceCount(match.turn, rule.base, getActiveToybox());
+}
+
+/** How many dice an item throws when the turn's plain roll is `base`: the item's extra dice go on top. */
+function itemDiceOnTop(itemCount: number, rule: DiceRule, base: number): number {
+  if (base === rule.base) return itemCount;
+  return Math.max(itemCount, Math.min(MAX_DICE_PER_ROLL, base + itemCount - rule.base));
+}
+
+export function diceCountForItemFx(
+  fx?: PlayerState["itemFx"],
+  rule: DiceRule = activeDiceRule(),
+  base: number = rollBaseDice(rule),
+): number {
+  if (fx?.tripleDice) return itemDiceOnTop(rule.triple, rule, base);
+  if (fx?.doubleDice) return itemDiceOnTop(rule.double, rule, base);
+  if (fx?.mushroomDice) return itemDiceOnTop(rule.mushroom, rule, base);
+  return base;
+}
+
+/** "Roll N dice and move the total!", led by "+K dice!" when the item adds to a multi-die roll. */
+function diceItemText(count: number, base: number): string {
+  const more = base > 1 ? `+${count - base} dice! ` : "";
+  return `${more}Roll ${count} dice and move the total!`;
+}
+
+/** An item's description for the current board and turn: dice items name the real dice count. */
+export function itemDesc(key: string, rule: DiceRule = activeDiceRule(), base: number = rollBaseDice(rule)): string {
+  if (key === "double_dice") return diceItemText(itemDiceOnTop(rule.double, rule, base), base);
+  if (key === "triple_dice") return diceItemText(itemDiceOnTop(rule.triple, rule, base), base);
+  return ITEM_DEFS[key]?.desc ?? "";
 }
 
 const failItem = (message: string): UseItemResult => ({ ok: false, label: "ITEM!", message });
@@ -761,7 +811,7 @@ export function itemDebugSnapshot(): ItemDebugSnapshot {
         key,
         name: def.name,
         price: def.price,
-        desc: def.desc,
+        desc: itemDesc(key),
         icon: def.icon,
         places: def.places ?? null,
         lateGame: !!def.lateGame,
@@ -865,34 +915,43 @@ export function useItem(
 
   if (key === "mushroom") {
     player.itemFx.mushroomDice = true;
+    const rule = activeDiceRule();
+    const base = rollBaseDice(rule);
+    const count = itemDiceOnTop(rule.mushroom, rule, base);
     return {
       ok: true,
       label: "MUSHROOM!",
-      message: "Roll twice and move the total!",
+      message: count === 2 ? "Roll twice and move the total!" : diceItemText(count, base),
       extraDice: true,
-      diceCount: 2,
+      diceCount: count,
     };
   }
 
   if (key === "double_dice") {
     player.itemFx.doubleDice = true;
+    const rule = activeDiceRule();
+    const base = rollBaseDice(rule);
+    const count = itemDiceOnTop(rule.double, rule, base);
     return {
       ok: true,
       label: "DOUBLE DICE!",
-      message: "+2 dice! Roll 5 dice and move the total!",
+      message: diceItemText(count, base),
       extraDice: true,
-      diceCount: BASE_DICE_COUNT + 2,
+      diceCount: count,
     };
   }
 
   if (key === "triple_dice") {
     player.itemFx.tripleDice = true;
+    const rule = activeDiceRule();
+    const base = rollBaseDice(rule);
+    const count = itemDiceOnTop(rule.triple, rule, base);
     return {
       ok: true,
       label: "TRIPLE DICE!",
-      message: "+3 dice! Roll 6 dice and move the total!",
+      message: diceItemText(count, base),
       extraDice: true,
-      diceCount: BASE_DICE_COUNT + 3,
+      diceCount: count,
     };
   }
 

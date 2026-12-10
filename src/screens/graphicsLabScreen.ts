@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { world } from "../main";
 import { LUT_PRESETS, type LutPresetId } from "../render/cameraMath";
 import { getCameraPipeline } from "../render/cameraPipeline";

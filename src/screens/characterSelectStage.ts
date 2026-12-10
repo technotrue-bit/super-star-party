@@ -12,7 +12,7 @@
  * Purely cosmetic presentation — zero gameplay RNG draws, zero external assets.
  */
 import * as THREE from "three";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { LIGHTING_MOODS, type LightingMoodId } from "../render/lightingDirector";
 
 export const PODIUM_H = 0.28;

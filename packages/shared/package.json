@@ -13,7 +13,8 @@
     "./viewport": "./src/viewport.ts",
     "./screenLock": "./src/screenLock.ts",
     "./tuning": "./src/tuning.ts",
-    "./characters/*": "./src/characters/*.ts"
+    "./characters/*": "./src/characters/*.ts",
+    "./kit/*": "./src/kit/*.ts"
   },
   "dependencies": {
     "@ssp/contract": "1.0.0"

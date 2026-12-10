@@ -1,7 +1,7 @@
 // RUN3 critic probe — BUMPER BALLS pinch drama + determinism.
 // Two real-time twin runs at seed 7, speed=1, __BB__ sampled every 250ms.
 // Screenshots at each elimination + results ceremony beats. Console errors logged.
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -11,7 +11,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const URL = "http://localhost:5177/?seed=7&autoplay=1&audio=0&speed=1&minigame=bumper_balls";
 
 async function runOnce(label) {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });

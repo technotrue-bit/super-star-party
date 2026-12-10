@@ -22,7 +22,7 @@
 import * as THREE from "three";
 import { match } from "../core/game";
 import { mulberry32, ease } from "../core/rng";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { buildKit } from "../board/boardTextures";
 import { outline } from "../board/boardScenery";

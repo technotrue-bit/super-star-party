@@ -15,7 +15,7 @@
  */
 import { settings } from "../config/settings";
 import { mulberry32 } from "../core/rng";
-import { defaultSeatController, type SeatController } from "../core/seat";
+import { defaultSeatController, type SeatController } from "@ssp/shared/seat";
 import { liveRules, type LiveMatchRules } from "./liveRules";
 import { DEFAULT_BOARD, clearUrlBoardRule, parseBoardRule, urlBoardRule, type BoardRule } from "../board/registry";
 

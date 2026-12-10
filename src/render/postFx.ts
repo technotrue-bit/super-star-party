@@ -16,6 +16,8 @@ import {
   type EffectsQuality,
 } from "../config/settings";
 import type { ActiveEffectsQuality, PostFxSession } from "./postFxLazy";
+import { flagRaw } from "../config/flags";
+import { setKitGates } from "@ssp/shared/kit/gates";
 import {
   getCameraPipeline,
   installCameraPipeline,
@@ -71,17 +73,8 @@ function isActive(value: EffectsQuality): value is ActiveEffectsQuality {
 
 /** URL `?fx=` wins for this load and is not written to storage. */
 export function resolveEffectsQuality(): EffectsQuality {
-  if (typeof window !== "undefined") {
-    const fromUrl = new URLSearchParams(window.location.search).get("fx");
-    if (isEffectsQuality(fromUrl)) return fromUrl;
-  }
-  try {
-    const stored = localStorage.getItem(EFFECTS_QUALITY_STORAGE_KEY);
-    if (isEffectsQuality(stored)) return stored;
-  } catch {
-    /* private mode — use the device default */
-  }
-  return defaultEffectsQuality();
+  const raw = flagRaw("fx");
+  return isEffectsQuality(raw) ? raw : defaultEffectsQuality();
 }
 
 export function getEffectsQuality(): EffectsQuality {
@@ -97,6 +90,7 @@ export function effectsPassCount(): number | null {
 export function setEffectsQuality(next: string, persist = false): EffectsQuality {
   if (!isEffectsQuality(next)) return quality;
   quality = next;
+  setKitGates({ particles: next === "off" ? "min" : "full" });
   if (persist) {
     try {
       localStorage.setItem(EFFECTS_QUALITY_STORAGE_KEY, next);

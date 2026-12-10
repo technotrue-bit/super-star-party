@@ -11,7 +11,7 @@
  * covers a space.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";

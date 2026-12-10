@@ -2,8 +2,8 @@
  * SUPER STAR PARTY — friends lobby. 4-letter code, 2–4 humans, CPUs
  * fill the empty seats. The host starts the match.
  */
-import { roster } from "../characters/roster";
-import { palette } from "../config/palette";
+import { roster } from "@ssp/shared/characters/roster";
+import { palette } from "@ssp/shared/palette";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { screens } from "./screenManager";

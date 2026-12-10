@@ -11,14 +11,15 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
+import { flagRaw } from "../config/flags";
 import { match, playerController, startMatch, rollForTurnOrder } from "../core/game";
 import { playerLabel, labelDoes } from "../ui/labels";
 import { setOnlineMatch } from "../net/mode";
 import { rng, ease } from "../core/rng";
 import { bus } from "../core/events";
-import { roster, MATCH_SEATS } from "../characters/roster";
+import { roster, MATCH_SEATS } from "@ssp/shared/characters/roster";
 import { audio } from "../audio/audioEngine";
 import { ui, queue } from "../ui/kit";
 import { setAutoplay } from "../core/debug";
@@ -34,7 +35,7 @@ import { distanceTo } from "../board/boardGraph";
 import { createMoveCountdown, type MoveCountdown } from "../ui/moveCountdown";
 import { createPrizeHint, type PrizeHint } from "../ui/prizeHint";
 import { seaReport } from "../game/seaReport";
-import { setHudViewReader, type HudView } from "../core/debug";import { createCharacter, type Character } from "../characters/characterFactory";
+import { setHudViewReader, type HudView } from "../core/debug";import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { createTurnLoop, PLAYER_OFFSETS, type DiceView, type TurnLoop } from "../game/turnLoop";
 import { createDie3d, type Die3DHandle } from "../ui/die3d";
 import { createPauseOverlay, makePauseButton } from "./pauseMenu";
@@ -42,11 +43,19 @@ import type { PauseOverlayHandle } from "./pauseMenu";
 import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
 import { openShop } from "./shopScreen";
-import { onViewportChange, viewportSize } from "../ui/viewport";
+import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import { createMapLook, type MapLook } from "../ui/mapLook";
 import { createOrbMarkers, type OrbMarkers } from "../board/orbProp";
 import { installTips, resetRemindersForMatch, type TipsHandle } from "../ui/tips";
 import { applyCameraShots } from "../board/lively/shots";
+import { createDirector, type Director, type ShotName } from "@ssp/shared/kit/camera/director";
+import { addTrauma, feelStep, setFeelMode, setFeelSink } from "@ssp/shared/kit/feel/feel";
+import { setKitGates } from "@ssp/shared/kit/gates";
+import { createBoardFeelSink } from "../board/feelSink";
+import { burstAt } from "../board/lively/landFx";
+import { themeOf } from "../audio/reverb";
+import { createGamepadPoller, type PadPoll } from "@ssp/shared/kit/input/gamepad";
+import { kitGates } from "@ssp/shared/kit/gates";
 import {
   captureBoardSnapshotDataUrl,
   deletePartySave,
@@ -55,28 +64,24 @@ import {
 } from "../game/partySave";
 import { getProfile } from "../game/profile";
 import { getActiveToybox } from "../game/toybox";
-import { createHopTrailSystem, type HopTrailHandle } from "../characters/cosmetics";
+import { createHopTrailSystem, type HopTrailHandle } from "@ssp/shared/characters/cosmetics";
 import { createDiegeticWorld, type DiegeticWorldHandle } from "../board/lively/diegeticWorld";
 import { createBoardSecrets, type BoardSecretsHandle } from "../board/lively/boardSecrets";
 import { getSharedVirtualTexture } from "../render/virtualTexture";
 import { createBoardMinimap, type MinimapHandle } from "../ui/minimapWayfinder";
 import { createRainWeatherSystem, type RainSystemHandle } from "../render/skyWaterWeather";
 import { spatialAudio } from "../audio/spatialAudio";
-import { gameFeel, squashStretchScale } from "../game/gameFeel";
+import { squashStretchScale } from "../game/gameFeel";
 import { showSubtitle } from "../ui/accessibilityAndLocale";
 import { featureFlags, qualityMonitor } from "../core/productionStudio";
 import { installEmoteWheel, type EmoteWheelHandle } from "../ui/emoteWheel";
 import { installPhotoMode, type PhotoModeHandle } from "../ui/photoMode";
-import { BoardCameraDirector, computeFollowPose } from "../board/cameraDirector";
 
 // Reusable hot-path scratch objects (zero per-frame heap allocations in update())
 const _MINIMAP_COLORS = ["#ffd23f", "#45a6ff", "#40e0a8", "#d46bff"] as const;
-const _scratchPlayerPos = new THREE.Vector3();
-const _scratchCamPos = new THREE.Vector3();
 const _scratchCamLook = new THREE.Vector3();
 const _scratchHead = new THREE.Vector3();
 const _scratchScale = new THREE.Vector3();
-const _scratchProbeLook = new THREE.Vector3();
 const _scratchPlayerPositions: THREE.Vector3[] = [];
 const _scratchMinimapActors: Array<{ name: string; color: string; x: number; z: number; isCurrent: boolean }> = [];
 const _charSquashY = new Float32Array(4).fill(1);
@@ -165,14 +170,24 @@ interface CamFit {
  * - lookAt biased toward the ferris corner so the signature landmark stays
  *   readable, with the board center projecting near the screen center.
  */
-/** The party camera's cozy 3/4 framing of a player standing at `at`. */
+
+/** The party camera's framing of a player standing at `at`: high, pulled back, looking down. */
 function followPose(at: THREE.Vector3): { pos: THREE.Vector3; look: THREE.Vector3 } {
-  const pos = new THREE.Vector3();
-  const look = new THREE.Vector3();
-  computeFollowPose(at, pos, look, false);
+  const pos = at.clone();
+  pos.y += 18; // high angle
+  pos.z -= 12; // pull back
+  const look = at.clone();
+  look.y += 2;
   return { pos, look };
 }
 
+/** How long a tap on the prize hint holds the camera on the next Star. */
+const STAR_PEEK_SEC = 2.75;
+
+/** A ceremony hold's longest beat (the star ceremony runs ~7.4 s); the director's watchdog adds 2 s. */
+const HOLD_BEAT_SEC = 9;
+/** Orb aiming and the throw. */
+const AIM_BEAT_SEC = 6;
 /** Camera-to-target distance past which the near plane is pulled out (see update). */
 const FAR_VIEW = 60;
 
@@ -270,6 +285,12 @@ function computeWholeBoardFit(
 }
 
 
+interface Punch {
+  pos: THREE.Vector3;
+  look: THREE.Vector3;
+  t: number;
+}
+
 /** Active 3D star-travel animation, driven from the board update loop. */
 interface StarTravelActive {
   group: THREE.Group;
@@ -316,6 +337,8 @@ interface BoardScreenState {
   _headY?: Map<number, number>;
   _rollWrap?: HTMLDivElement;
   _rollBtn?: ReturnType<typeof ui.button>;
+  /** The gamepad on the board: A (confirm) presses ROLL. */
+  _pad?: { poll(): PadPoll };
   _itemBar?: HTMLDivElement;
   _die?: HTMLDivElement;
   _die3d?: Die3DHandle;
@@ -324,10 +347,21 @@ interface BoardScreenState {
   _vignette?: HTMLDivElement;
   _starTravels?: StarTravelActive[];
   _cam?: CamFit;
-  _camDir?: BoardCameraDirector;
+  _camHold?: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null;
+  _punch?: Punch | null;
+  /** Orb aim / throw: the follow camera looks here instead of the active player. */
+  _camAim?: THREE.Vector3 | null;
+  /** True while a prize-hint tap holds the camera on the next Star. */
+  _peekStar?: boolean;
+  _endStarPeek: () => void;
   _orbMarkers?: OrbMarkers;
   /** One-time beginner tips (src/ui/tips.ts). */
   _tips?: TipsHandle;
+  /** The board camera's layers (kit/camera): springs, swoops, output spring, shake. */
+  _director?: Director;
+  _releaseHold(): void;
+  /** Reused scratch for the walk look-ahead point. */
+  _aheadPt?: THREE.Vector3;
   _t?: number;
   _onResize?: () => void;
   _offResize?: () => void;
@@ -450,6 +484,11 @@ function emitSparkle(x: number, y: number, count: number, color: string): void {
   }
 }
 
+/** The impact frame: two frames of ink at 60 fps. */
+const IMPACT_FRAME_MS = 33;
+/** How long an onlooker's cheer, groan or look lasts before they go back to idle. */
+const REACT_HOLD_SEC = 1.6;
+
 const boardScreenImpl: BoardScreenState & Screen = {
   id: "board",
   _timers: [],
@@ -476,6 +515,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     document.body.classList.add("ssp-board-on");
     ui.clearScreen();
     this._t = 0;
+    this._punch = null;
     this._finaleShown = false; // a fresh board entry can reach the finale again (rematch)
 
     // ---- match: start a default one when nothing is running (URL-direct) ----
@@ -511,8 +551,10 @@ const boardScreenImpl: BoardScreenState & Screen = {
 
     // ---- board ----
     const boardDef = activeBoard();
+    audio.reverb(themeOf(boardDef)); // the board's room: fairground, ship's hull, mall atrium
     const board = buildBoardScene(boardDef);
     this._board = board;
+    this._camAim = null;
     this._orbMarkers = createOrbMarkers(board);
     this._tips?.dispose();
     if (match.turn === 1 && !match.startCoinsDealt) resetRemindersForMatch();
@@ -609,23 +651,24 @@ const boardScreenImpl: BoardScreenState & Screen = {
     this._countdown = createMoveCountdown();
     this._hint = createPrizeHint({
       onPeek: () => {
-        if (!this._camDir || !this._board) return;
-        if (this._camDir.isPeekingStar()) {
-          this._camDir.releaseHold(false);
+        // A peek at the next Star rides the W1 director's hold shot: the
+        // follow framing glides over to the balloon's space and back.
+        const cam = world.camera;
+        if (!this._director || !this._board || !this._cam || !cam) return;
+        if (this._peekStar) {
+          this._endStarPeek();
           return;
         }
-        if (this._camDir.isHolding()) return;
+        if (this._camHold) return; // a ceremony owns the camera
         const idx = match.starBalloonPos;
         const pos = this._board.spaceWorldPos(idx);
-        const look = pos.clone().add(new THREE.Vector3(0, 2.0, 0));
         this._board.highlight(idx);
         audio.sfx.play("whoosh", { volume: 0.5 });
-        this._camDir.beginHold({
-          kind: "star-peek",
-          look,
-          fov: 39.5,
-          autoReleaseAfter: 2.75,
-        });
+        this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), fov: cam.fov };
+        this._cam.look.copy(pos).add(new THREE.Vector3(0, 2.0, 0));
+        this._peekStar = true;
+        this._director.request("hold", "ceremonyHold", STAR_PEEK_SEC);
+        this._schedule(() => this._endStarPeek(), STAR_PEEK_SEC * 1000);
       },
     });
     this._hintKey = undefined;
@@ -675,9 +718,9 @@ const boardScreenImpl: BoardScreenState & Screen = {
         camera: world.camera,
         bounds: boardBounds(),
         onChange: (open) => {
-          if (!open && world.camera && this._camDir && this._mapLook) {
-            // Hand the live map vantage cleanly back to the director so it swoops down smoothly
-            this._camDir.snapTo(world.camera.position, this._mapLook.getLookTarget(), world.camera.fov);
+          if (!open && world.camera && this._director && this._mapLook) {
+            // Hand the live map vantage back to the director so it glides down, not cuts
+            this._director.reset(world.camera.position, this._mapLook.getLookTarget());
           }
         },
       });
@@ -817,10 +860,99 @@ const boardScreenImpl: BoardScreenState & Screen = {
     cam.position.copy(this._cam.base);
     cam.lookAt(this._cam.look);
 
-    // Unified single-stage smooth camera director
-    this._camDir = new BoardCameraDirector();
-    this._camDir.snapTo(this._cam.base, this._cam.look, cam.fov);
-    _lastDiceFeelAt = -1;
+    // The camera director: springs, swoops, output spring and shake in one place.
+    // A ceremony that forgets to release its shot is released by the watchdog.
+    this._director = createDirector({
+      onExpire: (owner) => {
+        if (owner === "hold") {
+          this._peekStar = false;
+          this._releaseHold();
+        }
+        if (owner === "aim") this._camAim = null;
+      },
+    });
+    this._director.reset(this._cam.base, this._cam.look);
+
+    // ---- the feel kit's board sink: where moment() lands on this screen ----
+    // The impact frame is two frames of ink on the flash overlay; a colour
+    // flash asked for while it shows waits for it to clear.
+    let impactUntil = 0;
+    const pulseFlash = (color: string, ms: number, strength: number): void => {
+      if (!flash) return;
+      const wait = impactUntil - performance.now();
+      if (wait > 0) {
+        window.setTimeout(() => pulseFlash(color, ms, strength), wait + 1);
+        return;
+      }
+      flash.style.background = color;
+      flash.style.transition = "none";
+      flash.style.opacity = String(0.55 * strength);
+      requestAnimationFrame(() => {
+        flash.style.transition = `opacity ${Math.max(60, ms)}ms ease-out`;
+        flash.style.opacity = "0";
+      });
+    };
+    const impactFrame = (): void => {
+      if (!flash) return;
+      impactUntil = performance.now() + IMPACT_FRAME_MS;
+      flash.style.background = palette.ink;
+      flash.style.transition = "none";
+      flash.style.opacity = "0.85";
+      window.setTimeout(() => {
+        if (performance.now() + 1 < impactUntil) return; // a newer impact frame owns the overlay
+        flash.style.opacity = "0";
+      }, IMPACT_FRAME_MS);
+    };
+    const walkerPos = new THREE.Vector3();
+    const seatPos = (seat: number | undefined): THREE.Vector3 => {
+      const ch = this._chars?.[seat ?? match.currentPlayer];
+      return ch ? ch.group.position : walkerPos.copy(this._cam?.look ?? walkerPos);
+    };
+    setFeelSink(
+      createBoardFeelSink({
+        audio,
+        seatPos,
+        flash: pulseFlash,
+        sparkle: (pos, count, color) => {
+          const sc = projectToScreen(pos);
+          if (sc) emitSparkle(sc.x, sc.y - 20, count, color);
+        },
+        confetti: (pos, count) => {
+          const sc = projectToScreen(pos);
+          if (sc) ui.confettiBurst(sc.x, sc.y, { count, sound: null });
+        },
+        burst: (pos, kind, count) => {
+          // The lively board's pooled 3D burst; with `?lively=0` a screen sparkle stands in.
+          if (burstAt(pos, kind, count)) return;
+          const sc = projectToScreen(pos);
+          if (sc) emitSparkle(sc.x, sc.y, count, kind === "puff" ? palette.cream : palette.sun);
+        },
+        impactFrame,
+        cast: () => ({
+          walker: match.currentPlayer,
+          stars: match.players.map((p) => p.stars),
+          coins: match.players.map((p) => p.coins),
+          key: (seat) => this._chars?.[seat]?.kind.key ?? "",
+          current: (seat) => this._chars?.[seat]?.anim.current(),
+        }),
+        act: (seat, beat, size, actor) => {
+          const anim = this._chars?.[seat]?.anim;
+          if (!anim) return;
+          // Looping beats play as timed reactions; the one-shots end on their own.
+          if (beat === "cheer") anim.cheer(size, REACT_HOLD_SEC);
+          else if (beat === "sad") anim.sad(size, REACT_HOLD_SEC);
+          else if (beat === "shock") anim.shock(size);
+          else if (beat === "laugh") anim.laugh(size);
+          else if (beat === "sulkBig") anim.sulkBig(size);
+          else anim.lookAt(seatPos(actor).clone(), REACT_HOLD_SEC);
+        },
+        screenX: (pos) => {
+          const sc = projectToScreen(pos);
+          return sc ? sc.x / Math.max(1, viewportSize().w) : undefined;
+        },
+      })
+    );
+    setFeelMode("board");
 
     const onResize = (): void => {
       if (this._cam) this._cam = computeCameraFit();
@@ -914,7 +1046,6 @@ const boardScreenImpl: BoardScreenState & Screen = {
         const now = performance.now();
         if (now - _lastDiceFeelAt > 120) {
           _lastDiceFeelAt = now;
-          gameFeel.triggerFeedback("dice-hit");
           showSubtitle("capDice");
         }
         if (player >= 0 && player < _charSquashY.length) {
@@ -934,7 +1065,6 @@ const boardScreenImpl: BoardScreenState & Screen = {
         }
       }),
       bus.on("star:buy", ({ player }) => {
-        gameFeel.triggerFeedback("star-grab");
         showSubtitle("capStar", 2600);
         if (player >= 0 && player < _charSquashY.length) {
           _charSquashY[player] = 1.32;
@@ -953,10 +1083,8 @@ const boardScreenImpl: BoardScreenState & Screen = {
       }),
       bus.on("coins:change", ({ player, delta }) => {
         if (delta > 0) {
-          gameFeel.triggerFeedback("coin-pop");
           showSubtitle("capCoin", 1400);
         } else if (delta < 0) {
-          gameFeel.triggerFeedback("bonk");
           if (player >= 0 && player < _charSquashY.length) {
             _charSquashY[player] = 0.78;
             _charSquashVel[player] = 0;
@@ -984,7 +1112,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
         scene: world.scene,
         camera: world.camera,
         chars: this._chars,
-        getDefaultLook: () => (this._camDir?.look ?? new THREE.Vector3(0, 1, 0)).clone(),
+        getDefaultLook: () => (this._director?.out.look ?? new THREE.Vector3(0, 1, 0)).clone(),
         setLightingOverride: (mode) => {
           const toy = getActiveToybox();
           if (mode === "live" && toy.isToyboxMatch && toy.timeOfDayLock !== "auto") {
@@ -1011,23 +1139,47 @@ const boardScreenImpl: BoardScreenState & Screen = {
       dice: this._die3d ?? diceView,
       itemBar,
       punchCamera: (target: THREE.Vector3) => {
-        // Crisp anticipation lean-in that yields seamlessly as soon as walking begins.
-        if (this._camDir?.isPeekingStar()) this._camDir.releaseHold(true);
-        this._camDir?.triggerDiceLean(target);
+        // A small push in from where the camera already is (not from the
+        // whole-board overview, which used to swing the view on every roll).
+        const f = this._director?.follow;
+        if (!f) return;
+        this._punch = {
+          pos: f.pos.clone().lerp(target, 0.14),
+          look: f.look.clone().lerp(target, 0.35),
+          t: 0,
+        };
       },
       ceremony: {
         focusCamera: (target: THREE.Vector3, intensity: number) => {
-          // Gentle, readable framing emphasis relative to live follow pose.
-          this._camDir?.triggerEventFocus(target, intensity);
+          // Lean toward the moment from the current framing, never a jump cut.
+          const f = this._director?.follow;
+          if (!f) return;
+          const k = Math.min(0.5, Math.max(0, intensity));
+          this._punch = {
+            pos: f.pos.clone().lerp(target, k * 0.4),
+            look: f.look.clone().lerp(target, k),
+            t: 0,
+          };
         },
-        holdCamera: (pos: THREE.Vector3, look: THREE.Vector3, fov: number, kind?: "star-ceremony" | "star-reveal" | "custom") => {
-          this._camDir?.beginHold({ kind: kind ?? "custom", pos, look, fov });
+        holdCamera: (pos: THREE.Vector3, look: THREE.Vector3, fov: number) => {
+          if (!this._cam) return;
+          if (!this._camHold) this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), fov: cam.fov };
+          this._peekStar = false;
+          this._director?.request("hold", "ceremonyHold", HOLD_BEAT_SEC);
+          this._cam.base.copy(pos);
+          this._cam.look.copy(look);
+          cam.fov = fov;
+          cam.updateProjectionMatrix();
         },
         aimCamera: (target: THREE.Vector3 | null) => {
-          this._camDir?.setAimTarget(target);
+          this._camAim = target ? target.clone() : null;
+          // Glide (not snap) there and back again: the director softens both ways.
+          if (target) this._director?.request("aim", "aim", AIM_BEAT_SEC);
+          else this._director?.release("aim");
         },
         releaseCamera: () => {
-          this._camDir?.releaseHold(false);
+          this._director?.release("hold");
+          this._releaseHold();
         },
         projectToScreen,
         flashOverlay: (color: string) => {
@@ -1038,8 +1190,9 @@ const boardScreenImpl: BoardScreenState & Screen = {
           stingFlash(color);
         },
         shakeScreen: (amp: number, _duration: number) => {
-          // Cushioned 60fps 3D camera trauma wave (never jittery or jarring)
-          gameFeel.addTrauma(Math.min(0.45, Math.max(0.1, amp / 22)));
+          // Trauma (kit/feel) replaces the old CSS canvas shake: it decays on its
+          // own, honours the comfort gates, and rides the camera director.
+          addTrauma(Math.min(0.7, Math.max(0, amp / 12)));
         },
         sparkle: (x: number, y: number, count: number, color: string) => {
           emitSparkle(x, y, count, color);
@@ -1152,7 +1305,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
       // Match-start flyover over the island first (menu starts only; never
       // under autoplay, ?speed, reduced motion, or online play). ?intro=1
       // forces it, ?intro=0 turns it off.
-      const introParam = params.get("intro");
+      const introParam = flagRaw("intro");
       const wantIntro =
         introParam === "1" ||
         (introParam !== "0" &&
@@ -1241,6 +1394,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
   },
 
   exit() {
+    setFeelSink(null);
     this._clearTimers();
     this._intro?.showcase.dispose();
     this._intro = undefined;
@@ -1266,6 +1420,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     this._tips?.dispose();
     this._tips = undefined;
     this._orbMarkers = undefined;
+    this._camAim = null;
     this._hopTrail?.dispose();
     this._hopTrail = undefined;
     this._diegetic?.dispose();
@@ -1284,7 +1439,6 @@ const boardScreenImpl: BoardScreenState & Screen = {
       this._rain = undefined;
     }
     spatialAudio.setAmbienceBed(false);
-    this._camDir = undefined;
     this._board?.dispose();
     this._board = undefined;
     this._die3d?.dispose();
@@ -1299,6 +1453,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     setHudViewReader(null);
     this._rollBtn?.destroy();
     this._rollBtn = undefined;
+    this._pad = undefined;
     this._rollWrap?.remove();
     this._rollWrap = undefined;
     this._itemBar?.remove();
@@ -1309,6 +1464,8 @@ const boardScreenImpl: BoardScreenState & Screen = {
     this._flash?.remove();
     this._flash = undefined;
     this._cam = undefined;
+    this._punch = null;
+    this._peekStar = false;
     // Give the next screen back the close-up near plane (far views pulled it out).
     if (world.camera && world.camera.near !== 0.1) {
       world.camera.near = 0.1;
@@ -1345,7 +1502,26 @@ const boardScreenImpl: BoardScreenState & Screen = {
     }
   },
 
-  update(dt: number) {
+  /** End a prize-hint peek at the next Star (a no-op once a ceremony took the hold over). */
+  _endStarPeek(): void {
+    if (!this._peekStar) return;
+    this._peekStar = false;
+    this._director?.release("hold");
+    this._releaseHold();
+  },
+
+  /** Undo a ceremony holdCamera: base pose and fov back to before the hold. */
+  _releaseHold(): void {
+    const cam = world.camera;
+    if (!this._cam || !this._camHold || !cam) return;
+    this._cam.base.copy(this._camHold.base);
+    this._cam.look.copy(this._camHold.look);
+    cam.fov = this._camHold.fov;
+    cam.updateProjectionMatrix();
+    this._camHold = null;
+  },
+
+  update(realDt: number) {
     // ---- freeze guard: while the pause overlay is open, NOTHING advances ----
     // No board idle animation, no character animation, no turn-loop phase
     // machine, no party camera breathing. The last rendered frame just persists
@@ -1353,6 +1529,22 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // here — seeded-determinism runs that never open the overlay are unaffected.
     if (this._pause?.isOpen()) {
       return;
+    }
+    // The feel clock: a board hit-stop holds every presentation clock below
+    // (board, characters, turn loop, die, star travels, camera) at 0 for its
+    // few frames; trauma decays on real time inside feelStep. Autoplay never
+    // stops (the gate is read every frame: a probe can toggle it mid-match).
+    setKitGates({ autoplay: isAutoplay() });
+    const dt = feelStep(realDt);
+    // Gamepad A presses ROLL while it is up and enabled (a real click: its sound and debounce apply).
+    if (kitGates().gamepad) {
+      this._pad ??= createGamepadPoller(() =>
+        typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [],
+      );
+      const roll = this._rollBtn?.el;
+      if (this._pad.poll().pressed.includes("confirm") && roll?.isConnected && !roll.disabled && roll.style.display !== "none") {
+        roll.click();
+      }
     }
     if (this._photoMode?.isActive()) {
       this._board?.update(dt);
@@ -1456,7 +1648,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     // camera framing stay 100% locked on the exact same frame (zero 1-frame walk jitter!).
     this._loop?.update(dt);
 
-    // ---- party camera: single-stage silky BoardCameraDirector ----
+    // ---- party camera: the W1 camera director (kit/camera/director) ----
     const cam = world.camera;
     const intro = this._intro;
     let introPose: { pos: THREE.Vector3; look: THREE.Vector3; fov?: number } | null = null;
@@ -1470,7 +1662,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
             cam.fov = 44.5;
             cam.updateProjectionMatrix();
           }
-          this._camDir?.snapTo(this._cam.base, this._cam.look, 44.5);
+          this._director?.reset(this._cam.base, this._cam.look);
         }
         this._intro = undefined;
         intro.done();
@@ -1486,63 +1678,110 @@ const boardScreenImpl: BoardScreenState & Screen = {
       }
       cam.position.copy(introPose.pos);
       cam.lookAt(introPose.look);
-      this._camDir?.snapTo(introPose.pos, introPose.look, cam.fov);
-    } else if (cam && this._cam && this._camDir) {
+      this._director?.reset(introPose.pos, introPose.look);
+    } else if (cam && this._cam && this._director) {
+      const director = this._director;
       const phase = match.phase;
       const currentPid = match.currentPlayer;
-      const token = chars?.[currentPid]?.group.position;
-      if (token) {
-        _scratchPlayerPos.copy(token);
-      } else {
+
+      let idealPos: THREE.Vector3;
+      let idealLook: THREE.Vector3;
+      let idealIsFollow = false;
+
+      if (
+        (phase === "idle" || phase === "dice" || phase === "moving" || phase === "space-effect") &&
+        match.players[currentPid]
+      ) {
+        // Follow the active player's token as it is drawn. During a hop it
+        // slides smoothly between spaces, so the camera rides along instead of
+        // lurching at every landing. "idle" (back from a minigame) follows too: the next
+        // player is a glide away, not a fly-out to the overview and back.
         const off = PLAYER_OFFSETS[currentPid] ?? [0, 0];
-        const spPos = this._board?.spaceWorldPos(match.players[currentPid]?.space ?? 0);
-        if (spPos) _scratchPlayerPos.copy(spPos);
-        else _scratchPlayerPos.set(0, 0, 0);
-        _scratchPlayerPos.x += off[0];
-        _scratchPlayerPos.z += off[1];
+        const token = this._chars?.[currentPid]?.group.position;
+        const playerPos = token
+          ? token.clone()
+          : (this._board?.spaceWorldPos(match.players[currentPid]?.space ?? 0) ?? new THREE.Vector3()).add(
+              new THREE.Vector3(off[0], 0, off[1]),
+            );
+        // Lead the walker: a smoothed camera trails a moving target by about
+        // speed x settle time, which left a walking character near the screen
+        // edge. The director aims ahead along the averaged velocity (over a few
+        // hops, so no per-hop bob) and leans toward the next two spaces.
+        let ahead: THREE.Vector3 | null = null;
+        const next = this._loop?.walkAhead ?? [];
+        if (next.length > 0 && this._board) {
+          const pt = (this._aheadPt ??= new THREE.Vector3());
+          pt.copy(this._board.spaceWorldPos(next[0]));
+          if (next.length > 1) pt.add(this._board.spaceWorldPos(next[1])).multiplyScalar(0.5);
+          pt.x += off[0];
+          pt.z += off[1];
+          ahead = pt;
+        }
+        playerPos.add(director.lead(token ?? null, currentPid, dt, ahead));
+        // Orb aim / throw: frame the target instead (the turn loop glides it).
+        if (this._camAim) playerPos.copy(this._camAim);
+        // A ceremony hold ("THE STAR IS HERE!", a star buy) frames its look
+        // point from the same angle as play, so the camera glides over to it
+        // and back instead of ignoring it or swinging round the board.
+        if (this._camHold) playerPos.copy(this._cam.look).setY(this._cam.look.y - 2);
+
+        const fp = followPose(playerPos);
+        idealPos = fp.pos;
+        idealLook = fp.look;
+        idealIsFollow = true;
+      } else if (phase === "minigame") {
+        // Slow graceful pan around the map center (while board still visible briefly)
+        const center = new THREE.Vector3(0, 8, 0);
+        const radius = 38;
+        const angle = t * 0.25;
+        idealPos = new THREE.Vector3(
+          Math.cos(angle) * radius,
+          22 + Math.sin(t * 0.4) * 2,
+          Math.sin(angle) * radius * 0.7
+        );
+        idealLook = center;
+      } else {
+        // Default centered overview (idle / between turns)
+        idealPos = this._cam.base.clone();
+        idealPos.y += Math.sin(t * 0.23) * 0.14;
+        idealPos.z += Math.cos(t * 0.17) * 0.09;
+        idealLook = this._cam.look.clone();
+        idealLook.z += Math.sin(t * 0.21) * 0.3;
       }
 
-      const isWalking = this._loop?.isWalking === true;
-      const groundY = this._loop ? this._loop.activeGroundY : _scratchPlayerPos.y;
-      const pathLookAhead = this._loop?.walkLookAhead ?? null;
-
-      const out = this._camDir.update({
-        dt,
-        time: t,
-        phase,
-        playerPos: _scratchPlayerPos,
-        isWalking,
-        groundY,
-        pathLookAhead,
-        overviewPos: this._cam.base,
-        overviewLook: this._cam.look,
-        reducedMotion: prefersReducedMotion(),
-        playerId: currentPid,
+      // The director: critically damped springs (settle per shot), lively
+      // swoops and the dice punch, a short output spring, then trauma shake.
+      const shot: ShotName = this._camHold
+        ? "ceremonyHold"
+        : this._camAim
+          ? "aim"
+          : phase === "moving"
+            ? "followWalker"
+            : phase === "dice"
+              ? "dicePunch"
+              : idealIsFollow
+                ? "follow"
+                : "overview";
+      const pose = director.update(dt, shot, idealPos, idealLook, (sdt, pos, lk) => {
+        // Lively swoops (lively/shots.ts) ride on the follow camera; the dice
+        // punch still takes priority (committed shot during roll) and pauses
+        // them, as does a ceremony holdCamera.
+        this._punch = applyCameraShots(sdt, pos, lk, this._punch ?? null, !!this._camHold, this._board);
       });
-
-      const pos = _scratchCamPos.copy(out.pos);
-      const lk = _scratchCamLook.copy(out.look);
-
-      // Lively event shots blend gracefully over idle/event beats without ever fighting holds or walking
-      applyCameraShots(dt, pos, lk, null, this._camDir.isHolding() || isWalking, this._board);
-
-      if (Math.abs(cam.fov - out.fov) > 0.01) {
-        cam.fov = out.fov;
-        cam.updateProjectionMatrix();
-      }
-      cam.position.copy(pos);
-      cam.lookAt(lk);
+      cam.position.copy(pose.pos);
+      cam.lookAt(pose.look);
+      if (pose.roll !== 0) cam.rotateZ(pose.roll);
     }
     const probeCam = (window as unknown as { __SSP_CAM?: { pos: number[]; look: number[] } }).__SSP_CAM;
     if (cam && probeCam) {
       cam.position.set(probeCam.pos[0], probeCam.pos[1], probeCam.pos[2]);
       cam.lookAt(probeCam.look[0], probeCam.look[1], probeCam.look[2]);
     }
-    const lookAt = probeCam
-      ? _scratchProbeLook.set(probeCam.look[0], probeCam.look[1], probeCam.look[2])
-      : introPose
-      ? introPose.look
-      : this._camDir?.look;
+    // Far views (the cruise ship's overview and flyover sit 100+ units out):
+    // with the close-up 0.1 near plane a 24-bit depth buffer can't tell the
+    // lanes from the space disks a few hundredths above them, so the path
+    // bleeds through the disks. Nothing is within a fifth of that distance.
+    const lookAt = probeCam ? new THREE.Vector3(probeCam.look[0], probeCam.look[1], probeCam.look[2]) : introPose ? introPose.look : this._director?.out.look;
     if (cam && lookAt) {
       const d = cam.position.distanceTo(lookAt);
       const near = d > FAR_VIEW ? d * 0.2 : 0.1;
@@ -1653,7 +1892,8 @@ const boardScreenImpl: BoardScreenState & Screen = {
       !this._intro &&
       !this._opening &&
       !this._mapLook?.isOpen();
-    this._hint?.setPeekable(canPeek, this._camDir?.isPeekingStar() === true);
+    if (!canPeek && this._peekStar) this._endStarPeek();
+    this._hint?.setPeekable(canPeek, this._peekStar === true);
   },
 
   /** Display only: DOM-measured HUD layout for probes (registered on enter, gated in debug.ts). */

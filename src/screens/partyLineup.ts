@@ -16,19 +16,19 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
 import { match, startMatch } from "../core/game";
 import { setOnlineMatch } from "../net/mode";
-import { roster, MATCH_SEATS, characterColor } from "../characters/roster";
-import { createCharacter, type Character } from "../characters/characterFactory";
+import { roster, MATCH_SEATS, characterColor } from "@ssp/shared/characters/roster";
+import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { BOARDS, activeBoardId } from "../board/registry";
 import { boardSnapshot } from "../board/boardSnapshot";
 import { readPersistedRules } from "../minigames/packRules";
 import { partySetup } from "../game/partySetup";
 import { readTurnsRule } from "../minigames/packRules";
-import { onViewportChange, viewportSize } from "../ui/viewport";
+import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import { screens, type Screen } from "./screenManager";
 import { getActiveToybox, setActiveToybox, type ComebackMode } from "../game/toybox";
 import { getProfile } from "../game/profile";

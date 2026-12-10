@@ -1,9 +1,9 @@
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 
 const URL = "http://127.0.0.1:5177/?quickend=1&stamps=1&audio=0";
 const NEED = ["STAMP STAR", "MINIGAME STAR", "COIN STAR"];
 
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 180)));

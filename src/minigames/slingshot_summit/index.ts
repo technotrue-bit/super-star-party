@@ -39,10 +39,10 @@ import {
 } from "../framework";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { palette, hex } from "../../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";
-import { celGradient } from "../../characters/cel";
-import type { Character } from "../../characters/characterFactory";
+import { celGradient } from "@ssp/shared/characters/cel";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { buildCanopyEnvironment, DECK_Y, type CanopyEnvironment } from "./environment";
 import {
   HOLD_MAX,

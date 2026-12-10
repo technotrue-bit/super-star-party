@@ -1,7 +1,7 @@
 // RUN3 focused capture: countdown ticks, mid-close ring, pinch frame,
 // ceremony beats (banner/confetti/ticker/rank card). speed=1 for wall-time
 // fidelity. Plus a speed=2 run to confirm determinism holds at speed=2.
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -27,7 +27,7 @@ async function enterMinigame(page) {
 }
 
 async function runFocused(label, speed) {
-  const browser = await chromium.launch();
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });

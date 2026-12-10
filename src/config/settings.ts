@@ -3,16 +3,16 @@
  * Wave agents may ADD keys; never rename/remove keys other agents use.
  */
 
-/** Post look. Off does not load the postprocessing chunk. */
-export const effectsQualityChoices = ["off", "low", "high"] as const;
-export type EffectsQuality = (typeof effectsQualityChoices)[number];
+import { HOP_DURATION } from "@ssp/shared/tuning";
 
-/** Same key the pause menu writes. `?fx=` overrides it for one session. */
-export const EFFECTS_QUALITY_STORAGE_KEY = "ssp.effectsQuality";
-
-export function isEffectsQuality(value: string | null | undefined): value is EffectsQuality {
-  return value === "off" || value === "low" || value === "high";
-}
+export {
+  effectsQualityChoices,
+  EFFECTS_QUALITY_STORAGE_KEY,
+  isEffectsQuality,
+  type EffectsQuality,
+} from "./effectsQuality";
+import type { EffectsQuality } from "./effectsQuality";
+import { flagOn } from "./flags";
 
 /**
  * High on a desktop pointer with DPR above 1.
@@ -36,8 +36,7 @@ export function defaultEffectsQuality(): EffectsQuality {
  * how the isolation probe compares a plain board against a lively one.
  */
 export function livelyEnabled(): boolean {
-  if (typeof window === "undefined") return true;
-  return new URLSearchParams(window.location.search).get("lively") !== "0";
+  return flagOn("lively");
 }
 
 /** `?speed=` playback multiplier (main.ts scales the frame dt by it). */
@@ -99,7 +98,7 @@ export const settings = {
   // ---- movement ----
   moveSpeed: 9, // tiles per second while hopping
   hopHeight: 0.7, // hop apex (world units)
-  hopDuration: 0.34, // seconds per tile hop
+  hopDuration: HOP_DURATION, // seconds per tile hop (0.34; shared with the character hop anim)
   landSquash: 0.25, // squash amount on landing
   diceSuspense: 1.1, // seconds of dice suspense before the face lands
 

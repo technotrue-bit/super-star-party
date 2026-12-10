@@ -6,22 +6,25 @@ import * as THREE from "three";
 import "@fontsource/fredoka/500.css";
 import "@fontsource/fredoka/600.css";
 import "@fontsource/fredoka/700.css";
-import { settings } from "./config/settings";
-import { palette } from "./config/palette";
+import { settings, prefersReducedMotion } from "./config/settings";
+import { applyKitGates, drawOn } from "./config/flags";
+import { palette } from "@ssp/shared/palette";
 import { rng } from "./core/rng";
 import { screens } from "./screens/screenManager";
 import { installDebugAPI, tickFrame, tickRender, instrumentRenderer, autoplayTick, isAutoplay } from "./core/debug";
+import { sspLog } from "./core/log";
 import { bus } from "./core/events";
-import { unlock } from "./audio/audioEngine";
-import { fitAppToViewport, onViewportChange, viewportSize } from "./ui/viewport";
-import { installScreenLock } from "./ui/screenLock";
-import { installPostFx, renderPostFx, resetCameraHistory, resizePostFx } from "./render/postFx";
+import { audio, unlock } from "./audio/audioEngine";
+import { fitAppToViewport, onViewportChange, viewportSize } from "@ssp/shared/viewport";
+import { installScreenLock } from "@ssp/shared/screenLock";
+import { installPostFx, renderPostFx, resetCameraHistory, resizePostFx, resolveEffectsQuality } from "./render/postFx";
 import { subscribeGraphics, surfaceState, tickSharedSurfaceTime } from "./render/graphicsState";
 import { applyStageLighting, bindWorldLighting } from "./render/lightingDirector";
 import { applyTextureFilteringState, setRendererMaxAnisotropy } from "./render/pbrTextures";
 import { ensureStudioEnvironment } from "./render/stylizedPbr";
-import { warmPortraits } from "./characters/portrait";
+import { warmPortraits } from "@ssp/shared/characters/portrait";
 import { gameFeel } from "./game/gameFeel";
+import { frameGameDt } from "./core/frameDt";
 import { spatialAudio } from "./audio/spatialAudio";
 import { applySceneLodAndCulling, perfEngine } from "./render/performanceEngine";
 import { qualityMonitor } from "./core/productionStudio";
@@ -36,6 +39,8 @@ export const world = {
   scene: null as THREE.Scene | null,
   camera: null as THREE.PerspectiveCamera | null,
   clock: new THREE.Clock(),
+  /** Draw frames. ?draw=0 boots it off; a probe can flip it (__SSP__.setDrawing). */
+  drawFrames: true,
 };
 
 function dismissBootSplash(): void {
@@ -142,7 +147,10 @@ function boot(): void {
 
   installProgressionListener();
   const enterBootScreen = () => {
-    if (!screens.booted) screens.goto(screen);
+    // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
+    // every screen chunk has loaded. That goto already took the wipe-free first
+    // render; going to the boot screen now would wipe it away and cancel it.
+    screens.bootTo(screen);
   };
 
   // Load ONLY the requested boot screen first (title, or deep-linked ?screen=board / ?screen=lab).
@@ -163,7 +171,7 @@ function boot(): void {
     .catch((err) => {
       console.error("[SSP] boot screen load failed, retrying title:", err);
       void screens.prefetch("title").then(() => {
-        if (!screens.booted) screens.goto("title");
+        screens.bootTo("title");
         dismissBootSplash();
       });
     });
@@ -184,6 +192,8 @@ function boot(): void {
   fit();
 
   installDebugAPI();
+  // Kit gates: every polish kit's kill switch, reduced motion and the effects level.
+  applyKitGates({ reducedMotion: prefersReducedMotion(), effects: resolveEffectsQuality() });
 
   // Debug-only URL hook: ?quickend=1 jumps straight to the finale screen.
   if (new URLSearchParams(window.location.search).get("quickend") === "1") {
@@ -195,7 +205,7 @@ function boot(): void {
 
   let readySent = false;
   bus.on("screen:change", ({ to }) => {
-    console.log(`[SSP] screen -> ${to}`);
+    sspLog(`[SSP] screen -> ${to}`);
     resetCameraHistory();
     dismissBootSplash();
     // The first screen has been entered: two frames later it is drawn and usable.
@@ -222,6 +232,8 @@ function boot(): void {
   let smoothDelta = 1 / 60;
   let lastAppliedDpr = renderer.getPixelRatio();
   let frameCounter = 0;
+  // ?draw=0: run without drawing frames, for probes that read state only.
+  world.drawFrames = drawOn();
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
@@ -246,7 +258,7 @@ function boot(): void {
     }
 
     const rawDt = (fixedStep ? 1 / 60 : pacedDelta) * speed;
-    const dt = fixedStep ? rawDt : gameFeel.step(rawDt);
+    const dt = frameGameDt(pacedDelta, speed, fixedStep, (d) => gameFeel.step(d));
     tickFrame(rawDelta * 1000, dt);
     if (isAutoplay()) autoplayTick();
     tickSharedSurfaceTime(dt);
@@ -263,8 +275,15 @@ function boot(): void {
     frameCounter += 1;
     if ((frameCounter & 1) === 0) spatialAudio.syncListener(camera);
 
-    screens.render();
-    renderPostFx(rawDt);
+    if (world.drawFrames) {
+      screens.render();
+      renderPostFx(rawDt);
+    } else {
+      // Keep the world matrices a draw would have refreshed, so code that reads
+      // them next frame sees what it sees when frames are drawn.
+      scene.updateMatrixWorld();
+      if (camera.parent === null) camera.updateMatrixWorld();
+    }
 
     if (hasShake) camera.position.sub(shake);
 
@@ -292,7 +311,7 @@ function boot(): void {
   }
   requestAnimationFrame(frame);
 
-  console.log(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
+  sspLog(`[SSP] SUPER STAR PARTY booted — seed ${seed}, screen ${screen}`);
 }
 
 boot();

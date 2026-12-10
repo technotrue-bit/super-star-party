@@ -9,7 +9,7 @@
  * flush under the start disk so it never blocks `startIndex` or the first hop.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";
 

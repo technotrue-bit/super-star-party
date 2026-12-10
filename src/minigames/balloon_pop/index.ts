@@ -25,8 +25,8 @@ import { automatedSeatIds, cpuSkill, isPracticeBeat, localPlayerIndex, type Mini
 import { isAutoplay } from "../../core/debug";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { palette, hex } from "../../config/palette";
-import { celGradient } from "../../characters/cel";
+import { palette, hex } from "@ssp/shared/palette";
+import { celGradient } from "@ssp/shared/characters/cel";
 
 /* ------------------------------ tuning --------------------------------- */
 
@@ -688,9 +688,6 @@ function endRound(st: State): void {
   if (st.finished) return;
   st.finished = true;
   const ranking = rankPlayers(st);
-  const scores = st.players.map((p) => `${p.id}:${p.score}`).join(",");
-  const pops = st.players.map((p) => `p${p.id}:${p.pops}/${p.missed}`).join(",");
-  console.log(`[balloon_pop] finish ranking=${ranking.join(",")} scores=${scores} pops=${pops}`);
   const winnerName = st.ctx.players[ranking[0]]?.name ?? "?";
   st.ctx.announce(`${winnerName} POPS THE MOST!`, { durationMs: 1600, sound: null });
   st.ctx.playSfx("crowd.cheer", { volume: 0.9 });

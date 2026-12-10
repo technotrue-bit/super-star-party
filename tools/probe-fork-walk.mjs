@@ -22,7 +22,7 @@
  *
  * Exits 1 on any FAIL or page error. --ci drops the EXACT follow-up, MULTI and shots, self-fails > 240 s.
  */
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
@@ -30,7 +30,11 @@ const CI = process.argv.includes("--ci");
 const SHOTS = CI ? null : process.env.SSP_SHOTS || null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const LOAD = 45000;
-// Scenario waits are wall clock, but the game only moves when a frame is drawn. On a
+// The checks read state and the DOM, never pixels, so pages run with ?draw=0 (no frames
+// drawn) unless SSP_SHOTS wants screenshots. Twelve software-GL pages drawing at once
+// got one check done in 240 s on a runner with the graphics lab's renderer.
+const DRAW_QUERY = SHOTS ? "" : "&draw=0";
+// Scenario waits are wall clock, but the game only moves on an animation frame. On a
 // busy CI runner (twelve WebGL pages at once) a carnival page can drop below one
 // frame a second, and a human turn needs ~10 frames from turn:start to an armed
 // ROLL. These budgets cover that; a healthy run never waits them out.
@@ -173,8 +177,8 @@ async function forceRoll(page, seat, space, face) {
 }
 /** Two dice, forced one at a time: rollDice(a), ROLL, wait for ROLL to come back, rollDice(b), ROLL. */
 async function forceRoll2(page, seat, space, a, b) {
-  // Up to ~20 s per die: on a slow runner the between-rolls pause can outlast 6 s, and the die then lands after the
-  // probe has already given up on it (a downtown I-H-DOUBLE run rolled [3,2] and landed right, yet failed on this).
+  // Up to ~20 s for the throw: on a slow runner ROLL can take over 6 s to come back, and the dice then land after
+  // the probe has already given up on them (a downtown I-H-DOUBLE run rolled [3,2] and landed right, yet failed on this).
   const press = async () => {
     for (let i = 0; i < 130; i++) {
       await page.evaluate(() => document.querySelector(".ssp-roll-wrap button")?.click());
@@ -183,11 +187,8 @@ async function forceRoll2(page, seat, space, a, b) {
     }
     return false;
   };
-  await page.evaluate(([p, s, fc]) => { window.__SSP__.placePlayer(p, s); window.__SSP__.rollDice(fc); }, [seat, space, a]);
-  if (!(await press())) return false;
-  // Autoplay (on for every seat) presses ROLL the moment the between-rolls pause ends, so the second face must
-  // be armed now, before the first die lands, not after waiting for ROLL to come back.
-  await page.evaluate((fc) => window.__SSP__.rollDice(fc), b);
+  // One press throws every die of the roll at once, so both faces are forced together.
+  await page.evaluate(([p, s, fc]) => { window.__SSP__.placePlayer(p, s); window.__SSP__.rollDice(fc); }, [seat, space, [a, b]]);
   return press();
 }
 /** Queue a grant for the next human turn:start, wait for the item button, return the seat (or -1). */
@@ -695,7 +696,7 @@ async function runBoard(browser, board, group) {
   const page = await ctx.newPage();
   page.on("console", (m) => { if (m.type() === "error" && !/interactive-widget/.test(m.text())) errors.push(`${board}: ${m.text().slice(0, 160)}`); });
   page.on("pageerror", (e) => errors.push(`${board} PAGE: ${String(e).slice(0, 160)}`));
-  await page.goto(`${BASE}/?seed=2&screen=board&audio=0&speed=4&board=${board}`, { waitUntil: "domcontentloaded", timeout: LOAD });
+  await page.goto(`${BASE}/?seed=2&screen=board&audio=0&speed=4&board=${board}${DRAW_QUERY}`, { waitUntil: "domcontentloaded", timeout: LOAD });
   await page.waitForFunction(() => window.__SSP__?.state?.().screen !== undefined && !!window.__SSP__?.board, null, { timeout: LOAD });
   // Sampler first, so a grant queued for the group's first human scenario lands on seat 0's opening turn:start.
   await page.evaluate(installSampler);
@@ -730,7 +731,7 @@ async function runBoard(browser, board, group) {
   await ctx.close();
 }
 
-const browser = await chromium.launch();
+const browser = await launch();
 try {
   const jobs = BOARDS.flatMap((b) => ["forkA", "forkB", "forkC", "itemA", "itemB", "itemC"].map((g) => [b, g]));
   await Promise.all(jobs.map(([b, g]) => runBoard(browser, b, g).catch((e) => check(`${b}/${g}:run`, false, String(e).slice(0, 250)))));

@@ -1,11 +1,13 @@
 /**
- * SUPER STAR PARTY — Spatial 3D HRTF Audio, Convolution Reverb Zones, Occlusion,
+ * SUPER STAR PARTY — Spatial 3D HRTF Audio, Reverb Zone Ids, Occlusion,
  * Doppler Shift, Ambience Beds, Audio LOD & Priority Voice Limiter.
  *
  * Implements all 9 Audio pillars cleanly using pure Web Audio API (zero external files):
  *   - Spatial audio / HRTF (`PannerNode` panningModel="HRTF" synced to THREE.Camera)
  *   - Occlusion / obstruction (`BiquadFilterNode` lowpass muffling)
- *   - Reverb zones / convolution reverb (procedurally synthesized stereo IR buffers)
+ *   - Reverb zone ids only: the room itself is W1's one shared convolver
+ *     (src/audio/reverb.ts, after the mix's sfx and crowd buses). Spatial
+ *     cues play dry here, so a cue never rings through two rooms at once.
  *   - Doppler effect (physical acoustic velocity pitch multiplier)
  *   - Ambience beds (zone-matched gentle ocean/breeze/atrium noise bed)
  *   - Randomized variation (pitch & volume micro-jitter)
@@ -64,8 +66,6 @@ interface ActiveVoice {
 
 export class SpatialAudioDirector {
   private ctx: AudioContext | null = null;
-  private convolver: ConvolverNode | null = null;
-  private wetGain: GainNode | null = null;
   private dryGain: GainNode | null = null;
   private ambienceGain: GainNode | null = null;
   private ambienceNode: AudioBufferSourceNode | null = null;
@@ -94,43 +94,15 @@ export class SpatialAudioDirector {
       this.dryGain = ctx.createGain();
       this.dryGain.gain.value = 0.78;
       this.dryGain.connect(ctx.destination);
-
-      this.convolver = ctx.createConvolver();
-      this.wetGain = ctx.createGain();
-      this.wetGain.gain.value = 0.22;
-      this.convolver.connect(this.wetGain);
-      this.wetGain.connect(ctx.destination);
-      this.rebuildImpulseResponse(this.zone);
       return ctx;
     } catch {
       return null;
     }
   }
 
-  /** Synthesize stereo Convolution Reverb Impulse Response for the active board zone. */
-  private rebuildImpulseResponse(zone: ReverbZoneId): void {
-    if (!this.ctx || !this.convolver) return;
-    const sr = this.ctx.sampleRate;
-    const duration = zone === "mall" ? 1.8 : zone === "studio" ? 0.55 : zone === "cruise" ? 0.9 : 1.1;
-    const decay = zone === "mall" ? 2.2 : zone === "studio" ? 4.2 : 3.0;
-    const len = Math.floor(sr * duration);
-    const buf = this.ctx.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) {
-        const env = Math.pow(1 - i / len, decay);
-        data[i] = (this.nextRand() * 2 - 1) * env * 0.55;
-      }
-    }
-    this.convolver.buffer = buf;
-    if (this.wetGain) {
-      this.wetGain.gain.value = zone === "mall" ? 0.34 : zone === "studio" ? 0.14 : 0.2;
-    }
-  }
-
+  /** Records the zone (the ambience bed's tone reads it); the reverb itself is W1's. */
   setReverbZone(zone: ReverbZoneId): void {
     this.zone = zone;
-    this.rebuildImpulseResponse(zone);
   }
 
   getReverbZone(): ReverbZoneId {
@@ -226,7 +198,7 @@ export class SpatialAudioDirector {
     if (!this.admitVoice(prio)) return false;
 
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state === "suspended" || !this.dryGain || !this.convolver) return false;
+    if (!ctx || ctx.state === "suspended" || !this.dryGain) return false;
 
     const now = ctx.currentTime;
     const dur = req.durationSec ?? 0.16;
@@ -263,7 +235,6 @@ export class SpatialAudioDirector {
     filter.connect(env);
     env.connect(panner);
     panner.connect(this.dryGain);
-    if (lod === "near-full") panner.connect(this.convolver);
 
     const voice: ActiveVoice = {
       id: req.id,

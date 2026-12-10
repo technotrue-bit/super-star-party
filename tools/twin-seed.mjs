@@ -1,9 +1,12 @@
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
 // SSP_BOARD=downtown|carnival|cruise|random plays that board (default: none = saved rule / carnival).
 const boardQuery = process.env.SSP_BOARD ? `&board=${process.env.SSP_BOARD}` : "";
-const URL = `${BASE}/?seed=7&screen=board&autoplay=1&audio=0&speed=4${boardQuery}`;
+// State only: ?draw=0 runs the match without drawing frames (SSP_DRAW=1 draws).
+// The sim never reads a drawn frame, so the hashes are the same either way.
+const drawQuery = process.env.SSP_DRAW === "1" ? "" : "&draw=0";
+const URL = `${BASE}/?seed=7&screen=board&autoplay=1&audio=0&speed=4${boardQuery}${drawQuery}`;
 const TURNS = 9;
 // A GitHub runner once matched turns 1–8 inside a 300s cap. On the current
 // build a runner closed turn 5 at ~484s, so nine minutes ran out before turn 6.
@@ -15,7 +18,11 @@ const TURNS = 9;
 // The Wave 1 minigames run 45–52 s (the older ones ~30 s) and one is dealt
 // every round, so a nine-turn match on a slow runner now needs more than 16
 // minutes (turns 1–8 matched at ~886 s, turn 9 was cut off). Same check.
-const CAP_MS = 1440000;
+// The graphics lab's renderer (main 46fb408) costs software GL about four
+// times as much per frame, and minigames cap their sim steps per frame, so they
+// run in slow motion on a runner. At half size (below) carnival closed turns 1–8
+// in ~1370 s, ~170 s a turn, so nine turns need ~1530 s. 33 minutes leaves room.
+const CAP_MS = 1980000;
 
 async function play(page, label) {
   const errors = [];
@@ -83,8 +90,12 @@ function same(a, b) {
   );
 }
 
-const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+const browser = await launch();
+// Half the phone size, same aspect. The check compares match state and page
+// errors, never pixels, and software GL on a runner spends most of each frame
+// filling pixels: at 195×422 a page draws about twice the frames of 390×844,
+// so the match moves twice as fast against the cap. Same portrait framing.
+const context = await browser.newContext({ viewport: { width: 195, height: 422 }, hasTouch: true });
 const pageA = await context.newPage();
 const pageB = await context.newPage();
 

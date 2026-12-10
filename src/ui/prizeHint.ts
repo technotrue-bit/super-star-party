@@ -4,7 +4,7 @@
  * During a local player's pre-roll beat, tapping the pill smoothly glides the
  * camera over to peek at the next Star and back. Display only.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 
 const STYLE_ID = "ssp-prize-hint-style";
 const PRIZE = "Grand Prize Balloon";

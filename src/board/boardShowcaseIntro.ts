@@ -11,7 +11,7 @@
  * wall-clock time so frame-rate variations never distort pacing.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { audio } from "../audio/audioEngine";
 import type { BoardDef } from "./boardData";
 import type { BoardScene } from "./boardScene";

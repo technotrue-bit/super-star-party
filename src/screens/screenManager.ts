@@ -6,6 +6,8 @@
 import { bus } from "../core/events";
 import { playWipe, peekWipeKind, type WipeKind } from "../ui/transitions";
 
+export type BootPhase = "booting" | "ready" | "playing";
+
 export interface Screen {
   id: string;
   enter(): void;
@@ -17,7 +19,7 @@ export interface Screen {
 class ScreenManager {
   private registry = new Map<string, Screen>();
   private _current: Screen | null = null;
-  private _entered = false;
+  private _phase: BootPhase = "booting";
 
   /** True while a wipe is in progress (covering/uncovering). */
   private _wiping = false;
@@ -25,11 +27,13 @@ class ScreenManager {
   /** Deferred goto target — set if goto() is called mid-wipe (last wins). */
   private _pendingGoto: string | null = null;
 
-  /** True only for the very first goto() — the boot render skips the wipe. */
-  private _bootDone = false;
-
   /** Monotonic navigation counter so stale async lazy loads never hijack a newer goto(). */
   private _navToken = 0;
+
+  /** The screen a goto() is waiting on (its chunk is still loading), or null. */
+  private _awaiting: string | null = null;
+  /** The boot screen, held while a goto() made during boot waits on its chunk. */
+  private _bootFallback: string | null = null;
 
   /** Loads the screens that arrive after the title (see main.ts). Null when everything loaded at boot. */
   private _deferredLoader: (() => Promise<unknown>) | null = null;
@@ -84,7 +88,20 @@ class ScreenManager {
 
   register(screen: Screen): void {
     this.registry.set(screen.id, screen);
-    if (!this._current && screen.id === "title") this._current = screen;
+  }
+
+  /**
+   * Load every deferred screen, then go to `id` (the debug startMatch hook) —
+   * unless a newer goto() came first. Loading all fifteen screen chunks can
+   * finish long after a test's next goto; the late jump must not undo it.
+   * During boot it waits like any goto(): the boot render steps aside.
+   */
+  gotoAfterLoad(id: string): void {
+    const token = ++this._navToken;
+    this._awaiting = id;
+    void this.loadDeferred().then(() => {
+      if (this._navToken === token) this._settleAwait(id);
+    });
   }
 
   /**
@@ -98,38 +115,62 @@ class ScreenManager {
    * Re-entrancy: if goto() is called while a wipe is in flight, the new target
    * is stored and replayed once the current wipe finishes. Last-wins.
    */
+  /**
+   * The boot render: enter `id` unless something already took the first render.
+   */
+  bootTo(id: string): void {
+    if (this._phase !== "booting") return;
+    // A goto() made during boot (a test hook, a deep link) is waiting on its
+    // chunk: the boot render must not supersede it as a newer navigation.
+    // Keep the boot screen as the fallback should that load fail.
+    if (this._awaiting !== null) {
+      this._bootFallback = id;
+      return;
+    }
+    this.goto(id);
+  }
+
+  /** A waiting goto() finished loading: enter it, or the boot screen if it never registered. */
+  private _settleAwait(id: string): void {
+    this._awaiting = null;
+    if (this.registry.has(id)) this.goto(id);
+    else if (this._phase === "booting" && this._bootFallback) this.goto(this._bootFallback);
+    else console.warn(`[screens] unknown screen "${id}"`);
+  }
+
   goto(id: string): void {
     const token = ++this._navToken;
+    this._awaiting = null;
     const next = this.registry.get(id);
     if (!next) {
       if (this._lazyLoaders.has(id)) {
+        this._awaiting = id;
         void this.prefetch(id).then(() => {
-          if (this._navToken === token && this.registry.has(id)) this.goto(id);
+          if (this._navToken === token) this._settleAwait(id);
         });
         return;
       }
       if (this._deferredLoader && !this._deferredSettled) {
+        this._awaiting = id;
         void this.loadDeferred().then(() => {
-          if (this._navToken === token) this.goto(id);
+          if (this._navToken === token) this._settleAwait(id);
         });
         return;
       }
       console.warn(`[screens] unknown screen "${id}"`);
       return;
     }
-    if (this._current === next && this._entered) return;
+    if (this._current === next && this._phase !== "booting") return;
 
     // Boot render: skip the wipe, just enter immediately.
-    if (!this._bootDone) {
-      this._bootDone = true;
-      const fromId = this._entered ? (this._current?.id ?? "none") : "none";
-      if (this._current && this._entered) this._current.exit();
+    if (this._phase === "booting") {
       this._current = next;
       next.enter();
-      this._entered = true;
-      bus.emit("screen:change", { from: fromId, to: id });
+      this._phase = "ready";
+      bus.emit("screen:change", { from: "none", to: id });
       return;
     }
+    this._phase = "playing";
 
     // Re-entrancy guard: a goto during a wipe supersedes any earlier pending
     // target but lets the in-flight wipe finish first.
@@ -149,10 +190,9 @@ class ScreenManager {
 
     playWipe({
       onCover() {
-        if (outgoing && self._entered) outgoing.exit();
+        if (outgoing) outgoing.exit();
         self._current = incoming;
         incoming.enter();
-        self._entered = true;
         bus.emit("screen:change", { from: fromId, to: id });
       },
       onDone() {
@@ -167,16 +207,14 @@ class ScreenManager {
   }
 
   /**
-   * The screen on show. "none" until the first goto() has entered one: the title
-   * is pre-registered as _current, but nothing is showing until the boot render.
+   * The screen on show. "none" until the first goto() has entered one.
    */
   get current(): string {
-    return this._entered ? (this._current?.id ?? "none") : "none";
+    return this._phase === "booting" ? "none" : (this._current?.id ?? "none");
   }
 
-  /** True once the first goto() has entered a screen (the wipe-free boot render). */
-  get booted(): boolean {
-    return this._bootDone;
+  get phase(): BootPhase {
+    return this._phase;
   }
 
   /** The wipe kind that the next goto will use (QA/preview aid). */
@@ -193,11 +231,12 @@ class ScreenManager {
   resetForTest(): void {
     this.registry.clear();
     this._current = null;
-    this._entered = false;
+    this._phase = "booting";
     this._wiping = false;
     this._pendingGoto = null;
-    this._bootDone = false;
     this._navToken = 0;
+    this._awaiting = null;
+    this._bootFallback = null;
     this._deferredLoader = null;
     this._deferredRun = null;
     this._deferredSettled = false;
@@ -205,17 +244,14 @@ class ScreenManager {
     this._lazyInFlight.clear();
   }
 
-  // Only an entered screen is driven. The title is pre-registered as
-  // _current before boot, and frames run while the other screen chunks are
-  // still loading: ticking it then let its camera code move the shared
-  // camera's near plane out to the far orbit (~28 units) with nothing to put
-  // it back, so a later screen (Pick a Hero) drew nothing closer than that.
   update(dt: number): void {
-    if (this._entered) this._current?.update(dt);
+    if (this._phase === "booting") return;
+    this._current?.update(dt);
   }
 
   render(): void {
-    if (this._entered) this._current?.render();
+    if (this._phase === "booting") return;
+    this._current?.render();
   }
 
   /** Screens that exist (debug/QA aid). */

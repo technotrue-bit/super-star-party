@@ -1,4 +1,4 @@
-// Match-opening probe: a menu-style start plays the flyover, the line-up, the
+// Match-opening probe: a menu-style start plays the board showcase, the line-up, the
 // "How does this board work?" prompt (with its tour), the order-block roll,
 // then deals the starting coins and begins turn 1 in roll order.
 //
@@ -10,7 +10,7 @@
 //   - HIT! shows for the human; every block is hit (CPUs hit their own)
 //   - order rolls are all different and turnOrder sorts them high to low
 //   - the first turn starts with the 1st player; zero page errors
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
 const board = process.env.SSP_BOARD ? `&board=${process.env.SSP_BOARD}` : "";
@@ -21,7 +21,7 @@ const check = (ok, msg) => {
   if (!ok) fails.push(msg);
 };
 
-const browser = await chromium.launch();
+const browser = await launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
   const errors = [];
@@ -30,9 +30,13 @@ try {
   const match = () => page.evaluate(() => window.__SSP__.state().match);
 
   await page.goto(URL, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".ssp-intro-skip", { timeout: 60000 });
-  check((await match()).players.every((p) => p.coins === 0), "flyover plays with empty purses");
-  await page.mouse.click(10, 300); // skip the flyover
+  // The board showcase (main's boardShowcaseIntro: cards with NEXT and SKIP) replaced the flyover.
+  await page.waitForSelector(".ssp-showcase__btn--skip", { timeout: 60000 });
+  check((await match()).players.every((p) => p.coins === 0), "board showcase plays with empty purses");
+  // Skip the showcase. Press it through the DOM: on a slow runner the showcase can finish on its own
+  // while a locator click waits for the button to settle, and a click on a removed button never lands.
+  // The next step waits for the line-up either way.
+  await page.evaluate(() => document.querySelector(".ssp-showcase__btn--skip")?.click());
 
   await btn(/yes, show me/i).waitFor({ timeout: 60000 });
   check(true, "line-up asks how the board works");
@@ -50,7 +54,10 @@ try {
   check((await match()).phase !== "dice", "no turn starts during the roll");
   await btn(/^hit!$/i).click();
 
-  await page.waitForFunction(() => window.__SSP__.state().match.phase === "dice", null, { timeout: 90000 });
+  // HIT! to turn 1 is ~10 s of game time. Main's renderer leaves a software-GL runner at a few frames a
+  // second, where the game runs in slow motion (frame steps are capped), so this can take ~100 s of wall
+  // time. 300 s still fails a stall.
+  await page.waitForFunction(() => window.__SSP__.state().match.phase === "dice", null, { timeout: 300000 });
   const m = await match();
   const rolls = m.orderRolls;
   check(new Set(rolls).size === rolls.length, `order numbers all differ (${rolls.join(",")})`);

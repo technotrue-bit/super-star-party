@@ -9,7 +9,7 @@
  * Zero gameplay RNG draws; uses invisible proxy hit spheres for crisp raycasting.
  */
 import * as THREE from "three";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import type { BoardId } from "../registry";
 import type { BoardScene } from "../boardScene";
 import { recordSecretDiscovery } from "../../game/profile";

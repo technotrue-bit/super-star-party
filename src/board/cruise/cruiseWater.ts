@@ -12,7 +12,7 @@
  * Presentation only: zero gameplay RNG draws, zero per-frame allocations.
  */
 import * as THREE from "three";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { CRUISE_SHIP } from "../boards/cruiseData";
 import { cap, type P2, worldUv } from "./shipKit";
 

@@ -6,7 +6,7 @@
  * smoothly so their icons read from the party camera. Palette-only colors.
  */
 import * as THREE from "three";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import type { SpaceType, StampKind } from "../core/game";
 
 const SIZE = 64;

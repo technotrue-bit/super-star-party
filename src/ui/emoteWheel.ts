@@ -8,13 +8,13 @@
  * Pure presentation layer: zero gameplay `rng.ts` draws, zero backdrop-filter.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { bus } from "../core/events";
 import { match } from "../core/game";
 import { isAutoplay } from "../core/debug";
 import { audio } from "../audio/audioEngine";
 import { ui } from "./kit";
-import type { Character } from "../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { recordEmoteSent } from "../game/profile";
 
 export interface EmoteDef {

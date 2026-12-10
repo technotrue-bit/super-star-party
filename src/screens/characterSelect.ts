@@ -17,18 +17,18 @@
  */
 import * as THREE from "three";
 import { world } from "../main";
-import { palette } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { startMatch } from "../core/game";
 import { setOnlineMatch } from "../net/mode";
-import type { SeatController } from "../core/seat";
+import type { SeatController } from "@ssp/shared/seat";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { roster, MATCH_SEATS, type CharacterKind } from "../characters/roster";
-import { createCharacter, type Character } from "../characters/characterFactory";
-import { isFloater, floatHeight } from "../characters/anims";
+import { roster, MATCH_SEATS, type CharacterKind } from "@ssp/shared/characters/roster";
+import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
+import { isFloater, floatHeight } from "@ssp/shared/characters/anims";
 import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
-import { onViewportChange, viewportSize } from "../ui/viewport";
+import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import { mountMatchSettings } from "../ui/packPicker";
 import { getHumanPack, getMinigameCoinMultiplier, MINIGAME_PACKS } from "../minigames/packRules";
 import { CPU_LEVEL_DEFS, storedCpuLevel } from "../config/cpuLevel";
@@ -58,6 +58,11 @@ const HERO_NEAR = 0.1;
 const HERO_FAR = 400;
 /** Fraction of the slot kept clear around the hero box. */
 const FIT_MARGIN = 0.09;
+/** Game seconds after the swap cheer hands back to idle before the hero is at rest (past the 0.16 s cross-fade). */
+const SWAP_SETTLE_SEC = 0.2;
+/** How long the fit plays the swap cheer (it hands back to idle at 0.82 s) and its step. */
+const CHEER_FIT_SEC = 0.9;
+const CHEER_FIT_STEP = 1 / 60;
 /** Camera looks slightly down on the hero so the fairground archway & Ferris wheel shine behind them. */
 const CAM_ELEV = 0.14;
 
@@ -505,6 +510,8 @@ interface SelectScreenState {
   _spinTarget?: number;
   _isDragging?: boolean;
   _cheerTimer?: number | null;
+  /** Game seconds since the swap cheer handed back to idle; -1 while it plays. */
+  _settleT?: number;
   _stage3d?: CharacterSelectStage;
   _stage?: HTMLDivElement;
   _slot?: HTMLDivElement;
@@ -552,6 +559,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     this._rivals = reconcileRivals(rememberedRivals ?? defaultRivals(0, RIVALS, SLOT_COUNT), 0, null, RIVALS, SLOT_COUNT);
     this._time = 0;
     this._popT = 1;
+    this._settleT = undefined;
     this._spinAngle = 0;
     this._spinTarget = 0;
     this._isDragging = false;
@@ -600,6 +608,16 @@ const characterSelectImpl: SelectScreenState & Screen = {
       holder.updateWorldMatrix(true, true);
       const rest = new THREE.Box3().setFromObject(holder);
       const size = rest.getSize(new THREE.Vector3());
+      // The swap cheer hops and stretches the hero. Play it once off screen and fit the shot
+      // to its whole reach, so the hero stays inside the slot while it cheers.
+      ch.anim.cheer();
+      for (let t = 0; t < CHEER_FIT_SEC; t += CHEER_FIT_STEP) {
+        ch.update(CHEER_FIT_STEP);
+        holder.updateWorldMatrix(true, true);
+        rest.union(new THREE.Box3().setFromObject(holder));
+      }
+      ch.anim.idle();
+      ch.update(SWAP_SETTLE_SEC);
       const pad = Math.max(size.x, size.z) * 0.14;
       rest.min.x -= pad;
       rest.max.x += pad;
@@ -899,8 +917,10 @@ const characterSelectImpl: SelectScreenState & Screen = {
     const ch = this._chars?.[idx];
     if (!ch) return;
     ch.anim.cheer();
+    this._settleT = -1;
     this._cheerTimer = window.setTimeout(() => {
       this._cheerTimer = null;
+      this._settleT = 0;
       if (this._active) ch.anim.idle();
     }, 820);
   },
@@ -1235,7 +1255,12 @@ const characterSelectImpl: SelectScreenState & Screen = {
     }
     return {
       viewport: { w, h },
-      hero: { selected: roster[sel].key, box: heroBox, clipped },
+      hero: {
+        selected: roster[sel].key,
+        box: heroBox,
+        clipped,
+        settled: (this._popT ?? 1) >= 1 && (this._settleT === undefined || this._settleT >= SWAP_SETTLE_SEC),
+      },
       slot: domRect(this._slot),
       cards: [...(this._cardRow?.querySelectorAll(".ssp-sel-card") ?? [])].map((c) => domRect(c)!),
       settings: domRect(this._settingsEl),
@@ -1311,6 +1336,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
       window.clearTimeout(this._cheerTimer);
       this._cheerTimer = null;
     }
+    this._settleT = undefined;
     this._closeRivalPicker();
     setSelectBoundsReader(null);
     this._offResize?.();
@@ -1390,6 +1416,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     // Smooth sway, interactive spin damping & joyful pop-in on selection
     this._time = (this._time ?? 0) + dt;
     this._popT = Math.min(1, (this._popT ?? 1) + dt / 0.34);
+    if (this._settleT !== undefined && this._settleT >= 0) this._settleT += dt;
 
     if (!this._isDragging) {
       // Gently glide spin back toward 0 after user releases drag

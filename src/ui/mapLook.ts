@@ -4,8 +4,8 @@
  * smoothly hands the camera pose back to the board camera director.
  */
 import * as THREE from "three";
-import { palette } from "../config/palette";
-import { viewportSize } from "./viewport";
+import { palette } from "@ssp/shared/palette";
+import { viewportSize } from "@ssp/shared/viewport";
 
 export interface MapLook {
   open(): void;

@@ -3,7 +3,7 @@
  * Big number over the mover's head: hops still to walk. Display only: no rng,
  * no timers, no game state. The board screen feeds it a projected screen point.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 
 const STYLE_ID = "ssp-move-count-style";
 const REST = "translate(-50%,-100%)";

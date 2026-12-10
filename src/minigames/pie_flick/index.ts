@@ -39,9 +39,9 @@ import {
 } from "../framework";
 import { registerMinigame } from "../registry";
 import { box as frameBox, frameMinigame } from "../framing";
-import { palette, hex } from "../../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { isAutoplay } from "../../core/debug";
-import type { Character } from "../../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { createArt, FLAVORS, type Art, type Customer, type PieMesh } from "./art";
 import { buildDinerEnvironment, COUNTER_Y, LANE_GAP, WALL_Z, type DinerEnvironment } from "./environment";
 import {

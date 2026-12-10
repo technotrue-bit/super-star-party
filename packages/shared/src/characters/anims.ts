@@ -4,19 +4,40 @@ import { HOP_DURATION } from '../tuning';
 import { mulberry32 } from '@ssp/contract/rng';
 import type { CharacterKind } from './roster';
 import type { Expression } from './faces';
+import { hopArc } from '../kit/acting/arc';
+import { heftOf } from '../kit/acting/heft';
 
 // Presentation-only RNG: character idle animations (blink/fidget/look timing)
 // draw from their OWN fixed-seed stream so they never consume the shared
 // gameplay rng. Animation draws must not affect gameplay determinism.
 const animRng = mulberry32(0xa11ce5eed);
 
-export type AnimName = 'idle' | 'walk' | 'jump' | 'cheer' | 'sad' | 'squash';
+export type AnimName =
+  | 'idle'
+  | 'walk'
+  | 'jump'
+  | 'cheer'
+  | 'sad'
+  | 'squash'
+  | 'anticipate'
+  | 'land'
+  | 'shock'
+  | 'laugh'
+  | 'sulkBig';
 
 export interface AnimController {
-  set(name: AnimName): void;
+  /**
+   * Play an animation. `size` scales a reaction beat's pose (cheer, sad,
+   * shock, laugh, sulkBig); `hold` > 0 returns to idle after that many
+   * seconds (a looping cheer or sad played as a reaction). A gameplay call
+   * (walk, jump) always replaces a cosmetic beat at once.
+   */
+  set(name: AnimName, size?: number, hold?: number): void;
   current(): AnimName;
   update(dt: number): void;
   setFacing(angle: number): void;
+  /** Turn the head toward a world point (±0.9 rad of facing, damped); null lets go. `hold` > 0 lets go after that long. */
+  lookAt(target: THREE.Vector3 | null, hold?: number): void;
 }
 
 const TAU = Math.PI * 2;
@@ -48,6 +69,20 @@ const JUMP_AIR = 0.5;
 const JUMP_LAND = 0.22;
 const JUMP_TOTAL = JUMP_CROUCH + JUMP_AIR + JUMP_LAND;
 const SQUASH_TIME = 0.45;
+// Acting beats (kit/acting): one-shots that return to idle.
+const ANTICIPATE_TIME = 0.12;
+const LAND_TIME = 0.3;
+const LAND_SQUASH = 0.22;
+const LAND_OVERSHOOT = 0.12; // elastic overshoot, × heft.land
+const SHOCK_TIME = 0.6;
+const LAUGH_TIME = 1.2;
+const SULK_TIME = 1.4;
+const LOOK_CLAMP = 0.9; // head yaw limit off facing (rad)
+const LOOK_RATE = 8; // head turn damping (1/s)
+/** Beats that restart on a repeat call instead of keeping phase. */
+const ONE_SHOTS: ReadonlySet<AnimName> = new Set<AnimName>(['anticipate', 'land', 'shock', 'laugh', 'sulkBig']);
+/** Beats whose pose `size` scales. */
+const SIZED: ReadonlySet<AnimName> = new Set<AnimName>(['cheer', 'sad', 'shock', 'laugh', 'sulkBig']);
 const FIDGET_TIME = 0.9;
 const BLINK_TIME = 0.11;
 const LOOK_TIME = 1.3;
@@ -178,6 +213,15 @@ export function createAnimController(
 
   let currentName: AnimName = 'idle';
   let t = 0;
+  const heft = heftOf(kind.key);
+  let size = 1; // reaction size of the current beat
+  let holdLeft = 0; // > 0: back to idle when it runs out
+  // lookAt: a damped head turn toward a world point.
+  const lookTarget = new THREE.Vector3();
+  let looking = false;
+  let lookHold = 0;
+  let headYaw = 0;
+  const rigWorld = new THREE.Vector3();
   const pose = blankPose();
   const from = blankPose();
   const shown = blankPose();
@@ -291,8 +335,13 @@ export function createAnimController(
     }
   };
 
-  const set = (name: AnimName): void => {
-    if (currentName === name) return; // keep phase continuity for repeats
+  const set = (name: AnimName, beatSize = 1, hold = 0): void => {
+    size = Math.max(0.3, Math.min(1.6, beatSize));
+    holdLeft = hold > 0 ? hold : 0;
+    if (currentName === name) {
+      if (ONE_SHOTS.has(name)) t = 0; // a fresh landing restarts its beat
+      return; // otherwise keep phase continuity for repeats
+    }
     copyPose(shown, from);
     blendT = 0;
     currentName = name;
@@ -470,7 +519,7 @@ export function createAnimController(
     // tuck the legs at the top, land squashed. Lean into the hop.
     const cycle = HOP_DURATION;
     const p = (t % cycle) / cycle;
-    const air = Math.sin(Math.PI * p);
+    const air = hopArc(p); // rises, hangs at the top, drops
     pose.y = air * 0.3;
     let stretch = 0;
     if (p < 0.18) stretch = -0.16 * Math.sin((p / 0.18) * Math.PI); // takeoff crouch
@@ -502,7 +551,7 @@ export function createAnimController(
       setExpression('normal');
     } else if (t < JUMP_CROUCH + JUMP_AIR) {
       const p = (t - JUMP_CROUCH) / JUMP_AIR;
-      pose.y = Math.sin(Math.PI * p) * 0.95;
+      pose.y = hopArc(p) * 0.95;
       // Stretched on the way up, round at the top, a little stretched falling.
       const s = p < 0.5 ? 0.18 * (1 - p * 2) : 0.06 * (p * 2 - 1);
       pose.sy = 1 + s;
@@ -630,12 +679,116 @@ export function createAnimController(
   const squash = (): void => {
     setExpression(t < SQUASH_TIME * 0.6 ? 'surprised' : 'normal');
     const e = easeOutElastic(clamp01(t / SQUASH_TIME));
-    pose.sy = 0.66 + 0.34 * e;
-    pose.sx = pose.sz = 1.2 - 0.2 * e;
+    pose.sy = 1 - 0.34 * heft.squash * (1 - e);
+    pose.sx = pose.sz = 1 + 0.2 * heft.squash * (1 - e);
     const flail = 0.6 * (1 - e);
     arm('armL', -flail, 0.6 * (1 - e));
     arm('armR', flail, -0.6 * (1 - e));
     if (t >= SQUASH_TIME) set('idle');
+  };
+
+  // ---- acting beats (one-shots; each returns to idle) ---------------------------------
+  const anticipate = (): void => {
+    // The crouch before the leap: down and wide, arms back.
+    const e = smoothstep(clamp01(t / ANTICIPATE_TIME));
+    pose.sy = 1 - 0.16 * heft.squash * e;
+    pose.sx = pose.sz = 1 + 0.09 * heft.squash * e;
+    pose.y = -0.03 * e;
+    pose.rx = 0.12 * e;
+    arm('armL', 0.55 * e, 0.15);
+    arm('armR', 0.55 * e, -0.15);
+    if (t >= ANTICIPATE_TIME) set('idle');
+  };
+
+  const land = (): void => {
+    // Squash in, spring up past rest by LAND_OVERSHOOT × heft, settle.
+    const h = heft.land;
+    const u = clamp01(t / LAND_TIME);
+    let s: number;
+    if (u < 0.25) {
+      s = -LAND_SQUASH * h * smoothstep(u / 0.25);
+    } else {
+      const v = (u - 0.25) / 0.75;
+      s =
+        v < 0.45
+          ? -LAND_SQUASH * h + (LAND_SQUASH + LAND_OVERSHOOT) * h * smoothstep(v / 0.45)
+          : LAND_OVERSHOOT * h * (1 - smoothstep((v - 0.45) / 0.55));
+    }
+    pose.sy = 1 + s;
+    pose.sx = pose.sz = 1 - s * 0.6;
+    pose.y = Math.min(0, s) * 0.15;
+    const out = Math.max(0, -s) * 3;
+    arm('armL', -out * 0.4, 0.5 * out);
+    arm('armR', -out * 0.4, -0.5 * out);
+    if (t >= LAND_TIME) set('idle');
+  };
+
+  const shock = (): void => {
+    // A jolt: hop back stretched, arms flung up, then sag back to rest.
+    setExpression('surprised');
+    const u = clamp01(t / SHOCK_TIME);
+    const w = Math.sin(Math.PI * u);
+    const jolt = t < 0.3 ? Math.sin((Math.PI * t) / 0.3) : 0;
+    pose.y = jolt * 0.22;
+    pose.sy = 1 + 0.14 * (1 - smoothstep(u));
+    pose.sx = pose.sz = 1 - 0.07 * (1 - smoothstep(u));
+    pose.rx = -0.25 * w;
+    arm('armL', -2.2 * w, 0.6 * w);
+    arm('armR', -2.2 * w, -0.6 * w);
+    if (kind.key === 'rattle') pose.parts.jaw[0] = 0.4 * w; // jaw drops
+    if (kind.key === 'tusk') pose.parts.ears[2] = 0.5 * w; // ears flare
+    if (t >= SHOCK_TIME) set('idle');
+  };
+
+  const laugh = (): void => {
+    // Holding the belly, head tipped back, shaking with it.
+    setExpression('happy');
+    const w = Math.sin(Math.PI * clamp01(t / LAUGH_TIME));
+    pose.y = Math.abs(Math.sin(t * 16)) * 0.05 * w;
+    pose.sy = 1 + Math.sin(t * 32) * 0.03 * w;
+    pose.sx = pose.sz = 1 - Math.sin(t * 32) * 0.015 * w;
+    pose.rz = Math.sin(t * 8) * 0.06 * w;
+    pose.rx = -0.12 * w;
+    pose.parts.head[0] = -0.25 * w;
+    arm('armL', 0.7 * w, 0.5 * w);
+    arm('armR', 0.7 * w, -0.5 * w);
+    if (kind.key === 'rattle') pose.parts.jaw[0] = (0.5 + 0.5 * Math.sin(t * 30)) * 0.35 * w;
+    if (t >= LAUGH_TIME) set('idle');
+  };
+
+  const sulkBig = (): void => {
+    // A stomp, then a long heavy slump.
+    setExpression('sad');
+    const w = Math.sin(Math.PI * clamp01(t / SULK_TIME));
+    const stomp = t < 0.3 ? Math.sin((Math.PI * t) / 0.3) : 0;
+    pose.y = -0.08 * w + stomp * 0.1;
+    pose.sy = 1 - 0.12 * w + stomp * 0.06;
+    pose.sx = pose.sz = 1 + 0.06 * w;
+    pose.rx = 0.22 * w;
+    pose.rz = Math.sin(t * 1.4) * 0.06 * w;
+    pose.parts.head[0] = 0.45 * w;
+    arm('armL', 0.5 * w, 0.18 * w);
+    arm('armR', 0.5 * w, -0.18 * w);
+    leg('legL', -0.6 * stomp);
+    if (kind.key === 'tusk') pose.parts.trunk[0] = 0.45 * w;
+    if (kind.key === 'jack') pose.parts.antenna[2] = 0.8 * w;
+    if (t >= SULK_TIME) set('idle');
+  };
+
+  /** A reaction's size: scale the beat's offsets from rest. */
+  const scalePose = (p: Pose, k: number): void => {
+    p.y *= k;
+    p.sx = 1 + (p.sx - 1) * k;
+    p.sy = 1 + (p.sy - 1) * k;
+    p.sz = 1 + (p.sz - 1) * k;
+    p.rx *= k;
+    p.rz *= k;
+    p.yaw *= k;
+    for (const key of PART_KEYS) {
+      p.parts[key][0] *= k;
+      p.parts[key][1] *= k;
+      p.parts[key][2] *= k;
+    }
   };
 
   // ---- apply ---------------------------------------------------------------------------
@@ -676,6 +829,8 @@ export function createAnimController(
     headPop = 0;
     kissP = -1;
     fidgetExpr = null;
+    // Read before the switch: a beat that ends this frame still shows its sized pose.
+    const sized = size !== 1 && SIZED.has(currentName);
     switch (currentName) {
       case 'idle':
         idle(dt);
@@ -695,6 +850,47 @@ export function createAnimController(
       case 'squash':
         squash();
         break;
+      case 'anticipate':
+        anticipate();
+        break;
+      case 'land':
+        land();
+        break;
+      case 'shock':
+        shock();
+        break;
+      case 'laugh':
+        laugh();
+        break;
+      case 'sulkBig':
+        sulkBig();
+        break;
+    }
+    if (sized) scalePose(pose, size);
+    if (holdLeft > 0) {
+      holdLeft -= dt;
+      if (holdLeft <= 0) set('idle');
+    }
+
+    // lookAt: the head turns toward the target, relative to facing, damped.
+    if (looking && lookHold > 0) {
+      lookHold -= dt;
+      if (lookHold <= 0) looking = false;
+    }
+    if (looking || headYaw !== 0) {
+      let want = 0;
+      if (looking) {
+        rig.getWorldPosition(rigWorld);
+        const dx = lookTarget.x - rigWorld.x;
+        const dz = lookTarget.z - rigWorld.z;
+        if (dx * dx + dz * dz > 1e-6) {
+          want = Math.max(-LOOK_CLAMP, Math.min(LOOK_CLAMP, angleDelta(yaw, Math.atan2(dx, dz))));
+        }
+      }
+      headYaw += (want - headYaw) * (1 - Math.exp(-dt * LOOK_RATE));
+      if (!looking && Math.abs(headYaw) < 1e-4) headYaw = 0;
+      if (parts.head) pose.parts.head[1] += headYaw;
+      else pose.yaw += headYaw * 0.5; // no neck: the body turns a little instead
     }
 
     // Floaters: rise to hover height and settle back down gently.
@@ -810,10 +1006,21 @@ export function createAnimController(
     targetYaw = angle;
   };
 
+  const lookAt = (target: THREE.Vector3 | null, hold = 0): void => {
+    if (target) {
+      lookTarget.copy(target);
+      looking = true;
+      lookHold = hold > 0 ? hold : 0;
+    } else {
+      looking = false;
+    }
+  };
+
   return {
     set,
     current: (): AnimName => currentName,
     update,
     setFacing,
+    lookAt,
   };
 }

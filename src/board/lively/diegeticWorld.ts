@@ -6,7 +6,7 @@
  * single-call instanced meshes where counts exceed 10.
  */
 import * as THREE from "three";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { match } from "../../core/game";
 import { activeBoard } from "../registry";
 import { liveNext, type BoardDef } from "../boardData";

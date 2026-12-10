@@ -9,12 +9,12 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { match } from "../core/game";
 import { activeBoard } from "../board/registry";
 import { audio } from "../audio/audioEngine";
 import { ui } from "./kit";
-import type { Character } from "../characters/characterFactory";
+import type { Character } from "@ssp/shared/characters/characterFactory";
 import { savePhoto, downloadPhotoPng } from "../game/photoVault";
 import { recordPhotoTaken } from "../game/profile";
 import { LUT_PRESETS, type LutPresetId } from "../render/cameraMath";

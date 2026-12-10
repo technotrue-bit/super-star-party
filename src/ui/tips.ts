@@ -10,7 +10,7 @@
  *
  * Presentation only: listens to bus events, never touches match state.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { bus } from "../core/events";
 import { match } from "../core/game";
@@ -228,7 +228,7 @@ export const TUTORIAL_REMINDERS: Record<ReminderId, ReminderDef> = {
     id: "roll_idle",
     icon: "🎲",
     title: "Ready to roll?",
-    text: "It's your turn! Tap the gold ROLL! button (or press Space) to throw your 3 dice.",
+    text: "It's your turn! Tap the gold ROLL! button (or press Space) to throw your dice.",
     cooldownTurns: 2,
     maxPerMatch: 2,
   },

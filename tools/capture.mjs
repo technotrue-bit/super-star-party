@@ -6,7 +6,7 @@
 //
 // Each shot: screenshot PNG + state JSON (window.__SSP__.state()) + console
 // error log. State JSON is the critic's ground truth for the RUNNING game.
-import { chromium } from "@playwright/test";
+import { launch } from "./lib/browser.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -32,7 +32,7 @@ const [vw, vh] = arg("viewport", "390x844").split("x").map(Number);
 const waitMs = Number(arg("wait", "1200"));
 
 fs.mkdirSync(outDir, { recursive: true });
-const browser = await chromium.launch();
+const browser = await launch();
 const page = await browser.newPage({ viewport: { width: vw, height: vh } });
 const errors = [];
 page.on("console", (m) => {

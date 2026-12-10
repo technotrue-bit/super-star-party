@@ -5,15 +5,16 @@
  */
 import { decideFinalResults } from "../game/finalResults";
 import { match, snapshot, startMatch } from "./game";
-import type { SeatController } from "./seat";
+import type { SeatController } from "@ssp/shared/seat";
 import { rng } from "./rng";
 import { bus, type SSPEventMap } from "./events";
+import { sspLog } from "./log";
 import { audio } from "../audio/audioEngine";
 import { screens } from "../screens/screenManager";
 import { world } from "../main";
 import { openShop } from "../screens/shopScreen";
 import { resetWipeRotation } from "../ui/transitions";
-import { screenLockInstalled } from "../ui/screenLock";
+import { screenLockInstalled } from "@ssp/shared/screenLock";
 import { mgProbeState } from "../screens/minigameScreen";
 import { awardMinigameResult, minigameCoinAward, minigamePayout, playerCoins, type MinigameAward } from "../game/economy";
 import {
@@ -60,8 +61,11 @@ export interface SelectRect { x: number; y: number; w: number; h: number }
 /** Pick a Hero layout as last drawn: screen boxes in CSS px. */
 export interface SelectBounds {
   viewport: { w: number; h: number };
-  /** clipped: part of the hero is outside the camera's near..far range, so it isn't drawn. */
-  hero: { selected: string; box: SelectRect | null; clipped: boolean };
+  /**
+   * clipped: part of the hero is outside the camera's near..far range, so it isn't drawn.
+   * settled: the swap pop-in and cheer are over, so box is the rest pose.
+   */
+  hero: { selected: string; box: SelectRect | null; clipped: boolean; settled: boolean };
   slot: SelectRect | null;
   cards: SelectRect[];
   settings: SelectRect | null;
@@ -120,13 +124,18 @@ import { livelyShotsDebug } from "../board/lively/shots";
 import { crowdDebug } from "../board/lively/crowd";
 import type { nightDebug } from "../board/lively/night";
 import { Color, Light, HemisphereLight, type Fog, type WebGLRenderer } from "three";
+import { allFlags } from "../config/flags";
+import { recentMoments } from "@ssp/shared/kit/feel/feel";
 
 export interface SSPDebug {
   state(): Record<string, unknown>;
   goto(screen: string): void;
   advance(n?: number): void;
   autoplay(on: boolean): void;
-  rollDice(face: number): void;
+  /** Draw frames or not from now on (?draw=0 boots with drawing off). */
+  setDrawing(on: boolean): void;
+  /** Force the next throw: a number sets its first die, a list sets its dice in order. */
+  rollDice(face: number | number[]): void;
   seed(n: number): void;
   /** True once the page screen lock (no pinch, double-tap zoom or scroll) is installed. */
   screenLockInstalled(): boolean;
@@ -146,6 +155,10 @@ export interface SSPDebug {
    * render() in the last frame (shadow map, scene, post passes).
    */
   perf(): PerfSample;
+  /** Every flag as resolved for this page (URL, then localStorage, then default). */
+  flags(): ReturnType<typeof allFlags>;
+  /** The last 64 feel moments with the channels each one fired (probes: "every coin had sound and picture"). */
+  moments(): ReturnType<typeof recentMoments>;
   /** Gameplay rng draws since the last reseed (isolation probe). */
   rngDraws(): number;
   /**
@@ -478,6 +491,8 @@ export function installDebugAPI(): void {
       return {
         version: "0.1.0",
         screen: screens.current,
+        /** Frames the renderer has drawn (stays near 0 under ?draw=0). */
+        drawnFrames: world.renderer?.info.render.frame ?? 0,
         nextWipe: screens.nextWipe,
         isWiping: screens.isWiping,
         camera: cam
@@ -518,7 +533,11 @@ export function installDebugAPI(): void {
       };
     },
     goto(screen: string) {
-      void screens.loadDeferred().then(() => screens.goto(screen));
+      // Go now: the per-screen lazy loader fetches just this screen. Waiting
+      // for all fifteen chunks first could take past a probe's timeout on a
+      // cold dev server. The rest still load behind it.
+      screens.goto(screen);
+      void screens.loadDeferred();
     },
     advance(n = 1) {
       for (let i = 0; i < n; i++) screens.update(1 / 60);
@@ -526,9 +545,12 @@ export function installDebugAPI(): void {
     autoplay(on: boolean) {
       setAutoplay(on);
     },
-    rollDice(face: number) {
-      // Wave 2: route to the turn-loop's forced-dice hook.
-      (window as unknown as { __forcedDice?: number }).__forcedDice = face;
+    setDrawing(on: boolean) {
+      world.drawFrames = on;
+    },
+    rollDice(face: number | number[]) {
+      // Wave 2: route to the turn-loop's forced-dice hook (rollFaces).
+      (window as unknown as { __forcedDice?: number | number[] }).__forcedDice = face;
     },
     screenLockInstalled() {
       return screenLockInstalled();
@@ -566,6 +588,12 @@ export function installDebugAPI(): void {
         points: lastRender.points,
         lines: lastRender.lines,
       };
+    },
+    flags() {
+      return allFlags();
+    },
+    moments() {
+      return recentMoments();
     },
     rngDraws() {
       return rng.draws;
@@ -608,7 +636,7 @@ export function installDebugAPI(): void {
       // replays are byte-identical; plain startMatch still reseeds randomly.
       setOnlineMatch(false);
       startMatch(kinds, names ?? [], 10, match.seed, controllers);
-      void screens.loadDeferred().then(() => screens.goto("board"));
+      screens.gotoAfterLoad("board");
     },
     /** Debug-only: start a match with varied data and jump to finale. */
     endMatch() {
@@ -799,5 +827,5 @@ export function installDebugAPI(): void {
     bus.on(ev, () => markPhase(ev));
   }
   (window as unknown as { __SSP__: SSPDebug }).__SSP__ = api;
-  console.log("[SSP] debug API installed — window.__SSP__");
+  sspLog("[SSP] debug API installed — window.__SSP__");
 }

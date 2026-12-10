@@ -32,7 +32,7 @@
 import { isFreeplay } from "../game/freeplay";
 import * as THREE from "three";
 import { world } from "../main";
-import { palette, hex } from "../config/palette";
+import { palette, hex } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import { match, startMatch } from "../core/game";
 import { playerLabel, seatLabels, youGrammar } from "../ui/labels";
@@ -41,8 +41,8 @@ import { mulberry32, rng } from "../core/rng";
 import { bus } from "../core/events";
 import { audio } from "../audio/audioEngine";
 import { ui } from "../ui/kit";
-import { characterColor } from "../characters/roster";
-import { createCharacter, type Character } from "../characters/characterFactory";
+import { characterColor } from "@ssp/shared/characters/roster";
+import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { surfaceState } from "../render/graphicsState";
 import { applyStageLighting } from "../render/lightingDirector";
 import { awardMinigameResult, playerCoins, resolveMinigameCoinWinners } from "../game/economy";
@@ -54,6 +54,7 @@ import {
   resetTapCooldown,
   setPendingMinigame,
   setPracticeBeat,
+  STICK_DEADZONE,
   stickGround,
   tapClockIsSim,
   tapCooldownRatio,
@@ -65,7 +66,11 @@ import {
 import { minigameDescription, minigameEntry } from "../minigames/registry";
 import { createScoreHud, type ScoreHud } from "../minigames/scoreHud";
 import type { MinigameInput, MinigamePad, MinigameRules } from "../minigames/framework";
-import { prefersTouchControls } from "../ui/touchPad";
+import { prefersTouchControls, steerAction } from "../ui/touchPad";
+import { createGamepadPoller, type PadPoll } from "@ssp/shared/kit/input/gamepad";
+import { rawFor } from "@ssp/shared/kit/input/stick";
+import type { PadAction } from "@ssp/shared/kit/input/bindings";
+import { kitGates, setKitGates } from "@ssp/shared/kit/gates";
 import { isContactMinigame, loadRapier } from "../physics/contact";
 import { cpuPlayout, onlineMatch, partyAssist, setCpuPlayout } from "../net/mode";
 import { isHost, publishMinigame } from "../net/session";
@@ -73,7 +78,7 @@ import type { Screen } from "./screenManager";
 import { screens } from "./screenManager";
 import { startResultsCeremony, type ResultsCeremony } from "./resultsCeremony";
 import { createTouchPad, type TouchPad } from "../ui/touchPad";
-import { onViewportChange } from "../ui/viewport";
+import { onViewportChange } from "@ssp/shared/viewport";
 import { createPadKeys, type PadKeys } from "../minigames/padKeys";
 import { clearFraming, makeLawnTexture, makeSkyTexture, reframe } from "../minigames/framing";
 
@@ -628,6 +633,13 @@ interface MgScreenState {
   _onKeyDown?: (e: KeyboardEvent) => void;
   _onKeyUp?: (e: KeyboardEvent) => void;
   _onBlur?: () => void;
+  /** One key press or release, whoever sent it (keyboard, gamepad). True when the screen used it. */
+  _routeKeyDown?: (key: string, repeat: boolean, at: number, modified?: boolean) => boolean;
+  _routeKeyUp?: (key: string, at: number) => boolean;
+  /** The gamepad, polled once a frame; its stick state and the arrow it is steering. */
+  _pad?: { poll(): PadPoll };
+  _padStickOn?: boolean;
+  _padArrow?: string | null;
   /** Keyboard and mouse mapping for the game's control pad. Unset for tap and steer games. */
   _padKeys?: PadKeys;
   /**
@@ -864,6 +876,57 @@ function restorePose(self: MgScreenState): void {
     pose.ch.group.position.set(pose.x, pose.y, pose.z);
   }
   self._pose = undefined;
+}
+
+/** The keyboard key a pad action stands for in a minigame. `back` has no minigame meaning. */
+const PAD_KEY: Partial<Record<PadAction, string>> = {
+  confirm: "Enter",
+  hold: " ",
+  up: "ArrowUp",
+  down: "ArrowDown",
+  left: "ArrowLeft",
+  right: "ArrowRight",
+};
+const ARROW: Record<string, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+
+/**
+ * The gamepad, once a frame: buttons become the keys they stand for (so a
+ * pad plays exactly like the keyboard), and the left stick feeds the game's
+ * analog stick when it reads one, else steps the arrows past half throw.
+ * The `gamepad` gate turns it off.
+ */
+function pollPad(self: MgScreenState): void {
+  if (!self._pad || !self._routeKeyDown || !self._routeKeyUp || !kitGates().gamepad) return;
+  const r = self._pad.poll();
+  const at = performance.now();
+  for (const a of r.pressed) {
+    const key = PAD_KEY[a];
+    if (key) self._routeKeyDown(key, false, at);
+  }
+  for (const a of r.released) {
+    const key = PAD_KEY[a];
+    if (key) self._routeKeyUp(key, at);
+  }
+  // Left stick: the pad's curved stick goes out as the raw deflection that
+  // stickGround's linear shape turns back into it (rawFor).
+  const moving = r.stick.mag > 0;
+  if (moving || self._padStickOn) {
+    self._padStickOn = moving;
+    const out = rawFor(r.stick, { inner: STICK_DEADZONE });
+    self._stickX = out.x;
+    self._stickY = out.y;
+    const steers = self._phase === "play" && !(self._minigame?.pad && !self._minigame.steer);
+    if (steers && self._ctx?.input.stick) self._ctx.input.stick(self._stickX, self._stickY);
+  }
+  if (!self._ctx?.input.stick) {
+    const dir = r.stick.mag > 0.5 ? steerAction(r.stick.x, r.stick.y) : null;
+    const arrow = dir ? ARROW[dir] : null;
+    if (arrow !== self._padArrow) {
+      if (self._padArrow) self._routeKeyUp(self._padArrow, at);
+      if (arrow) self._routeKeyDown(arrow, false, at);
+      self._padArrow = arrow;
+    }
+  }
 }
 
 /**
@@ -1188,11 +1251,9 @@ const minigameScreenImpl: MgScreenState & Screen = {
     this._active = true;
     mgProbeState.id = entry.id;
     var self = this;
-    console.log('[minigameScreen] enter, skipPreScreen=', skipPreScreen, 'entry=', entry);
 
     if (skipPreScreen) {
       skipPreScreen = false;
-      console.log('[minigameScreen] skipping pre-screen, direct build');
       buildArenaAndStart();
       return;
     }
@@ -1218,7 +1279,6 @@ const minigameScreenImpl: MgScreenState & Screen = {
     });
 
     function buildArenaAndStart() {
-      console.log('[minigameScreen] buildArenaAndStart called');
       // ---- arena inside the SHARED scene (main.ts renders world.scene with
       // world.camera — same contract as the board/showcase screens) ----
       // Snapshot existing children: on exit we sweep everything added since.
@@ -1373,53 +1433,66 @@ const minigameScreenImpl: MgScreenState & Screen = {
         }
       };
 
-      self._onKeyDown = (e: KeyboardEvent) => {
+      // One route for every key press, typed or sent by the gamepad poller.
+      // Returns true when the screen used the key (the listener then stops the browser's default).
+      const routeKeyDown = (key: string, repeat: boolean, at: number, modified = false): boolean => {
         // Remember pad keys held through the countdown: GO treats them as pressed.
-        if (self._phase !== "play" && self._padKeys && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          (self._heldKeys ??= new Map()).set(heldKeyId(e.key), e.key);
+        if (self._phase !== "play" && self._padKeys && !repeat && !modified) {
+          (self._heldKeys ??= new Map()).set(heldKeyId(key), key);
         }
-        if ((e.key === " " || e.key === "Enter") && self._phase === "vs-splash") {
+        if ((key === " " || key === "Enter") && self._phase === "vs-splash") {
           self._vsSkip = true;
         }
         // A control-pad game reads its own keys in play (Space, Z, X, Q, E, arrows).
         // The old direction key() call only happens when the game also steers.
         if (self._phase === "play" && self._padKeys && self._ctx) {
-          if (self._padKeys.keyDown(e.key, e.repeat, e.timeStamp)) e.preventDefault();
-          const steerAction = self._minigame?.steer ? keyAction(e.key) : null;
-          if (steerAction && steerAction !== "confirm") self._ctx.input.key(steerAction);
-          return;
+          const used = self._padKeys.keyDown(key, repeat, at);
+          const steer = self._minigame?.steer ? keyAction(key) : null;
+          if (steer && steer !== "confirm") self._ctx.input.key(steer);
+          return used;
         }
         // The lesson for a control pad reads the same keys as play, but into the recorder.
-        if (self._phase === "practice" && self._practiceKeys?.keyDown(e.key, e.repeat, e.timeStamp)) {
-          e.preventDefault();
-          const dir = self._minigame?.steer ? keyDirFrom(keyAction(e.key) ?? "") : null;
+        if (self._phase === "practice" && self._practiceKeys?.keyDown(key, repeat, at)) {
+          const dir = self._minigame?.steer ? keyDirFrom(keyAction(key) ?? "") : null;
           if (dir) {
             self._practiceKey = dir;
             self._practiceKeyT = 0;
           }
-          return;
+          return true;
         }
-        const action = keyAction(e.key);
-        if (!action) return;
+        const action = keyAction(key);
+        if (!action) return false;
         // Holding Space/Enter is one press, not a turbo button.
-        if (action === "confirm" && e.repeat) {
-          e.preventDefault();
-          return;
-        }
+        if (action === "confirm" && repeat) return true;
         if (self._phase === "practice") {
-          e.preventDefault();
           if (action === "confirm") teachTap(self);
           else {
             self._practiceKey = keyDirFrom(action);
             self._practiceKeyT = 0;
           }
-          return;
+          return true;
         }
-        if (self._phase !== "play" || !self._ctx) return;
-        e.preventDefault();
+        if (self._phase !== "play" || !self._ctx) return false;
         if (action === "confirm") teachTap(self);
         else self._ctx.input.key(action);
+        return true;
       };
+      const routeKeyUp = (key: string, at: number): boolean => {
+        self._heldKeys?.delete(heldKeyId(key));
+        const play = self._padKeys?.keyUp(key, at) === true && self._phase === "play";
+        const practice = self._practiceKeys?.keyUp(key, at) === true && self._phase === "practice";
+        return play || practice;
+      };
+      self._routeKeyDown = routeKeyDown;
+      self._routeKeyUp = routeKeyUp;
+      self._onKeyDown = (e: KeyboardEvent) => {
+        if (routeKeyDown(e.key, e.repeat, e.timeStamp, e.metaKey || e.ctrlKey || e.altKey)) e.preventDefault();
+      };
+      self._pad = createGamepadPoller(() =>
+        typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [],
+      );
+      self._padStickOn = false;
+      self._padArrow = null;
       window.addEventListener("pointerdown", self._onPointerDown);
       window.addEventListener("pointermove", self._onPointerMove);
       window.addEventListener("pointerup", self._onPointerUp);
@@ -1428,9 +1501,7 @@ const minigameScreenImpl: MgScreenState & Screen = {
       // Releases and a lost window matter to the pads: a hold must end when
       // Space comes up, or when alt-tab swallows the keyup.
       self._onKeyUp = (e: KeyboardEvent) => {
-        self._heldKeys?.delete(heldKeyId(e.key));
-        if (self._padKeys?.keyUp(e.key, e.timeStamp) && self._phase === "play") e.preventDefault();
-        if (self._practiceKeys?.keyUp(e.key, e.timeStamp) && self._phase === "practice") e.preventDefault();
+        if (routeKeyUp(e.key, e.timeStamp)) e.preventDefault();
       };
       self._onBlur = () => {
         self._heldKeys?.clear();
@@ -1629,7 +1700,10 @@ const minigameScreenImpl: MgScreenState & Screen = {
   },
 
   update(dt: number) {
+    // Same as the board: autoplay runs no hit-stop (a minigame launched on its own never passed the board).
+    setKitGates({ autoplay: isAutoplay() });
     for (const ch of this._chars ?? []) ch.update(dt);
+    pollPad(this);
 
     switch (this._phase) {
       case "vs-splash": {
@@ -1983,6 +2057,11 @@ const minigameScreenImpl: MgScreenState & Screen = {
     this._onKeyDown = undefined;
     this._onKeyUp = undefined;
     this._onBlur = undefined;
+    this._routeKeyDown = undefined;
+    this._routeKeyUp = undefined;
+    this._pad = undefined;
+    this._padArrow = null;
+    this._padStickOn = false;
     this._phase = undefined;
     ui.clearScreen();
     audio.music.stop(0.3);

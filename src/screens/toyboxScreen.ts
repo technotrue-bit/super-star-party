@@ -5,7 +5,7 @@
  * (Starting Coins, Star Price, Turns, Dice Style, Comeback Mode, Time of Day,
  * Bonus Items Every Turn, Trap Frenzy, Low-Gravity Hops) and jump right in.
  */
-import { palette } from "../config/palette";
+import { palette } from "@ssp/shared/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { screens, type Screen } from "./screenManager";
@@ -219,7 +219,7 @@ const toyboxImpl: ToyboxScreenState & Screen = {
     addSegRow<ToyboxDiceRule>(
       "Dice Style",
       [
-        { value: "standard-3", text: "Standard 3" },
+        { value: "standard-3", text: "Standard" },
         { value: "turbo-4", text: "Turbo 4" },
         { value: "chaos-mix", text: "Chaos Mix" },
       ],

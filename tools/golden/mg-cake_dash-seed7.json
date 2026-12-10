@@ -37,107 +37,107 @@
     {
       "tick": 0,
       "sim": "1ce8677e",
-      "scene": "5f55e16a"
+      "scene": "1ab076b6"
     },
     {
       "tick": 30,
       "sim": "4661870e",
-      "scene": "3d6a6438"
+      "scene": "50f9a16c"
     },
     {
       "tick": 60,
       "sim": "fc5872ef",
-      "scene": "3d5bcf72"
+      "scene": "0d5cd1c9"
     },
     {
       "tick": 90,
       "sim": "a2c1bc8b",
-      "scene": "28faa211"
+      "scene": "76212106"
     },
     {
       "tick": 120,
       "sim": "afd34595",
-      "scene": "1b8ac07f"
+      "scene": "17d42eeb"
     },
     {
       "tick": 150,
       "sim": "d1e509f8",
-      "scene": "77b6701f"
+      "scene": "35878766"
     },
     {
       "tick": 180,
       "sim": "80ed8158",
-      "scene": "a0b8df9c"
+      "scene": "4755a0f7"
     },
     {
       "tick": 210,
       "sim": "900b92d2",
-      "scene": "6e84398b"
+      "scene": "9925d24e"
     },
     {
       "tick": 240,
       "sim": "adeea695",
-      "scene": "054a5471"
+      "scene": "b6a2655d"
     },
     {
       "tick": 270,
       "sim": "48415418",
-      "scene": "99911950"
+      "scene": "bb632174"
     },
     {
       "tick": 300,
       "sim": "ef605b24",
-      "scene": "5a8d1374"
+      "scene": "166e6290"
     },
     {
       "tick": 330,
       "sim": "da543cc7",
-      "scene": "830126b1"
+      "scene": "424354d9"
     },
     {
       "tick": 360,
       "sim": "82749738",
-      "scene": "31c9d9ae"
+      "scene": "49c75957"
     },
     {
       "tick": 390,
       "sim": "75220563",
-      "scene": "c939b4f0"
+      "scene": "d66d34bd"
     },
     {
       "tick": 420,
       "sim": "34beed7e",
-      "scene": "a8003504"
+      "scene": "593b13ef"
     },
     {
       "tick": 450,
       "sim": "1ec13ff3",
-      "scene": "9ce33c89"
+      "scene": "0736c5aa"
     },
     {
       "tick": 480,
       "sim": "5f02c1d4",
-      "scene": "c87e974c"
+      "scene": "3e64ae91"
     },
     {
       "tick": 510,
       "sim": "c9114d3d",
-      "scene": "e34e1bf1"
+      "scene": "e332557b"
     },
     {
       "tick": 540,
       "sim": "21418573",
-      "scene": "356c88ba"
+      "scene": "41007ce4"
     },
     {
       "tick": 570,
       "sim": "21822356",
-      "scene": "c5b3cab9"
+      "scene": "b0d5d742"
     },
     {
       "tick": 592,
       "sim": "1ea7c93b",
-      "scene": "50cde6b2"
+      "scene": "2b8626c4"
     }
   ],
   "result": {
@@ -158,12 +158,12 @@
       "3": 91
     },
     "simHash": "1ea7c93b",
-    "sceneHash": "50cde6b2",
+    "sceneHash": "2b8626c4",
     "rngDraws": 593
   },
   "events": {
-    "count": 55,
-    "hash": "f84057c0",
+    "count": 56,
+    "hash": "6ea5a355",
     "first": [
       "0:unit %",
       "1:announce TAP / SPACE TO JUMP!",
@@ -181,7 +181,7 @@
   },
   "audit": {
     "mathRandom": {
-      "three/three.core.js": 4624
+      "three/three.core.js": 5408
     },
     "perfNow": {},
     "dateNow": {},

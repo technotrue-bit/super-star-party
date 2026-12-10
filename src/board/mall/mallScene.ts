@@ -17,7 +17,7 @@
  * Presentation only — cosmetic seed (`fxMulberry32`), never touches match rng.
  */
 import * as THREE from "three";
-import { palette } from "../../config/palette";
+import { palette } from "@ssp/shared/palette";
 import type { BoardDef } from "../boardData";
 import type { BoardTextures } from "../boardTextures";
 import { toonMat, type Prop } from "../boardScenery";
