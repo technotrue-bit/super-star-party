@@ -76,11 +76,27 @@ try {
   let key = first.hero.selected;
   while (!seen.has(key)) {
     seen.add(key);
-    // A swap plays a cheer (arms up, a hop) and a pop-in that leave the slot for a moment. They run on game
-    // time, so on a slow runner they outlast any fixed wait: measure the rest pose once the screen says so.
-    const settled = await page
-      .waitForFunction(() => window.__SSP__.selectBounds()?.hero.settled === true, null, { timeout: 15000, polling: 50 })
-      .then(() => true, () => false);
+    // A swap plays a pop-in and a cheer (arms up, a hop). The hero stays inside its slot the whole time:
+    // sample every frame until the screen says the hero is at rest (game time, so a slow runner waits longer).
+    const swap = await page.evaluate(async () => {
+      const t0 = performance.now();
+      let worst = 0;
+      let frames = 0;
+      for (;;) {
+        const sb = window.__SSP__.selectBounds();
+        const bx = sb?.hero.box;
+        const sl = sb?.slot;
+        if (bx && sl) {
+          frames++;
+          worst = Math.max(worst, sl.x - bx.x, sl.y - bx.y, bx.x + bx.w - (sl.x + sl.w), bx.y + bx.h - (sl.y + sl.h));
+        }
+        if (sb?.hero.settled) return { settled: true, worst, frames };
+        if (performance.now() - t0 > 15000) return { settled: false, worst, frames };
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+    });
+    const settled = swap.settled;
+    check(`hero ${key}: stays in its slot through the swap cheer`, swap.worst <= 2, `worst overflow ${swap.worst.toFixed(1)} px over ${swap.frames} frames`);
     const b = await page.evaluate(() => window.__SSP__.selectBounds());
     const box = b.hero.box;
     const s = b.slot;
@@ -89,8 +105,8 @@ try {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/hero-${key}.png` });
     check(`hero ${key}: in slot, not clipped, drawn`, settled && inSlot && !b.hero.clipped && empty < 0.6,
       `${settled ? "" : "never settled "}box ${JSON.stringify(box)} clipped ${b.hero.clipped} empty ${(empty * 100).toFixed(0)}%`);
+    // No wait after the key: the next pass samples the swap from its first frame.
     await page.keyboard.press("ArrowRight");
-    await page.waitForTimeout(400);
     key = (await page.evaluate(() => window.__SSP__.selectBounds())).hero.selected;
   }
   check("every hero visited", seen.size >= 8, [...seen].join(","));

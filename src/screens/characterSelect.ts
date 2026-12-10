@@ -60,6 +60,9 @@ const HERO_FAR = 400;
 const FIT_MARGIN = 0.09;
 /** Game seconds after the swap cheer hands back to idle before the hero is at rest (past the 0.16 s cross-fade). */
 const SWAP_SETTLE_SEC = 0.2;
+/** How long the fit plays the swap cheer (it hands back to idle at 0.82 s) and its step. */
+const CHEER_FIT_SEC = 0.9;
+const CHEER_FIT_STEP = 1 / 60;
 /** Camera looks slightly down on the hero so the fairground archway & Ferris wheel shine behind them. */
 const CAM_ELEV = 0.14;
 
@@ -605,6 +608,16 @@ const characterSelectImpl: SelectScreenState & Screen = {
       holder.updateWorldMatrix(true, true);
       const rest = new THREE.Box3().setFromObject(holder);
       const size = rest.getSize(new THREE.Vector3());
+      // The swap cheer hops and stretches the hero. Play it once off screen and fit the shot
+      // to its whole reach, so the hero stays inside the slot while it cheers.
+      ch.anim.cheer();
+      for (let t = 0; t < CHEER_FIT_SEC; t += CHEER_FIT_STEP) {
+        ch.update(CHEER_FIT_STEP);
+        holder.updateWorldMatrix(true, true);
+        rest.union(new THREE.Box3().setFromObject(holder));
+      }
+      ch.anim.idle();
+      ch.update(SWAP_SETTLE_SEC);
       const pad = Math.max(size.x, size.z) * 0.14;
       rest.min.x -= pad;
       rest.max.x += pad;
