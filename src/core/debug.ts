@@ -489,6 +489,8 @@ export function installDebugAPI(): void {
       return {
         version: "0.1.0",
         screen: screens.current,
+        /** Frames the renderer has drawn (stays near 0 under ?draw=0). */
+        drawnFrames: world.renderer?.info.render.frame ?? 0,
         nextWipe: screens.nextWipe,
         isWiping: screens.isWiping,
         camera: cam

@@ -3,7 +3,10 @@ import { launch } from "./lib/browser.mjs";
 const BASE = (process.env.SSP_URL ?? "http://127.0.0.1:5177").replace(/\/$/, "");
 // SSP_BOARD=downtown|carnival|cruise|random plays that board (default: none = saved rule / carnival).
 const boardQuery = process.env.SSP_BOARD ? `&board=${process.env.SSP_BOARD}` : "";
-const URL = `${BASE}/?seed=7&screen=board&autoplay=1&audio=0&speed=4${boardQuery}`;
+// State only: ?draw=0 runs the match without drawing frames (SSP_DRAW=1 draws).
+// The sim never reads a drawn frame, so the hashes are the same either way.
+const drawQuery = process.env.SSP_DRAW === "1" ? "" : "&draw=0";
+const URL = `${BASE}/?seed=7&screen=board&autoplay=1&audio=0&speed=4${boardQuery}${drawQuery}`;
 const TURNS = 9;
 // A GitHub runner once matched turns 1–8 inside a 300s cap. On the current
 // build a runner closed turn 5 at ~484s, so nine minutes ran out before turn 6.

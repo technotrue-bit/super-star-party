@@ -10,6 +10,8 @@
  * storage that throws (private mode) counts as no storage.
  *   fx     off|low|high: URL `?fx=`, then the pause menu's `ssp.effectsQuality`.
  *   intro  URL only: "1" forces the flyover, "0" skips it, null leaves it automatic.
+ *   draw   URL only: "0" runs the game without drawing frames, for probes that
+ *          read state only (the sim, camera and scene matrices still update).
  */
 import { setKitGates } from "@ssp/shared/kit/gates";
 import { EFFECTS_QUALITY_STORAGE_KEY, isEffectsQuality } from "./effectsQuality";
@@ -25,7 +27,7 @@ export type BoolFlag =
   | "reverb"
   | "voiceLimit"
   | "audioMix";
-export type FlagName = BoolFlag | "fx" | "intro";
+export type FlagName = BoolFlag | "fx" | "intro" | "draw";
 
 export const BOOL_FLAGS: readonly BoolFlag[] = [
   "lively",
@@ -83,8 +85,8 @@ export function flagRaw(name: FlagName, env: FlagEnv = pageEnv()): string | null
     const s = stored(EFFECTS_QUALITY_STORAGE_KEY, env);
     return isEffectsQuality(s) ? s : null;
   }
-  if (name === "intro") {
-    const u = urlValue("intro", env);
+  if (name === "intro" || name === "draw") {
+    const u = urlValue(name, env);
     return isBit(u) ? u : null;
   }
   const u = urlValue(name, env);
@@ -98,11 +100,17 @@ export function flagOn(name: BoolFlag, env: FlagEnv = pageEnv()): boolean {
   return flagRaw(name, env) !== "0";
 }
 
+/** Draw frames unless the URL says `?draw=0` (never read from storage). */
+export function drawOn(env: FlagEnv = pageEnv()): boolean {
+  return flagRaw("draw", env) !== "0";
+}
+
 export function allFlags(env: FlagEnv = pageEnv()): Record<FlagName, string | boolean | null> {
   const out = {} as Record<FlagName, string | boolean | null>;
   for (const f of BOOL_FLAGS) out[f] = flagOn(f, env);
   out.fx = flagRaw("fx", env);
   out.intro = flagRaw("intro", env);
+  out.draw = flagRaw("draw", env);
   return out;
 }
 

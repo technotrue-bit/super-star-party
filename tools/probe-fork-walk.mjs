@@ -30,7 +30,11 @@ const CI = process.argv.includes("--ci");
 const SHOTS = CI ? null : process.env.SSP_SHOTS || null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const LOAD = 45000;
-// Scenario waits are wall clock, but the game only moves when a frame is drawn. On a
+// The checks read state and the DOM, never pixels, so pages run with ?draw=0 (no frames
+// drawn) unless SSP_SHOTS wants screenshots. Twelve software-GL pages drawing at once
+// got one check done in 240 s on a runner with the graphics lab's renderer.
+const DRAW_QUERY = SHOTS ? "" : "&draw=0";
+// Scenario waits are wall clock, but the game only moves on an animation frame. On a
 // busy CI runner (twelve WebGL pages at once) a carnival page can drop below one
 // frame a second, and a human turn needs ~10 frames from turn:start to an armed
 // ROLL. These budgets cover that; a healthy run never waits them out.
@@ -692,7 +696,7 @@ async function runBoard(browser, board, group) {
   const page = await ctx.newPage();
   page.on("console", (m) => { if (m.type() === "error" && !/interactive-widget/.test(m.text())) errors.push(`${board}: ${m.text().slice(0, 160)}`); });
   page.on("pageerror", (e) => errors.push(`${board} PAGE: ${String(e).slice(0, 160)}`));
-  await page.goto(`${BASE}/?seed=2&screen=board&audio=0&speed=4&board=${board}`, { waitUntil: "domcontentloaded", timeout: LOAD });
+  await page.goto(`${BASE}/?seed=2&screen=board&audio=0&speed=4&board=${board}${DRAW_QUERY}`, { waitUntil: "domcontentloaded", timeout: LOAD });
   await page.waitForFunction(() => window.__SSP__?.state?.().screen !== undefined && !!window.__SSP__?.board, null, { timeout: LOAD });
   // Sampler first, so a grant queued for the group's first human scenario lands on seat 0's opening turn:start.
   await page.evaluate(installSampler);

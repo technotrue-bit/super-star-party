@@ -7,7 +7,7 @@ import "@fontsource/fredoka/500.css";
 import "@fontsource/fredoka/600.css";
 import "@fontsource/fredoka/700.css";
 import { settings, prefersReducedMotion } from "./config/settings";
-import { applyKitGates } from "./config/flags";
+import { applyKitGates, drawOn } from "./config/flags";
 import { palette } from "@ssp/shared/palette";
 import { rng } from "./core/rng";
 import { screens } from "./screens/screenManager";
@@ -230,6 +230,8 @@ function boot(): void {
   let smoothDelta = 1 / 60;
   let lastAppliedDpr = renderer.getPixelRatio();
   let frameCounter = 0;
+  // ?draw=0: run without drawing frames, for probes that read state only.
+  const drawFrames = drawOn();
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
@@ -271,8 +273,15 @@ function boot(): void {
     frameCounter += 1;
     if ((frameCounter & 1) === 0) spatialAudio.syncListener(camera);
 
-    screens.render();
-    renderPostFx(rawDt);
+    if (drawFrames) {
+      screens.render();
+      renderPostFx(rawDt);
+    } else {
+      // Keep the world matrices a draw would have refreshed, so code that reads
+      // them next frame sees what it sees when frames are drawn.
+      scene.updateMatrixWorld();
+      if (camera.parent === null) camera.updateMatrixWorld();
+    }
 
     if (hasShake) camera.position.sub(shake);
 

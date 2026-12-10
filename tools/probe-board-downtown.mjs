@@ -139,7 +139,8 @@ try {
     const p = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage();
     const errs = [];
     p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
-    await p.goto(`${BASE}/?board=downtown&seed=${seed}&screen=board&autoplay=1&audio=0&speed=4`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    // State only: ?draw=0 skips drawing frames (the sim never reads one).
+    await p.goto(`${BASE}/?board=downtown&seed=${seed}&screen=board&autoplay=1&audio=0&speed=4&draw=0`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await p.waitForFunction(() => window.__SSP__?.state, null, { timeout: 45000 });
     await p.evaluate(() => {
       // tugged: balloon positions set by a Balloon Tug (chomp_call moves the balloon onto the user's space,
