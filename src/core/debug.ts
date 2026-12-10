@@ -132,6 +132,8 @@ export interface SSPDebug {
   goto(screen: string): void;
   advance(n?: number): void;
   autoplay(on: boolean): void;
+  /** Draw frames or not from now on (?draw=0 boots with drawing off). */
+  setDrawing(on: boolean): void;
   /** Force the next throw: a number sets its first die, a list sets its dice in order. */
   rollDice(face: number | number[]): void;
   seed(n: number): void;
@@ -542,6 +544,9 @@ export function installDebugAPI(): void {
     },
     autoplay(on: boolean) {
       setAutoplay(on);
+    },
+    setDrawing(on: boolean) {
+      world.drawFrames = on;
     },
     rollDice(face: number | number[]) {
       // Wave 2: route to the turn-loop's forced-dice hook (rollFaces).

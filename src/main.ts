@@ -39,6 +39,8 @@ export const world = {
   scene: null as THREE.Scene | null,
   camera: null as THREE.PerspectiveCamera | null,
   clock: new THREE.Clock(),
+  /** Draw frames. ?draw=0 boots it off; a probe can flip it (__SSP__.setDrawing). */
+  drawFrames: true,
 };
 
 function dismissBootSplash(): void {
@@ -231,7 +233,7 @@ function boot(): void {
   let lastAppliedDpr = renderer.getPixelRatio();
   let frameCounter = 0;
   // ?draw=0: run without drawing frames, for probes that read state only.
-  const drawFrames = drawOn();
+  world.drawFrames = drawOn();
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
@@ -273,7 +275,7 @@ function boot(): void {
     frameCounter += 1;
     if ((frameCounter & 1) === 0) spatialAudio.syncListener(camera);
 
-    if (drawFrames) {
+    if (world.drawFrames) {
       screens.render();
       renderPostFx(rawDt);
     } else {

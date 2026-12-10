@@ -65,6 +65,19 @@ async function clickText(re, label) {
   return clicked;
 }
 
+/**
+ * Wait for a menu click to land on `screen`. Screens load on demand, and a cold
+ * dev server on a slow runner can take several seconds to serve one: a fixed
+ * pause let the next click hit the old screen's button.
+ */
+async function waitScreen(screen, ms = 60000) {
+  const ok = await page
+    .waitForFunction((s) => window.__SSP__?.state?.().screen === s, screen, { timeout: ms, polling: 100 })
+    .then(() => true, () => false);
+  if (!ok) console.log(`  !! still not on "${screen}" after ${ms / 1000} s`);
+  return ok;
+}
+
 // CHROMIUM_PATH points Playwright at a Chromium binary when its bundled browser is not installed (as in render-music.mjs).
 const b = await launch({ args: [] });
 page = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -84,20 +97,20 @@ await page.screenshot({ path: `${OUT}/01-title.png` });
 
 console.log("2. PLAY -> PARTY ->");
 await clickText(/play/i, "PLAY");
-await page.waitForTimeout(1800);
+await waitScreen("mode");
 console.log("   screen:", (await state()).screen);
 await clickText(/PARTY/, "PARTY");
-await page.waitForTimeout(1800);
+await waitScreen("select");
 st = await state();
 console.log("   screen:", st.screen);
 await page.screenshot({ path: `${OUT}/02-selected.png` });
 
 console.log("3. NEXT -> board menu -> NEXT -> line-up -> PLAY! ->");
 await clickText(/next/i, "NEXT (hero)");
-await page.waitForTimeout(1800);
+await waitScreen("boards");
 console.log("   screen:", (await state()).screen);
 await clickText(/next/i, "NEXT (board)");
-await page.waitForTimeout(1800);
+await waitScreen("lineup");
 console.log("   screen:", (await state()).screen);
 await clickText(/^play!$/i, "PLAY!");
 // The heroes hop into the screen one by one, then the board loads.
@@ -154,6 +167,12 @@ console.log(`   positions: ${JSON.stringify(before)} -> ${JSON.stringify(st.posi
 await page.screenshot({ path: `${OUT}/04-rolled.png` });
 
 console.log("5. autoplay a full match (speed 8, click START MINI GAME)");
+// Steps 1-4 are drawn, as a player sees them. The autoplayed match is played
+// without drawing frames (__SSP__.setDrawing): this step checks state and the
+// DOM, and on a software-GL runner drawing a whole match at phone size takes
+// two to three minutes a turn. Drawing comes back on for the finale shot.
+const drawnBefore = await page.evaluate(() => window.__SSP__?.state?.().drawnFrames ?? 0);
+await page.evaluate(() => window.__SSP__?.setDrawing?.(false));
 await page.evaluate(() => window.__SSP__?.autoplay?.(true));
 const seenScreens = new Set();
 const seenMinigames = new Set();
@@ -234,6 +253,10 @@ console.log(`   phases seen: ${[...seenPhases].join(", ")}`);
 console.log(`   minigames played: ${[...minigames].join(", ") || "(none captured)"}`);
 console.log(`   reached finale: ${reachedFinale}`);
 console.log(`   coins now: ${JSON.stringify(st.coins)} | stars now: ${JSON.stringify(st.stars)} | round: ${st.round} | phase: ${st.phase}`);
+const drawnDuring = (await page.evaluate(() => window.__SSP__?.state?.().drawnFrames ?? 0)) - drawnBefore;
+console.log(`   drawing: on for steps 1-4 (${drawnBefore} frames), off for the match (${drawnDuring} one-off frames)`);
+await page.evaluate(() => window.__SSP__?.setDrawing?.(true));
+await page.waitForTimeout(800);
 await page.screenshot({ path: `${OUT}/05-finale.png` });
 
 fs.writeFileSync(`${OUT}/console-errors.txt`, errors.join("\n") || "(none)");
