@@ -35,7 +35,7 @@ import { distanceTo } from "../board/boardGraph";
 import { createMoveCountdown, type MoveCountdown } from "../ui/moveCountdown";
 import { createPrizeHint, type PrizeHint } from "../ui/prizeHint";
 import { seaReport } from "../game/seaReport";
-import { setHudViewReader, type HudView } from "../core/debug";import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
+import { setBoardShot, setHudViewReader, type HudView } from "../core/debug";import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { createTurnLoop, PLAYER_OFFSETS, type DiceView, type TurnLoop } from "../game/turnLoop";
 import { createDie3d, type Die3DHandle } from "../ui/die3d";
 import { createPauseOverlay, makePauseButton } from "./pauseMenu";
@@ -347,7 +347,8 @@ interface BoardScreenState {
   _vignette?: HTMLDivElement;
   _starTravels?: StarTravelActive[];
   _cam?: CamFit;
-  _camHold?: { base: THREE.Vector3; look: THREE.Vector3; fov: number } | null;
+  /** A ceremony or peek holding the camera: the framing to restore, and the director shot it rides. */
+  _camHold?: { base: THREE.Vector3; look: THREE.Vector3; shot: "ceremonyHold" | "reveal" } | null;
   _punch?: Punch | null;
   /** Orb aim / throw: the follow camera looks here instead of the active player. */
   _camAim?: THREE.Vector3 | null;
@@ -664,10 +665,11 @@ const boardScreenImpl: BoardScreenState & Screen = {
         const pos = this._board.spaceWorldPos(idx);
         this._board.highlight(idx);
         audio.sfx.play("whoosh", { volume: 0.5 });
-        this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), fov: cam.fov };
+        this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), shot: "reveal" };
         this._cam.look.copy(pos).add(new THREE.Vector3(0, 2.0, 0));
         this._peekStar = true;
-        this._director.request("hold", "ceremonyHold", STAR_PEEK_SEC);
+        // A star reveal shot: a crane arc over, and main's 39.5° peek zoom.
+        this._director.request("hold", "reveal", STAR_PEEK_SEC);
         this._schedule(() => this._endStarPeek(), STAR_PEEK_SEC * 1000);
       },
     });
@@ -720,7 +722,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
         onChange: (open) => {
           if (!open && world.camera && this._director && this._mapLook) {
             // Hand the live map vantage back to the director so it glides down, not cuts
-            this._director.reset(world.camera.position, this._mapLook.getLookTarget());
+            this._director.reset(world.camera.position, this._mapLook.getLookTarget(), world.camera.fov);
           }
         },
       });
@@ -1161,15 +1163,17 @@ const boardScreenImpl: BoardScreenState & Screen = {
             t: 0,
           };
         },
-        holdCamera: (pos: THREE.Vector3, look: THREE.Vector3, fov: number) => {
+        holdCamera: (pos: THREE.Vector3, look: THREE.Vector3, fov: number, kind?: "star-ceremony" | "star-reveal" | "custom") => {
           if (!this._cam) return;
-          if (!this._camHold) this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), fov: cam.fov };
+          // A star reveal cranes over like a peek; other holds ride the ceremony shot.
+          // The director glides to the ceremony's FOV instead of cutting to it.
+          const shot = kind === "star-reveal" ? "reveal" : "ceremonyHold";
+          if (!this._camHold) this._camHold = { base: this._cam.base.clone(), look: this._cam.look.clone(), shot };
+          this._camHold.shot = shot;
           this._peekStar = false;
-          this._director?.request("hold", "ceremonyHold", HOLD_BEAT_SEC);
+          this._director?.request("hold", shot, HOLD_BEAT_SEC, fov);
           this._cam.base.copy(pos);
           this._cam.look.copy(look);
-          cam.fov = fov;
-          cam.updateProjectionMatrix();
         },
         aimCamera: (target: THREE.Vector3 | null) => {
           this._camAim = target ? target.clone() : null;
@@ -1451,6 +1455,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     this._hint = undefined;
     this._headY = undefined;
     setHudViewReader(null);
+    setBoardShot(null);
     this._rollBtn?.destroy();
     this._rollBtn = undefined;
     this._pad = undefined;
@@ -1516,8 +1521,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     if (!this._cam || !this._camHold || !cam) return;
     this._cam.base.copy(this._camHold.base);
     this._cam.look.copy(this._camHold.look);
-    cam.fov = this._camHold.fov;
-    cam.updateProjectionMatrix();
+    // The director glides the FOV back (no cut).
     this._camHold = null;
   },
 
@@ -1671,6 +1675,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
     if (cam && !introPose && this._opening) {
       introPose = this._opening.update();
     }
+    if (introPose) setBoardShot(null);
     if (cam && introPose) {
       if (introPose.fov !== undefined && Math.abs(cam.fov - introPose.fov) > 0.01) {
         cam.fov = introPose.fov;
@@ -1678,7 +1683,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
       }
       cam.position.copy(introPose.pos);
       cam.lookAt(introPose.look);
-      this._director?.reset(introPose.pos, introPose.look);
+      this._director?.reset(introPose.pos, introPose.look, cam.fov);
     } else if (cam && this._cam && this._director) {
       const director = this._director;
       const phase = match.phase;
@@ -1718,6 +1723,9 @@ const boardScreenImpl: BoardScreenState & Screen = {
           ahead = pt;
         }
         playerPos.add(director.lead(token ?? null, currentPid, dt, ahead));
+        // Frame the walker at the ground under them, not the hop's arc: the
+        // director eases stairs and ramps, and a hop never bobs the camera.
+        if (this._loop) playerPos.y = director.ground(this._loop.activeGroundY, currentPid, dt);
         // Orb aim / throw: frame the target instead (the turn loop glides it).
         if (this._camAim) playerPos.copy(this._camAim);
         // A ceremony hold ("THE STAR IS HERE!", a star buy) frames its look
@@ -1752,7 +1760,7 @@ const boardScreenImpl: BoardScreenState & Screen = {
       // The director: critically damped springs (settle per shot), lively
       // swoops and the dice punch, a short output spring, then trauma shake.
       const shot: ShotName = this._camHold
-        ? "ceremonyHold"
+        ? this._camHold.shot
         : this._camAim
           ? "aim"
           : phase === "moving"
@@ -1771,6 +1779,11 @@ const boardScreenImpl: BoardScreenState & Screen = {
       cam.position.copy(pose.pos);
       cam.lookAt(pose.look);
       if (pose.roll !== 0) cam.rotateZ(pose.roll);
+      if (Math.abs(cam.fov - pose.fov) > 0.01) {
+        cam.fov = pose.fov;
+        cam.updateProjectionMatrix();
+      }
+      setBoardShot(shot, pose.lift);
     }
     const probeCam = (window as unknown as { __SSP_CAM?: { pos: number[]; look: number[] } }).__SSP_CAM;
     if (cam && probeCam) {

@@ -78,6 +78,14 @@ let selectBoundsReader: (() => SelectBounds | null) | null = null;
 export function setSelectBoundsReader(fn: (() => SelectBounds | null) | null): void {
   selectBoundsReader = fn;
 }
+/** The board camera's last shot (null off the board), for camera probes. */
+let boardShot: string | null = null;
+let boardLift = 0;
+/** The board screen reports the director shot it solved this frame and its crane lift (null on exit). */
+export function setBoardShot(shot: string | null, lift = 0): void {
+  boardShot = shot;
+  boardLift = lift;
+}
 export interface HudRect { x: number; y: number; w: number; h: number }
 /** Board HUD layout as last drawn (CSS px), for layout probes. */
 export interface HudView {
@@ -499,6 +507,10 @@ export function installDebugAPI(): void {
           ? {
               pos: [cam.position.x, cam.position.y, cam.position.z].map((v) => +v.toFixed(2)),
               fov: cam.fov,
+              /** The board director's shot this frame (null off the board or during the intro). */
+              shot: boardShot,
+              /** The board director's crane lift this frame (world units; 0 when no arc runs). */
+              lift: +boardLift.toFixed(3),
             }
           : null,
         match: snapshot(),
