@@ -193,3 +193,31 @@ describe("camera director: FOV", () => {
     expect(d.out.fov).toBe(44.5);
   });
 });
+
+describe("camera director: ground height", () => {
+  it("ground glides to a new height without overshoot", () => {
+    const { d } = freshDirector();
+    expect(d.ground(0, 0, DT)).toBe(0);
+    let prev = 0;
+    let y = 0;
+    for (let i = 0; i < 180; i++) {
+      y = d.ground(2, 0, DT);
+      expect(y).toBeGreaterThanOrEqual(prev - 1e-9);
+      expect(y).toBeLessThanOrEqual(2 + 1e-9);
+      prev = y;
+    }
+    expect(d.ground(2, 0, DT)).toBeCloseTo(2, 3);
+    // Not a cut: the first frame after the step moves only a little.
+    const g = freshDirector().d;
+    g.ground(0, 0, DT);
+    expect(g.ground(2, 0, DT)).toBeLessThan(0.2);
+  });
+
+  it("a new player or a reset snaps the ground", () => {
+    const { d } = freshDirector();
+    d.ground(0, 0, DT);
+    expect(d.ground(5, 1, DT)).toBe(5);
+    d.reset(new Vector3(0, 10, 0), new Vector3());
+    expect(d.ground(-3, 1, DT)).toBe(-3);
+  });
+});

@@ -58,6 +58,8 @@ export const CAM = {
     reveal: 39.5,
     aim: 43,
   } satisfies Record<ShotName, number>,
+  /** Seconds the framed ground height takes to settle (stairs, ramps; hops never reach it). */
+  groundSettle: 0.36,
   /** Seconds the FOV takes to settle on a new shot. */
   fovSettle: 0.42,
   /** FOV a reset snaps to when none is given. */
@@ -121,6 +123,11 @@ export interface Director {
    * Returns a vector the director owns.
    */
   lead(token: THREE.Vector3 | null, id: number, dt: number, ahead?: THREE.Vector3 | null): THREE.Vector3;
+  /**
+   * The height to frame player `id` at: their ground height (the space under
+   * them, not the hop's arc), eased so stairs glide. A new player or a reset snaps.
+   */
+  ground(y: number, id: number, dt: number): number;
   update(
     dt: number,
     shot: ShotName,
@@ -148,6 +155,9 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
   const follow = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   const out = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: CAM.fovDefault as number };
   const fovVel = { v: 0 };
+  const groundVel = { v: 0 };
+  let groundY = 0;
+  let groundPid = -1;
   const followVel = new THREE.Vector3();
   const lookVel = new THREE.Vector3();
   const outVel = new THREE.Vector3();
@@ -176,6 +186,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
   const reset = (pos: THREE.Vector3, look: THREE.Vector3, fov: number = CAM.fovDefault): void => {
     out.fov = fov;
     fovVel.v = 0;
+    groundPid = -1;
     follow.pos.copy(pos);
     follow.look.copy(look);
     out.pos.copy(pos);
@@ -214,6 +225,21 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       }
       if (leadOut.length() > CAM.leadMax) leadOut.setLength(CAM.leadMax);
       return leadOut;
+    },
+
+    ground(y, id, dt) {
+      if (id !== groundPid || dt <= 0) {
+        if (id !== groundPid) {
+          groundY = y;
+          groundVel.v = 0;
+          groundPid = id;
+        }
+        return groundY;
+      }
+      const omega = 2 / CAM.groundSettle;
+      const x = omega * dt;
+      groundY = dampAxis(groundY, y, groundVel, omega, dt, 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x));
+      return groundY;
     },
 
     request(owner, shot, beatSec, fov) {
