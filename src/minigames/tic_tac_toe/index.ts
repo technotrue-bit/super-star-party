@@ -413,7 +413,7 @@ const ticTacToe: Minigame = {
   name: "Tic-Tac-Toe Showdown",
   genre: "puzzle",
   timeLimit: TIME_LIMIT,
-  howTo: "Win your 1v1 Tic-Tac-Toe match! Sweep both boards to win, or 1–1 goes to a Final!",
+  howTo: "Tap a square to place your mark. Win your 1v1 Tic-Tac-Toe match: sweep both boards, or 1–1 goes to a Final!",
   goal: "Get 3 in a row to win for your team.",
   tap: "PLACE",
   steer: true,
