@@ -46,9 +46,9 @@
 ### Task 3: Crane arcs
 
 **Interfaces — Produces:** `CAM.crane = { reveal: { k: 0.21, min: 2.2, max: 9.5, back: 4.8 }, ceremonyHold: { k: 0.09, min: 0.8, max: 4.2, back: 1.6 }, minMove: 1, breath: 2.6, breathSmall: 0.8 }`.
-Lift = sin(π·u)·arcLift on `res.pos.y` after layer 2, u = max(u, 1 − dist/D0) from the follow spring's distance to the ideal; release cranes back with lift min(back, D0·k).
+Lift = sin(π·u)·arcLift on `res.pos.y` after layer 2, u = max(u, 1 − dist/D0, t/dur) from the follow spring's distance to the ideal and the arc's time (dur = 0.6 + D0·0.015 s, clamped 0.8–1.4; a moving target alone would stall it); release cranes back with lift min(back, D0·k). `DirectorPose.lift` reports it.
 
-- [ ] Tests: "a reveal across the board lifts mid-flight", "the lift ends at zero", "the lift never feeds the springs", "a move under a unit does not crane", "release cranes back lower", "a second request mid-arc keeps the lift continuous", "reduced motion: no lift". Fail, implement, pass, commit.
+- [ ] Tests: "a reveal across the board lifts mid-flight", "the lift ends at zero", "a moving target still ends the lift", "the pose reports the crane lift while it runs", "the lift never feeds the springs", "a move under a unit does not crane", "release cranes back lower", "a second request mid-arc keeps the lift continuous", "reduced motion: no lift". Fail, implement, pass, commit.
 
 ### Task 4: Board wiring
 

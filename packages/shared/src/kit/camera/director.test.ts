@@ -269,6 +269,18 @@ describe("camera director: crane arcs", () => {
     expect(most).toBeGreaterThan(5);
   });
 
+  it("a moving target still ends the lift", () => {
+    // A walker keeps moving, so the springs always trail it: the arc must end on time anyway.
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    let lift = 1;
+    for (let i = 0; i < 180; i++) {
+      const x = 40 + i * DT * 6;
+      lift = d.update(DT, "reveal", new Vector3(x, 10, 0), new Vector3(x, 0, 0)).lift;
+    }
+    expect(lift).toBe(0);
+  });
+
   it("the lift never feeds the springs", () => {
     const d = fresh();
     d.request("peek", "reveal", 30);

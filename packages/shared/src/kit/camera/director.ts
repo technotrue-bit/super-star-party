@@ -69,6 +69,15 @@ export const CAM = {
     reveal: { k: 0.21, min: 2.2, max: 9.5, back: 4.8 },
     ceremonyHold: { k: 0.09, min: 0.8, max: 4.2, back: 1.6 },
     minMove: 1,
+    /**
+     * An arc also ends on time (seconds = durBase + distance x durPerUnit,
+     * clamped): a moving target (a walker) keeps the springs trailing it, so
+     * distance alone could leave the camera lifted.
+     */
+    durBase: 0.6,
+    durPerUnit: 0.015,
+    durMin: 0.8,
+    durMax: 1.4,
     bigArc: 3,
     breath: 2.6,
     breathSmall: 0.8,
@@ -179,6 +188,8 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
   let craneOn = false;
   let craneD0 = 1;
   let craneU = 0;
+  let craneT = 0;
+  let craneDur = 1;
   let craneArc = 0;
   let craneCarry = 0;
   let craneLift = 0;
@@ -329,6 +340,8 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
         craneCarry = craneLift;
         craneD0 = Math.max(d0, CAM.crane.minMove);
         craneU = 0;
+        craneT = 0;
+        craneDur = Math.min(CAM.crane.durMax, Math.max(CAM.crane.durMin, CAM.crane.durBase + d0 * CAM.crane.durPerUnit));
         craneArc = arc;
         craneOn = arc > 0 || craneCarry !== 0;
         cranePending = null;
@@ -340,7 +353,8 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       craneLift = 0;
       craneBreath = 0;
       if (craneOn) {
-        craneU = Math.max(craneU, 1 - follow.pos.distanceTo(idealPos) / craneD0);
+        craneT += dt;
+        craneU = Math.max(craneU, 1 - follow.pos.distanceTo(idealPos) / craneD0, craneT / craneDur);
         if (craneU >= 0.999) {
           craneOn = false;
         } else if (!kitGates().reducedMotion) {
