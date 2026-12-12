@@ -258,6 +258,15 @@ describe("camera director: crane arcs", () => {
     d.request("peek", "reveal", 30);
     const { ys } = fly(d, "reveal", far(40), 480);
     expect(Math.abs(ys[ys.length - 1])).toBeLessThan(1e-3);
+    expect(d.update(DT, "reveal", far(40).pos, far(40).look).lift).toBe(0);
+  });
+
+  it("the pose reports the crane lift while it runs", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    let most = 0;
+    for (let i = 0; i < 120; i++) most = Math.max(most, d.update(DT, "reveal", far(40).pos, far(40).look).lift);
+    expect(most).toBeGreaterThan(5);
   });
 
   it("the lift never feeds the springs", () => {

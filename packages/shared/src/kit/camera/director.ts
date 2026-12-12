@@ -123,6 +123,8 @@ export interface DirectorPose {
   look: THREE.Vector3;
   /** Vertical field of view (degrees). */
   fov: number;
+  /** The crane arc's lift this frame (world units, 0 when no arc runs); already in `pos`. */
+  lift: number;
   /** Camera roll (radians) from the shake; apply after lookAt. */
   roll: number;
 }
@@ -191,7 +193,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
   const lookVel = new THREE.Vector3();
   const outVel = new THREE.Vector3();
   const outLookVel = new THREE.Vector3();
-  const res: DirectorPose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: CAM.fovDefault, roll: 0 };
+  const res: DirectorPose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: CAM.fovDefault, lift: 0, roll: 0 };
   let ready = false;
   const requests: Request[] = [];
   let softT = 0;
@@ -352,6 +354,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       res.pos.copy(follow.pos);
       res.look.copy(follow.look);
       res.pos.y += craneLift;
+      res.lift = craneLift;
       swoop?.(dt, res.pos, res.look);
 
       // Layer 4: output spring.
