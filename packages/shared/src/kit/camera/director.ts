@@ -45,6 +45,23 @@ export const CAM = {
   leanAhead: 0.25,
   /** A requested shot not released within beat + this many seconds is released. */
   watchdogGrace: 2,
+  /**
+   * Field of view (degrees) each shot breathes toward: a touch wider while a
+   * token walks, closer for the dice, a ceremony and a star reveal.
+   */
+  fov: {
+    overview: 44.5,
+    follow: 44.5,
+    followWalker: 46,
+    dicePunch: 42.4,
+    ceremonyHold: 40.5,
+    reveal: 39.5,
+    aim: 43,
+  } satisfies Record<ShotName, number>,
+  /** Seconds the FOV takes to settle on a new shot. */
+  fovSettle: 0.42,
+  /** FOV a reset snaps to when none is given. */
+  fovDefault: 44.5,
 } as const;
 
 function dampAxis(cur: number, target: number, vel: { v: number }, omega: number, dt: number, k: number): number {
@@ -87,6 +104,8 @@ export function settleFor(base: number, distance: number): number {
 export interface DirectorPose {
   pos: THREE.Vector3;
   look: THREE.Vector3;
+  /** Vertical field of view (degrees). */
+  fov: number;
   /** Camera roll (radians) from the shake; apply after lookAt. */
   roll: number;
 }
@@ -94,8 +113,8 @@ export interface DirectorPose {
 export interface Director {
   /** Spring state after layer 2 (read-only for callers: punches lean from here). */
   readonly follow: { readonly pos: THREE.Vector3; readonly look: THREE.Vector3 };
-  /** Spring state after layer 4, before shake. */
-  readonly out: { readonly pos: THREE.Vector3; readonly look: THREE.Vector3 };
+  /** Spring state after layer 4, before shake (fov: the FOV spring). */
+  readonly out: { readonly pos: THREE.Vector3; readonly look: THREE.Vector3; readonly fov: number };
   /**
    * Walk lead for the followWalker shot: the token's averaged velocity times
    * leadTime, leaning toward `ahead` (the next two spaces), capped at leadMax.
@@ -109,11 +128,12 @@ export interface Director {
     idealLook: THREE.Vector3,
     swoop?: (dt: number, pos: THREE.Vector3, look: THREE.Vector3) => void,
   ): DirectorPose;
-  request(owner: string, shot: "ceremonyHold" | "aim" | "reveal", beatSec: number): void;
+  /** `fov` (degrees) overrides the shot's FOV while this request is the top one. */
+  request(owner: string, shot: "ceremonyHold" | "aim" | "reveal", beatSec: number, fov?: number): void;
   release(owner: string): void;
   active(): { owner: string; shot: ShotName } | null;
   /** Snap every layer to a pose (cuts, the intro flyover). Requests are kept. */
-  reset(pos: THREE.Vector3, look: THREE.Vector3): void;
+  reset(pos: THREE.Vector3, look: THREE.Vector3, fov?: number): void;
 }
 
 interface Request {
@@ -121,16 +141,18 @@ interface Request {
   shot: "ceremonyHold" | "aim" | "reveal";
   beat: number;
   age: number;
+  fov: number | undefined;
 }
 
 export function createDirector(opts: { onExpire(owner: string): void }): Director {
   const follow = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
-  const out = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+  const out = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: CAM.fovDefault as number };
+  const fovVel = { v: 0 };
   const followVel = new THREE.Vector3();
   const lookVel = new THREE.Vector3();
   const outVel = new THREE.Vector3();
   const outLookVel = new THREE.Vector3();
-  const res: DirectorPose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), roll: 0 };
+  const res: DirectorPose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: CAM.fovDefault, roll: 0 };
   let ready = false;
   const requests: Request[] = [];
   let softT = 0;
@@ -151,7 +173,9 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
 
   const has = (shot: Request["shot"]): boolean => requests.some((r) => r.shot === shot);
 
-  const reset = (pos: THREE.Vector3, look: THREE.Vector3): void => {
+  const reset = (pos: THREE.Vector3, look: THREE.Vector3, fov: number = CAM.fovDefault): void => {
+    out.fov = fov;
+    fovVel.v = 0;
     follow.pos.copy(pos);
     follow.look.copy(look);
     out.pos.copy(pos);
@@ -192,10 +216,10 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       return leadOut;
     },
 
-    request(owner, shot, beatSec) {
+    request(owner, shot, beatSec, fov) {
       const i = requests.findIndex((r) => r.owner === owner);
       if (i >= 0) requests.splice(i, 1);
-      requests.push({ owner, shot, beat: beatSec, age: 0 });
+      requests.push({ owner, shot, beat: beatSec, age: 0, fov });
       if (shot === "aim") softT = 1.4; // glide there, not snap
     },
 
@@ -247,6 +271,14 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       res.pos.copy(out.pos);
       res.look.copy(out.look);
       res.roll = 0;
+
+      // FOV: breathe toward the shot's (or the top request's) field of view.
+      const top = requests[requests.length - 1];
+      const fovTarget = top && top.shot === shot && top.fov !== undefined ? top.fov : CAM.fov[shot];
+      const fOmega = 2 / CAM.fovSettle;
+      const fx = fOmega * dt;
+      out.fov = dampAxis(out.fov, fovTarget, fovVel, fOmega, dt, 1 / (1 + fx + 0.48 * fx * fx + 0.235 * fx * fx * fx));
+      res.fov = out.fov;
 
       // Layer 5: trauma shake, in camera space (right / up), plus roll.
       shakeOffset(shake);

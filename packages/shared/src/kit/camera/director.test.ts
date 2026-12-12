@@ -148,3 +148,48 @@ describe("camera director", () => {
     expect(settleFor(CAM.settle, 60)).toBeCloseTo(Math.min(1.15, 0.25 + 60 * 0.016), 9);
   });
 });
+
+describe("camera director: FOV", () => {
+  const P = new Vector3(0, 10, -12);
+  const L = new Vector3(0, 0, 0);
+  const run = (d: ReturnType<typeof createDirector>, shot: Parameters<ReturnType<typeof createDirector>["update"]>[1], frames: number) => {
+    let fov = 0;
+    for (let i = 0; i < frames; i++) fov = d.update(DT, shot, P, L).fov;
+    return fov;
+  };
+
+  it("FOV settles to the shot's", () => {
+    const { d } = freshDirector();
+    expect(run(d, "follow", 240)).toBeCloseTo(CAM.fov.follow, 3);
+    expect(run(d, "followWalker", 240)).toBeCloseTo(46, 3);
+    expect(run(d, "aim", 240)).toBeCloseTo(43, 3);
+    d.request("peek", "reveal", 30);
+    expect(run(d, "reveal", 240)).toBeCloseTo(39.5, 3);
+  });
+
+  it("a request's FOV overrides the shot's", () => {
+    const { d } = freshDirector();
+    d.request("hold", "ceremonyHold", 30, 41.25);
+    expect(run(d, "ceremonyHold", 240)).toBeCloseTo(41.25, 3);
+  });
+
+  it("no frame changes FOV by more than 1°", () => {
+    const { d } = freshDirector();
+    let prev = d.update(DT, "followWalker", P, L).fov;
+    d.request("hold", "reveal", 30);
+    for (let i = 0; i < 240; i++) {
+      const f = d.update(DT, "reveal", P, L).fov;
+      expect(Math.abs(f - prev)).toBeLessThanOrEqual(1);
+      prev = f;
+    }
+  });
+
+  it("reset snaps FOV", () => {
+    const { d } = freshDirector();
+    run(d, "followWalker", 240);
+    d.reset(P, L, 52);
+    expect(d.out.fov).toBe(52);
+    d.reset(P, L);
+    expect(d.out.fov).toBe(44.5);
+  });
+});
