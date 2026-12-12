@@ -221,3 +221,98 @@ describe("camera director: ground height", () => {
     expect(d.ground(-3, 1, DT)).toBe(-3);
   });
 });
+
+describe("camera director: crane arcs", () => {
+  const START = new Vector3(0, 10, 0);
+  const far = (x: number, z = 0) => ({ pos: new Vector3(x, 10, z), look: new Vector3(x, 0, z) });
+  /** Runs frames toward a pose; returns each frame's camera height above 10 and FOV. */
+  const fly = (d: ReturnType<typeof createDirector>, shot: Parameters<ReturnType<typeof createDirector>["update"]>[1], to: { pos: Vector3; look: Vector3 }, frames: number) => {
+    const ys: number[] = [];
+    const fovs: number[] = [];
+    for (let i = 0; i < frames; i++) {
+      const p = d.update(DT, shot, to.pos, to.look);
+      ys.push(p.pos.y - 10);
+      fovs.push(p.fov);
+    }
+    return { ys, fovs };
+  };
+  const fresh = () => {
+    const d = createDirector({ onExpire: vi.fn() });
+    d.reset(START, new Vector3(0, 0, 0));
+    return d;
+  };
+
+  it("a reveal across the board lifts mid-flight", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    const { ys, fovs } = fly(d, "reveal", far(40), 240);
+    const peak = Math.max(...ys);
+    expect(peak).toBeGreaterThan(5);
+    expect(peak).toBeLessThanOrEqual(40 * CAM.crane.reveal.k + 1e-6);
+    expect(ys[0]).toBeLessThan(0.5);
+    for (let i = 1; i < fovs.length; i++) expect(Math.abs(fovs[i] - fovs[i - 1])).toBeLessThanOrEqual(1);
+  });
+
+  it("the lift ends at zero", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    const { ys } = fly(d, "reveal", far(40), 480);
+    expect(Math.abs(ys[ys.length - 1])).toBeLessThan(1e-3);
+  });
+
+  it("the lift never feeds the springs", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    for (let i = 0; i < 240; i++) {
+      d.update(DT, "reveal", far(40).pos, far(40).look);
+      expect(d.follow.pos.y).toBeCloseTo(10, 9);
+    }
+  });
+
+  it("a move under a unit does not crane", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    const { ys } = fly(d, "reveal", far(0.5), 240);
+    expect(Math.max(...ys.map(Math.abs))).toBeLessThan(1e-6);
+  });
+
+  it("release cranes back lower", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    fly(d, "reveal", far(40), 480);
+    d.release("peek");
+    const { ys } = fly(d, "follow", far(0), 480);
+    const peak = Math.max(...ys);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(CAM.crane.reveal.back + 1e-6);
+    expect(Math.abs(ys[ys.length - 1])).toBeLessThan(1e-3);
+  });
+
+  it("a second request mid-arc keeps the lift continuous", () => {
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    let prev = 0;
+    let switched = false;
+    for (let i = 0; i < 600; i++) {
+      if (prev > 3 && i < 300) {
+        d.request("hold", "ceremonyHold", 30);
+        switched = true;
+        i = 300; // only once
+      }
+      const to = i >= 300 ? far(40, 30) : far(40);
+      const y = d.update(DT, i >= 300 ? "ceremonyHold" : "reveal", to.pos, to.look).pos.y - 10;
+      expect(Math.abs(y - prev)).toBeLessThan(0.5);
+      prev = y;
+    }
+    expect(switched).toBe(true);
+    expect(Math.abs(prev)).toBeLessThan(1e-3);
+  });
+
+  it("reduced motion: no lift", () => {
+    setKitGates({ reducedMotion: true });
+    const d = fresh();
+    d.request("peek", "reveal", 30);
+    const { ys } = fly(d, "reveal", far(40), 240);
+    expect(Math.max(...ys.map(Math.abs))).toBeLessThan(1e-6);
+  });
+});

@@ -21,6 +21,7 @@
  */
 import * as THREE from "three";
 import { shakeOffset } from "../feel/feel";
+import { kitGates } from "../gates";
 
 export type ShotName = "overview" | "follow" | "followWalker" | "dicePunch" | "ceremonyHold" | "reveal" | "aim";
 
@@ -58,6 +59,20 @@ export const CAM = {
     reveal: 39.5,
     aim: 43,
   } satisfies Record<ShotName, number>,
+  /**
+   * Crane arcs: a move to a ceremony or star reveal lifts the camera on a
+   * parabola mid-flight (lift = distance x k, clamped), so the player reads
+   * the route; the way back lifts at most `back`. Moves under `minMove` don't
+   * crane. The FOV opens by `breath` (big arcs) or `breathSmall` mid-flight.
+   */
+  crane: {
+    reveal: { k: 0.21, min: 2.2, max: 9.5, back: 4.8 },
+    ceremonyHold: { k: 0.09, min: 0.8, max: 4.2, back: 1.6 },
+    minMove: 1,
+    bigArc: 3,
+    breath: 2.6,
+    breathSmall: 0.8,
+  },
   /** Seconds the framed ground height takes to settle (stairs, ramps; hops never reach it). */
   groundSettle: 0.36,
   /** Seconds the FOV takes to settle on a new shot. */
@@ -156,6 +171,20 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
   const out = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: CAM.fovDefault as number };
   const fovVel = { v: 0 };
   const groundVel = { v: 0 };
+
+  // Crane arc state: `pending` starts an arc on the next update (it needs the ideal pose).
+  let cranePending: { kind: "reveal" | "ceremonyHold"; back: boolean } | null = null;
+  let craneOn = false;
+  let craneD0 = 1;
+  let craneU = 0;
+  let craneArc = 0;
+  let craneCarry = 0;
+  let craneLift = 0;
+  let craneBreath = 0;
+  const startCrane = (shot: Request["shot"], back: boolean): void => {
+    if (shot === "aim") return;
+    cranePending = { kind: shot, back };
+  };
   let groundY = 0;
   let groundPid = -1;
   const followVel = new THREE.Vector3();
@@ -187,6 +216,10 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
     out.fov = fov;
     fovVel.v = 0;
     groundPid = -1;
+    cranePending = null;
+    craneOn = false;
+    craneLift = 0;
+    craneBreath = 0;
     follow.pos.copy(pos);
     follow.look.copy(look);
     out.pos.copy(pos);
@@ -246,6 +279,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       const i = requests.findIndex((r) => r.owner === owner);
       if (i >= 0) requests.splice(i, 1);
       requests.push({ owner, shot, beat: beatSec, age: 0, fov });
+      startCrane(shot, false);
       if (shot === "aim") softT = 1.4; // glide there, not snap
     },
 
@@ -253,6 +287,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       const i = requests.findIndex((r) => r.owner === owner);
       if (i < 0) return;
       if (requests[i].shot === "aim") softT = 1.4; // and glide back
+      startCrane(requests[i].shot, true);
       requests.splice(i, 1);
     },
 
@@ -270,6 +305,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
         r.age += dt;
         if (r.age > r.beat + CAM.watchdogGrace) {
           requests.splice(i, 1);
+          startCrane(r.shot, true);
           opts.onExpire(r.owner);
         }
       }
@@ -283,12 +319,39 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       const walking = shot === "followWalker" && !aim && !hold;
       const base = hold ? CAM.settleHold : walking ? CAM.settleMove : soft ? CAM.settleSoft : CAM.settle;
       const settle = walking ? base : settleFor(base, follow.pos.distanceTo(idealPos));
+      if (cranePending) {
+        // A new arc starts where the last one is (carry), so the lift never jumps.
+        const c = CAM.crane[cranePending.kind];
+        const d0 = follow.pos.distanceTo(idealPos);
+        const arc = d0 < CAM.crane.minMove ? 0 : Math.min(cranePending.back ? c.back : c.max, Math.max(cranePending.back ? 0 : c.min, d0 * c.k));
+        craneCarry = craneLift;
+        craneD0 = Math.max(d0, CAM.crane.minMove);
+        craneU = 0;
+        craneArc = arc;
+        craneOn = arc > 0 || craneCarry !== 0;
+        cranePending = null;
+      }
       smoothDampV(follow.pos, idealPos, followVel, settle, dt);
       smoothDampV(follow.look, idealLook, lookVel, settle, dt);
+
+      // Layer 2b: the crane lift, added after the springs (it never feeds them).
+      craneLift = 0;
+      craneBreath = 0;
+      if (craneOn) {
+        craneU = Math.max(craneU, 1 - follow.pos.distanceTo(idealPos) / craneD0);
+        if (craneU >= 0.999) {
+          craneOn = false;
+        } else if (!kitGates().reducedMotion) {
+          const bell = Math.sin(Math.PI * craneU);
+          craneLift = bell * craneArc + craneCarry * (1 - craneU);
+          craneBreath = bell * (craneArc > CAM.crane.bigArc ? CAM.crane.breath : craneArc > 0 ? CAM.crane.breathSmall : 0);
+        }
+      }
 
       // Layer 3: swoops and punches.
       res.pos.copy(follow.pos);
       res.look.copy(follow.look);
+      res.pos.y += craneLift;
       swoop?.(dt, res.pos, res.look);
 
       // Layer 4: output spring.
@@ -304,7 +367,7 @@ export function createDirector(opts: { onExpire(owner: string): void }): Directo
       const fOmega = 2 / CAM.fovSettle;
       const fx = fOmega * dt;
       out.fov = dampAxis(out.fov, fovTarget, fovVel, fOmega, dt, 1 / (1 + fx + 0.48 * fx * fx + 0.235 * fx * fx * fx));
-      res.fov = out.fov;
+      res.fov = out.fov + craneBreath;
 
       // Layer 5: trauma shake, in camera space (right / up), plus roll.
       shakeOffset(shake);
