@@ -76,6 +76,9 @@ describe("game bundle", () => {
     expect(out).toContain("<title>x</title>");
     expect(out).not.toContain("googletagmanager");
     expect(findOfflineProblems(new Map([["index.html", out]]))).toEqual([]);
+    const noted = `<head>\n<!-- app-bundle:remove (website only, see BUNDLE.md) -->\n<script>load('https://www.googletagmanager.com/gtag/js')</script>\n<!-- /app-bundle:remove -->\n<title>x</title></head>`;
+    expect(stripForApp(noted)).not.toContain("googletagmanager");
+    expect(stripForApp(noted)).toContain("<title>x</title>");
   });
 
   test("lists other sites the code talks to", () => {

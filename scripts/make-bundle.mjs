@@ -7,7 +7,7 @@
  *   /bundle/<id>-<version>.zip   the whole game, with the same manifest.json at its root
  *
  * The live site is unchanged: the zip is a copy of the same files. Two things differ inside the zip only:
- * - index.html loses any block wrapped in <!-- app-bundle:remove --> ... <!-- /app-bundle:remove --> (web-only
+ * - index.html loses any block wrapped in <!-- app-bundle:remove (an optional note) --> ... <!-- /app-bundle:remove --> (web-only
  *   extras such as an analytics tag), and
  * - the build is checked first. Anything index.html or a stylesheet loads from another address, or from the root of
  *   the server ("/x" in place of "./x"), would break once the game runs from a folder on the phone, so no bundle is
@@ -23,7 +23,7 @@ import { deflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 export const BUNDLE_DIR = "bundle";
-const REMOVE_BLOCK = /<!--\s*app-bundle:remove\s*-->[\s\S]*?<!--\s*\/app-bundle:remove\s*-->\s*/g;
+const REMOVE_BLOCK = /<!--\s*app-bundle:remove\b[\s\S]*?-->[\s\S]*?<!--\s*\/app-bundle:remove\s*-->\s*/g;
 
 /** index.html as the bundle ships it: web-only blocks taken out. */
 export function stripForApp(html) {
