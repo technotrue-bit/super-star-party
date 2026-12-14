@@ -1,0 +1,9 @@
+{
+  "id": "super-star-party",
+  "title": "Super Star Party",
+  "ageRating": "4+",
+  "orientation": "any",
+  "online": ["Playing with friends on other phones"],
+  "hostMessages": ["tag:game-ready"],
+  "ignoreHosts": ["w3.org", "threejs.org", "creativecommons.org"]
+}
