@@ -3,6 +3,7 @@ import {
   GA_MEASUREMENT_ID,
   analyticsBoardName,
   markMatchFinished,
+  onWebsite,
   markMatchStarted,
   trackEvent,
 } from "./analytics";
@@ -11,6 +12,15 @@ import { rng } from "./core/rng";
 describe("GA4 + Vercel analytics wiring", () => {
   it("exports the Super Star Party GA4 measurement ID", () => {
     expect(GA_MEASUREMENT_ID).toBe("G-H74B002GRX");
+  });
+
+  it("starts Vercel analytics on the website only, not in an app bundle or on this computer", () => {
+    expect(onWebsite({ protocol: "https:", hostname: "super-star-party.vercel.app" })).toBe(true);
+    expect(onWebsite({ protocol: "https:", hostname: "localhost" })).toBe(false);
+    expect(onWebsite({ protocol: "capacitor:", hostname: "localhost" })).toBe(false);
+    expect(onWebsite({ protocol: "file:", hostname: "" })).toBe(false);
+    expect(onWebsite({ protocol: "http:", hostname: "127.0.0.1" })).toBe(false);
+    expect(onWebsite(undefined)).toBe(false);
   });
 
   it("normalizes board ids to snake_case", () => {

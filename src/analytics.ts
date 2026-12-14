@@ -72,7 +72,17 @@ export function markMatchFinished(params: {
 }
 
 /**
+ * True when the game is served from a real website. A copy unpacked inside an app (BUNDLE.md) runs from a local
+ * address (capacitor://localhost, https://localhost, file:) where the website's analytics script does not exist.
+ */
+export function onWebsite(loc: { protocol: string; hostname: string } | undefined): boolean {
+  if (!loc) return false;
+  return loc.protocol === "https:" && loc.hostname !== "localhost" && loc.hostname !== "127.0.0.1";
+}
+
+/**
  * Vercel Web Analytics. Production loads /_vercel/insights/script.js after
  * Analytics is enabled on the Vercel project and a deployment is created.
+ * Only on the website: app bundles carry no analytics.
  */
-inject();
+if (onWebsite(typeof location === "undefined" ? undefined : location)) inject();
