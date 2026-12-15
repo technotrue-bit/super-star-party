@@ -244,9 +244,13 @@ const preparing = new Map<BoardId, Promise<HTMLCanvasElement | null>>();
  * The same picture, made in small steps in idle moments while a menu is open:
  * a saved copy when there is one; otherwise the board shot, an asynchronous
  * read-back (no wait on the GPU) and the colour conversion in slices. The one
- * piece that cannot be split is the board build and draw.
+ * piece that cannot be split is the board build and draw. `stillWanted` is
+ * asked just before that build; once it says no, nothing is built.
  */
-export function prepareBoardSnapshot(id: BoardId): Promise<HTMLCanvasElement | null> {
+export function prepareBoardSnapshot(
+  id: BoardId,
+  stillWanted: () => boolean = () => true,
+): Promise<HTMLCanvasElement | null> {
   const hit = cache.get(id);
   if (hit) return Promise.resolve(hit);
   const known = preparing.get(id);
@@ -256,6 +260,9 @@ export function prepareBoardSnapshot(id: BoardId): Promise<HTMLCanvasElement | n
     if (cache.has(id)) return cache.get(id)!;
     await idle();
     if (cache.has(id)) return cache.get(id)!;
+    // The build swaps shared board state (the built board, the key light), so
+    // it only runs while the asking menu is still open, never under a match.
+    if (!stillWanted()) return null;
     const renderer = world.renderer;
     const rt = shoot(id);
     if (!rt || !renderer) return null;

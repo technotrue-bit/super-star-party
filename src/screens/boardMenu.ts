@@ -236,14 +236,17 @@ const boardMenuImpl: BoardMenuState & Screen = {
     const ids = boardIds();
     const prepareNext = (): void => {
       if (!this._root) return;
-      const id = ids.find((b) => !hasBoardSnapshot(b));
+      const shownRule = this._rules?.[this._sel ?? 0];
+      const shownId = shownRule && shownRule !== "random" && !hasBoardSnapshot(shownRule) ? shownRule : undefined;
+      const id = shownId ?? ids.find((b) => !hasBoardSnapshot(b));
       if (!id) return;
       const quietFor = performance.now() - (this._lastInput ?? 0);
       if (quietFor < QUIET_MS) {
         this._timers?.push(window.setTimeout(prepareNext, QUIET_MS - quietFor + 50));
         return;
       }
-      void prepareBoardSnapshot(id).then((pic) => {
+      const root = this._root;
+      void prepareBoardSnapshot(id, () => this._root === root).then((pic) => {
         if (!this._root) return;
         const shown = this._rules?.[this._sel ?? 0];
         if (shown === "random" || shown === id) this._paint(false);
@@ -294,10 +297,8 @@ const boardMenuImpl: BoardMenuState & Screen = {
       const pic = snapshotEl(rule, draw);
       if (pic) frame.appendChild(pic);
       else {
-        // Not made yet: show the name now and the picture once it is ready.
-        void prepareBoardSnapshot(rule).then((made) => {
-          if (made && this._root && this._rules?.[this._sel ?? 0] === rule) this._paint(false);
-        });
+        // Not made yet: show the name now. The picture loop makes the board on
+        // show first, once the player has stopped tapping.
         const wait = document.createElement("div");
         wait.className = "ssp-bm__wait";
         wait.textContent = BOARDS[rule].name;

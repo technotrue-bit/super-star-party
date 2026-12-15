@@ -215,6 +215,17 @@ export function buildBoardScene(
   opts?: { fastBackdrop?: boolean },
 ): BoardScene {
   builtDef = def;
+  let stageAt = performance.now();
+  // Timing marks per build stage, read by the menu smoothness probe.
+  const stage = (name: string): void => {
+    const now = performance.now();
+    try {
+      performance.measure(`ssp:bs:${name}`, { start: stageAt, end: now });
+    } catch {
+      /* older browsers */
+    }
+    stageAt = now;
+  };
   const n = def.spaces.length;
   const B = settings.board;
   // Ground height under every space (Starlight Rise lifts the inner loop).
@@ -222,6 +233,7 @@ export function buildBoardScene(
   const group = new THREE.Group();
   group.name = `board:${def.id}`;
   const kit: BoardTextures = buildKit();
+  stage("kit");
   const props: Prop[] = [];
   const spaceGroups: THREE.Group[] = [];
   const rings: RingState[] = [];
@@ -259,8 +271,10 @@ export function buildBoardScene(
     group.add(ground);
   }
 
+  stage(`decor-${def.theme}`);
   // Board-specific Opening Ceremony circular hub around startIndex (every board!)
   decor.add(buildOpeningHub(def, kit));
+  stage("hub");
 
   // ---- sandy path loop + shortcut -------------------------------------------------
   const pos2 = (i: number): THREE.Vector2 => {
@@ -588,6 +602,7 @@ export function buildBoardScene(
     };
   }
 
+  stage("spaces");
   sspLog(`[SSP] board built: ${def.id} (${n} spaces)`);
   // Rigid static props only. Under the cutoff this builds no tree and does
   // not load three-mesh-bvh. A dense glTF prop added here would.
@@ -596,6 +611,7 @@ export function buildBoardScene(
   // the BVH triangle cutoff and would otherwise load three-mesh-bvh on every board.
   for (const m of buildBoardLanes(def, kit)) group.add(m);
   group.add(decor);
+  stage("lanes");
 
   // ---- lively board: ambient loops + landing reactions (cosmetic) -------------------
   // Added after the static-bounds pass: these all move. `?lively=0` skips it all.
@@ -699,10 +715,12 @@ export function buildBoardScene(
   // Upgrade procedural toon board meshes to Stylized PBR Toybox with instant
   // toggle back to Classic Cel, plus subtle projected fairground decals.
   // Skip on the distant title-screen orbital backdrop for instant startup.
+  stage("lively");
   const spaceWorldPositions = def.spaces.map((sp, i) => new THREE.Vector3(sp.x, spaceY[i], sp.y));
   const pbrUpgrade: BoardMaterialUpgradeHandle | null = opts?.fastBackdrop
     ? null
     : upgradeBoardMaterials(group, spaceWorldPositions);
+  stage("materials");
 
   // ---- the BoardScene contract -------------------------------------------------------
   const scene: BoardScene = {
