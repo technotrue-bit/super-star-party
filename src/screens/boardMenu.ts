@@ -2,7 +2,7 @@
  * SUPER STAR PARTY — board menu ('boards'). Character select's NEXT lands
  * here when a party is being set up.
  *
- * One big framed overview picture of the board (boardSnapshot.ts), its name,
+ * One big framed overview picture of the board (boardPictures.ts), its name,
  * a one-line blurb and its space count, with ◀ ▶ at the frame's edges (or a
  * swipe, or a tab per board) to look at the others. RANDOM shows every board
  * behind a big "?". NEXT saves the board rule and lines the heroes up in
@@ -12,7 +12,7 @@ import { palette } from "@ssp/shared/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { BOARDS, boardIds, type BoardId, type BoardRule } from "../board/registry";
-import { boardSnapshot, hasBoardSnapshot } from "../board/boardSnapshot";
+import { boardPictureUrl, loadBoardPicture } from "../board/boardPictures";
 import { readPersistedRules, setBoardRule } from "../minigames/packRules";
 import { boardRuleBlurb, boardRuleLabel, mountTurnsStepper } from "../ui/boardPicker";
 import { screens, type Screen } from "./screenManager";
@@ -48,7 +48,7 @@ function injectStyles(): void {
     .ssp-bm__wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;
       color:${palette.cream};background:radial-gradient(circle, ${palette.inkSoft}, ${palette.ink})}
     .ssp-bm__random{position:absolute;inset:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:${palette.ink}}
-    .ssp-bm__random canvas{opacity:.45;filter:saturate(.7)}
+    .ssp-bm__random img,.ssp-bm__random canvas{opacity:.45;filter:saturate(.7)}
     .ssp-bm__q{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(80px,22vw,180px);
       font-weight:700;color:${palette.sun};text-shadow:5px 6px 0 ${palette.ink};animation:sspBmQ 1.6s ease-in-out infinite}
     @keyframes sspBmQ{0%,100%{transform:scale(1) rotate(-6deg)}50%{transform:scale(1.08) rotate(6deg)}}
@@ -96,22 +96,36 @@ interface BoardMenuState {
   _back(): void;
 }
 
-function snapshotEl(id: BoardId): HTMLElement | null {
-  const c = boardSnapshot(id);
-  if (!c) return null;
-  // A copy, so the cached canvas can sit in several places (the random wall).
-  const pic = document.createElement("canvas");
-  pic.width = c.width;
-  pic.height = c.height;
-  pic.getContext("2d")?.drawImage(c, 0, 0);
-  pic.setAttribute("role", "img");
-  pic.setAttribute("aria-label", `${BOARDS[id].name}, seen from above`);
+/** The board's ready-made picture; a failed load shows the board's name instead. */
+function snapshotEl(id: BoardId): HTMLElement {
+  const pic = document.createElement("img");
+  pic.decoding = "async";
+  pic.src = boardPictureUrl(id);
+  pic.alt = `${BOARDS[id].name}, seen from above`;
+  pic.draggable = false;
   pic.dataset.sspBoardPic = id;
+  pic.addEventListener(
+    "error",
+    () => {
+      // On the random wall a missing picture just leaves its slot out.
+      if (pic.parentElement?.classList.contains("ssp-bm__random")) {
+        pic.remove();
+        return;
+      }
+      const wait = document.createElement("div");
+      wait.className = "ssp-bm__wait";
+      wait.textContent = BOARDS[id].name;
+      pic.replaceWith(wait);
+    },
+    { once: true },
+  );
   return pic;
 }
 
 const boardMenuImpl: BoardMenuState & Screen = {
   id: "boards",
+  // An opaque page over the whole canvas: the 3D scene is not drawn under it.
+  coversCanvas: true,
 
   enter() {
     injectStyles();
@@ -212,19 +226,10 @@ const boardMenuImpl: BoardMenuState & Screen = {
     this._blurb = blurb;
     this._buttons = [back, arrowL, arrowR, next];
 
-    // The picture on show is drawn now (the wipe still covers the screen);
-    // the rest are drawn one at a time after it opens, so the arrows are instant.
+    // Ready-made pictures: nothing is built here, so the arrows are always
+    // instant. Every board's picture starts loading now so each is there on tap.
     this._paint(false);
-    const ids = boardIds();
-    ids.forEach((id, i) => {
-      this._timers!.push(
-        window.setTimeout(() => {
-          if (!this._root || hasBoardSnapshot(id)) return;
-          boardSnapshot(id);
-          if (this._rules?.[this._sel ?? 0] === "random") this._paint(false);
-        }, 900 + i * 350)
-      );
-    });
+    for (const id of boardIds()) void loadBoardPicture(id);
 
     this._onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
@@ -254,24 +259,13 @@ const boardMenuImpl: BoardMenuState & Screen = {
     if (rule === "random") {
       const wall = document.createElement("div");
       wall.className = "ssp-bm__random";
-      for (const id of boardIds()) {
-        if (!hasBoardSnapshot(id)) continue;
-        const pic = snapshotEl(id);
-        if (pic) wall.appendChild(pic);
-      }
+      for (const id of boardIds()) wall.appendChild(snapshotEl(id));
       const q = document.createElement("div");
       q.className = "ssp-bm__q";
       q.textContent = "?";
       frame.append(wall, q);
     } else {
-      const pic = snapshotEl(rule);
-      if (pic) frame.appendChild(pic);
-      else {
-        const wait = document.createElement("div");
-        wait.className = "ssp-bm__wait";
-        wait.textContent = BOARDS[rule].name;
-        frame.appendChild(wait);
-      }
+      frame.appendChild(snapshotEl(rule));
       const tag = document.createElement("div");
       tag.className = "ssp-bm__tag";
       tag.textContent = `${BOARDS[rule].def.spaces.length} SPACES`;

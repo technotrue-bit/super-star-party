@@ -16,6 +16,7 @@
  * Zero gameplay RNG draws (all UI shuffles use Math.random()).
  */
 import * as THREE from "three";
+import { warmShaders } from "../render/warmShaders";
 import { world } from "../main";
 import { palette, hex } from "@ssp/shared/palette";
 import { startMatch } from "../core/game";
@@ -63,6 +64,24 @@ const SWAP_SETTLE_SEC = 0.2;
 /** How long the fit plays the swap cheer (it hands back to idle at 0.82 s) and its step. */
 const CHEER_FIT_SEC = 0.9;
 const CHEER_FIT_STEP = 1 / 60;
+/** Wait this long after the screen opens before building the other heroes in idle moments. */
+/** Timing mark for the menu smoothness probe (no-op where unsupported). */
+function selectMark(name: string, start: number): void {
+  try {
+    performance.measure(name, { start, end: performance.now() });
+  } catch {
+    /* older browsers */
+  }
+}
+
+const HERO_BUILD_DELAY_MS = 600;
+/** Each hero's fitted rest box (holder space), kept for the session: the cheer fit is the costly part of a build. */
+const restBoxCache = new Map<string, THREE.Box3>();
+
+function whenIdle(fn: () => void): void {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(fn, { timeout: 1000 });
+  else window.setTimeout(fn, 120);
+}
 /** Camera looks slightly down on the hero so the fairground archway & Ferris wheel shine behind them. */
 const CAM_ELEV = 0.14;
 
@@ -533,6 +552,10 @@ interface SelectScreenState {
   _renderRosterGrid: () => void;
   _renderCards: () => void;
   _triggerCheer: (idx: number) => void;
+  /** Builds hero `i` (once per visit) and returns it; undefined when the screen is not open. */
+  _ensureHero: (i: number) => Character | undefined;
+  /** Builds the heroes not on show, one per idle moment. */
+  _buildRestLater: () => void;
   _fitCamera: () => void;
   _bounds: () => SelectBounds | null;
   _doSelect: (idx: number) => void;
@@ -552,6 +575,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
   id: "select",
 
   enter() {
+    const tEnter = performance.now();
     injectSelectStyles();
     ui.clearScreen();
     this._active = true;
@@ -579,7 +603,9 @@ const characterSelectImpl: SelectScreenState & Screen = {
     }
 
     // Rich 3D Starlight Pavilion stage behind the character.
+    const tStage = performance.now();
     const stage3d = createCharacterSelectStage(surfaceState.lightingMood, world.renderer);
+    selectMark("ssp:sel-stage", tStage);
     world.scene?.add(stage3d.group);
     this._stage3d = stage3d;
 
@@ -592,43 +618,17 @@ const characterSelectImpl: SelectScreenState & Screen = {
       }
     });
 
-    // Load all heroes up-front so every swap is instant; only the active hero is shown.
-    roster.forEach((charKind) => {
-      const ch = createCharacter(charKind.key);
-      ch.setFacing(0);
-      ch.anim.idle();
-      ch.group.position.set(0, 0, 0);
-      ch.group.updateWorldMatrix(true, true);
-      const raw = new THREE.Box3().setFromObject(ch.group);
-      const holder = new THREE.Group();
-      holder.add(ch.group);
-      holder.position.y = -raw.min.y;
-      holder.visible = false;
-      world.scene?.add(holder);
-      holder.updateWorldMatrix(true, true);
-      const rest = new THREE.Box3().setFromObject(holder);
-      const size = rest.getSize(new THREE.Vector3());
-      // The swap cheer hops and stretches the hero. Play it once off screen and fit the shot
-      // to its whole reach, so the hero stays inside the slot while it cheers.
-      ch.anim.cheer();
-      for (let t = 0; t < CHEER_FIT_SEC; t += CHEER_FIT_STEP) {
-        ch.update(CHEER_FIT_STEP);
-        holder.updateWorldMatrix(true, true);
-        rest.union(new THREE.Box3().setFromObject(holder));
-      }
-      ch.anim.idle();
-      ch.update(SWAP_SETTLE_SEC);
-      const pad = Math.max(size.x, size.z) * 0.14;
-      rest.min.x -= pad;
-      rest.max.x += pad;
-      rest.min.z -= pad;
-      rest.max.z += pad;
-      rest.max.y += size.y * 0.08;
-      if (isFloater(charKind.key)) rest.max.y += floatHeight(charKind.key) + 0.08;
-      this._chars!.push(ch);
-      this._holders!.push(holder);
-      this._restBox!.push(rest);
-    });
+    // The shown hero is built now (the wipe still covers the screen); the rest
+    // are built one at a time in idle moments once the screen is open, so the
+    // reveal stays smooth and a swap is still instant. A swap to a hero that is
+    // not built yet builds it on the spot.
+    this._chars = new Array(roster.length);
+    this._holders = new Array(roster.length);
+    this._restBox = new Array(roster.length);
+    const tHero = performance.now();
+    this._ensureHero(this._selected ?? 0);
+    selectMark("ssp:sel-first-hero", tHero);
+    this._buildRestLater();
 
     // ---- DOM overlay ----
     const stage = document.createElement("div");
@@ -907,6 +907,87 @@ const characterSelectImpl: SelectScreenState & Screen = {
     requestAnimationFrame(() => this._fitCamera());
 
     setSelectBoundsReader(() => this._bounds());
+    selectMark("ssp:sel-enter", tEnter);
+  },
+
+  _ensureHero(i: number) {
+    const chars = this._chars;
+    const holders = this._holders;
+    const boxes = this._restBox;
+    if (!this._active || !chars || !holders || !boxes) return undefined;
+    const have = chars[i];
+    if (have) return have;
+    const tBuild = performance.now();
+    const charKind = roster[i];
+    if (!charKind) return undefined;
+    const ch = createCharacter(charKind.key);
+    ch.setFacing(0);
+    ch.anim.idle();
+    ch.group.position.set(0, 0, 0);
+    ch.group.updateWorldMatrix(true, true);
+    const raw = new THREE.Box3().setFromObject(ch.group);
+    const holder = new THREE.Group();
+    holder.add(ch.group);
+    holder.position.y = -raw.min.y;
+    holder.visible = i === (this._selected ?? 0);
+    world.scene?.add(holder);
+    holder.updateWorldMatrix(true, true);
+    let rest: THREE.Box3;
+    const cached = restBoxCache.get(charKind.key);
+    if (cached) {
+      // The fit below depends only on the hero, so later visits reuse it.
+      rest = cached.clone();
+      ch.anim.idle();
+      ch.update(SWAP_SETTLE_SEC);
+    } else {
+      rest = new THREE.Box3().setFromObject(holder);
+      const size = rest.getSize(new THREE.Vector3());
+      // The swap cheer hops and stretches the hero. Play it once off screen and fit the shot
+      // to its whole reach, so the hero stays inside the slot while it cheers.
+      ch.anim.cheer();
+      for (let t = 0; t < CHEER_FIT_SEC; t += CHEER_FIT_STEP) {
+        ch.update(CHEER_FIT_STEP);
+        holder.updateWorldMatrix(true, true);
+        rest.union(new THREE.Box3().setFromObject(holder));
+      }
+      ch.anim.idle();
+      ch.update(SWAP_SETTLE_SEC);
+      const pad = Math.max(size.x, size.z) * 0.14;
+      rest.min.x -= pad;
+      rest.max.x += pad;
+      rest.min.z -= pad;
+      rest.max.z += pad;
+      rest.max.y += size.y * 0.08;
+      if (isFloater(charKind.key)) rest.max.y += floatHeight(charKind.key) + 0.08;
+      restBoxCache.set(charKind.key, rest.clone());
+    }
+    chars[i] = ch;
+    holders[i] = holder;
+    boxes[i] = rest;
+    try {
+      performance.measure("ssp:hero-build", { start: tBuild, end: performance.now() });
+    } catch {
+      /* older browsers */
+    }
+    return ch;
+  },
+
+  _buildRestLater() {
+    const chars = this._chars;
+    const run = (): void => {
+      // Stop once this visit has ended (exit clears the arrays).
+      if (!this._active || this._chars !== chars) return;
+      const next = roster.findIndex((_, i) => !chars?.[i]);
+      if (next < 0) return;
+      this._ensureHero(next);
+      // Compile the new hero's materials now, off screen, so its first swap does not stutter.
+      const holder = this._holders?.[next];
+      if (holder && world.renderer && world.camera && world.scene) {
+        void warmShaders(world.renderer, holder, world.camera, world.scene);
+      }
+      whenIdle(run);
+    };
+    window.setTimeout(() => whenIdle(run), HERO_BUILD_DELAY_MS);
   },
 
   _triggerCheer(idx: number) {
@@ -914,7 +995,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
       window.clearTimeout(this._cheerTimer);
       this._cheerTimer = null;
     }
-    const ch = this._chars?.[idx];
+    const ch = this._ensureHero(idx);
     if (!ch) return;
     ch.anim.cheer();
     this._settleT = -1;
@@ -1285,6 +1366,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     // A rival who becomes the hero trades places with the old hero.
     this._rivals = reconcileRivals(this._rivals ?? [], wrapped, prev, RIVALS, SLOT_COUNT);
     this._selected = wrapped;
+    this._ensureHero(wrapped);
     this._popT = 0;
     this._spinTarget = 0;
     this._spinAngle = 0;
@@ -1356,8 +1438,9 @@ const characterSelectImpl: SelectScreenState & Screen = {
       this._onKeyDown = undefined;
     }
 
-    for (const h of this._holders ?? []) world.scene?.remove(h);
-    for (const ch of this._chars ?? []) ch.dispose();
+    // Heroes not built yet are holes in these arrays: forEach skips them.
+    this._holders?.forEach((h) => world.scene?.remove(h));
+    this._chars?.forEach((ch) => ch.dispose());
     this._holders = undefined;
     this._chars = undefined;
     this._restBox = undefined;
@@ -1410,7 +1493,8 @@ const characterSelectImpl: SelectScreenState & Screen = {
   },
 
   update(dt: number) {
-    for (const ch of this._chars ?? []) ch.update(dt);
+    // Only the hero on show moves; hidden heroes wait (each swap plays a fresh cheer).
+    this._chars?.[this._selected ?? 0]?.update(dt);
     this._stage3d?.update(dt);
 
     // Smooth sway, interactive spin damping & joyful pop-in on selection

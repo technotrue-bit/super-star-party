@@ -22,13 +22,13 @@ import { subscribeGraphics, surfaceState, tickSharedSurfaceTime } from "./render
 import { applyStageLighting, bindWorldLighting } from "./render/lightingDirector";
 import { applyTextureFilteringState, setRendererMaxAnisotropy } from "./render/pbrTextures";
 import { ensureStudioEnvironment } from "./render/stylizedPbr";
-import { warmPortraits } from "@ssp/shared/characters/portrait";
 import { gameFeel } from "./game/gameFeel";
 import { frameGameDt } from "./core/frameDt";
 import { spatialAudio } from "./audio/spatialAudio";
 import { applySceneLodAndCulling, perfEngine } from "./render/performanceEngine";
 import { qualityMonitor } from "./core/productionStudio";
 import { applyA11yDom } from "./ui/accessibilityAndLocale";
+import { preloadHeroPortraits } from "./ui/avatar";
 
 import "./analytics";
 import { markGameReady } from "./ready";
@@ -49,6 +49,62 @@ function dismissBootSplash(): void {
   splash.dataset.dismissed = "1";
   splash.classList.add("is-hidden");
   window.setTimeout(() => splash.remove(), 260);
+}
+
+/**
+ * Screens a player is likely to open next from each screen. Their chunks load
+ * in idle time after the screen opens (see prefetchNextScreens).
+ */
+const NEXT_SCREENS: Readonly<Record<string, readonly string[]>> = {
+  title: ["mode", "friends"],
+  mode: ["select", "toybox", "club"],
+  select: ["boards", "minigames"],
+  boards: ["lineup", "board"],
+  lineup: ["board"],
+  friends: ["board"],
+  minigames: ["mgready", "minigame"],
+  mgready: ["minigame"],
+  board: ["minigame", "finale"],
+  minigame: ["board", "minigames"],
+  finale: ["board", "club"],
+};
+
+function whenIdle(fn: () => void, timeout: number): void {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(fn, { timeout });
+  else window.setTimeout(fn, Math.min(timeout, 600));
+}
+
+/** Prefetch the likely next screens of `id`, one at a time, after the screen has settled. */
+function prefetchNextScreens(id: string): void {
+  const next = NEXT_SCREENS[id];
+  if (!next?.length) return;
+  window.setTimeout(() => {
+    let i = 0;
+    const step = (): void => {
+      if (i >= next.length || screens.current !== id) return;
+      const target = next[i++];
+      void screens.prefetch(target).then(() => whenIdle(step, 1500));
+    };
+    whenIdle(step, 1500);
+  }, 700);
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/**
+ * Under the closed wipe: let the main loop draw the new screen twice before
+ * the wipe opens, so its shaders compile and its textures upload while the
+ * screen is covered, not as it is revealed. Only the first draw of what is on
+ * screen is warmed (compiling the whole scene, hidden parts too, cost more
+ * than it saved). Skipped when frames are not drawn (?draw=0 probes) and under
+ * an opaque menu, where nothing is drawn.
+ */
+async function warmUnderCover(): Promise<void> {
+  if (!world.drawFrames || screens.currentCoversCanvas) return;
+  await nextFrame();
+  await nextFrame();
 }
 
 function boot(): void {
@@ -145,6 +201,10 @@ function boot(): void {
   }
   screens.setDeferredLoader(() => Promise.all(screenEntries.map(([id]) => screens.prefetch(id))));
 
+  // A screen that has just entered under the closed wipe: compile its shaders
+  // and draw it once before the wipe opens, so the reveal does not stutter.
+  screens.setCoverWarmup(() => warmUnderCover());
+
   installProgressionListener();
   const enterBootScreen = () => {
     // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
@@ -214,17 +274,30 @@ function boot(): void {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         markGameReady("super-star-party");
-        // Defer GPU-heavy PMREM IBL generation, hero portrait ReadPixels warmup, and next-menu prefetch
+        // Defer GPU-heavy PMREM IBL generation and next-menu prefetch
         // until AFTER the first screen is interactive on screen!
         window.setTimeout(() => {
           void ensureStudioEnvironment(renderer, scene);
         }, 180);
-        warmPortraits(renderer, 1400);
-        if (to === "title") {
-          window.setTimeout(() => void screens.prefetch("mode"), 900);
-        }
+        window.setTimeout(preloadHeroPortraits, 600);
       }),
     );
+  });
+  // Load the screens a player is likely to open next while they look at this
+  // one, so a tap never waits on the network or on parsing a big chunk.
+  bus.on("screen:change", ({ to }) => {
+    prefetchNextScreens(to);
+    // Pick a Hero leads to the board menu: fetch and decode its board pictures
+    // now, so the menu opens with every picture already in place.
+    if (to === "select") {
+      window.setTimeout(() => {
+        whenIdle(() => {
+          void Promise.all([import("./board/registry"), import("./board/boardPictures")]).then(([reg, pics]) => {
+            for (const id of reg.boardIds()) void pics.loadBoardPicture(id);
+          });
+        }, 2000);
+      }, 900);
+    }
   });
 
   // Main loop with frame-pacing jitter smoother, tab-return spike guard & smooth DRS sync.
@@ -275,7 +348,9 @@ function boot(): void {
     frameCounter += 1;
     if ((frameCounter & 1) === 0) spatialAudio.syncListener(camera);
 
-    if (world.drawFrames) {
+    // An opaque menu page covers the canvas: drawing the scene under it only
+    // costs the phone frames (and battery) that the menu needs.
+    if (world.drawFrames && !screens.coversCanvas) {
       screens.render();
       renderPostFx(rawDt);
     } else {

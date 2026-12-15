@@ -129,6 +129,8 @@ function card(kind: "party" | "games" | "toybox" | "club", icon: string, name: s
 
 const modeImpl: ModeState & Screen = {
   id: "mode",
+  // An opaque page over the whole canvas: the 3D scene is not drawn under it.
+  coversCanvas: true,
 
   enter() {
     injectStyles();

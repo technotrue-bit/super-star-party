@@ -1,0 +1,66 @@
+name: board-pictures
+
+# Records the ready-made board pictures (tools/capture-board-pictures.mjs,
+# public/boards/) and hero face pictures (tools/capture-hero-portraits.mjs,
+# public/portraits/) from this branch and keeps them as an artifact. When a
+# board or hero has no picture yet (a new one), the job commits the missing
+# pictures to the pull request's branch. Pictures that already exist are
+# never replaced here; refresh them by running the tools on purpose.
+on:
+  pull_request:
+    paths:
+      - "src/board/**"
+      - "src/render/**"
+      - "packages/**"
+      - "tools/capture-board-pictures.mjs"
+      - "tools/capture-hero-portraits.mjs"
+      - "src/ui/avatar.ts"
+      - ".github/workflows/board-pictures.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - name: Note which boards and heroes have no picture yet
+        id: missing
+        run: |
+          ls public/boards/*.webp public/portraits/*.png 2>/dev/null | sort > "$RUNNER_TEMP/had.txt" || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.0"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start the game
+        run: |
+          RUNNER_TRACKING_ID="" nohup npm run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 < /dev/null &
+          disown
+      - name: Capture the board pictures
+        run: node tools/capture-board-pictures.mjs
+      - name: Capture the hero face pictures
+        run: node tools/capture-hero-portraits.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-pictures
+          path: |
+            public/boards/
+            public/portraits/
+      - name: Commit pictures for boards and heroes that had none
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          ls public/boards/*.webp public/portraits/*.png | sort > "$RUNNER_TEMP/now.txt"
+          new=$(comm -13 "$RUNNER_TEMP/had.txt" "$RUNNER_TEMP/now.txt")
+          git checkout -- $(cat "$RUNNER_TEMP/had.txt") 2>/dev/null || true
+          if [ -z "$new" ]; then echo "Every board and hero already had a picture."; exit 0; fi
+          echo "$new"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $new public/boards/README.txt public/portraits/README.txt
+          git commit -m "Add ready-made pictures for boards and heroes that had none"
+          git push

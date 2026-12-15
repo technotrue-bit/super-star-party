@@ -1,13 +1,14 @@
 /**
  * SUPER STAR PARTY — player avatar.
- * A cute 48px DOM avatar: colored circle with the hero's face (a portrait
- * rendered from the 3D model, characters/portrait.ts), subtle top-light
- * gradient, ink ring and a little shine. Without a portrait (an unknown kind,
- * or no WebGL) it shows the character's initial instead.
+ * A cute 48px DOM avatar: colored circle with the hero's face, subtle
+ * top-light gradient, ink ring and a little shine. The face is a ready-made
+ * picture in public/portraits/<key>.png, rendered from the real 3D model by
+ * tools/capture-hero-portraits.mjs (characters/portrait.ts), so a phone never
+ * stops to draw and read back a portrait while a menu opens. An unknown kind
+ * shows the character's initial instead.
  * kind -> character color map; unknown kinds fall back deterministically.
  */
 import { palette } from "@ssp/shared/palette";
-import { characterPortrait } from "@ssp/shared/characters/portrait";
 import { injectStyles } from "./styles";
 
 const KIND_COLORS: Record<string, string> = {
@@ -34,6 +35,24 @@ const FALLBACKS = [
   palette.berry,
 ];
 
+/** Where `key`'s ready-made face picture is served. */
+export function heroPortraitUrl(key: string): string {
+  return `${import.meta.env.BASE_URL}portraits/${key}.png`;
+}
+
+/**
+ * Fetch every hero's face picture ahead of time (idle, after the first
+ * screen), so an avatar shows its face the moment its menu opens.
+ */
+export function preloadHeroPortraits(): void {
+  if (typeof Image === "undefined") return;
+  for (const key of Object.keys(KIND_COLORS)) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = heroPortraitUrl(key);
+  }
+}
+
 function hashStr(s: string): number {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
@@ -55,7 +74,7 @@ export function playerAvatar(kind: string, color?: string): HTMLDivElement {
   const glow =
     `radial-gradient(circle at 32% 28%, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 45%), ` +
     `linear-gradient(180deg, ${c} 0%, ${c} 100%)`;
-  const face = KIND_COLORS[key] ? characterPortrait(key) : null;
+  const face = KIND_COLORS[key] ? heroPortraitUrl(key) : null;
   if (face) {
     // The hero's face on top of their color.
     el.classList.add("ssp-avatar--face");
