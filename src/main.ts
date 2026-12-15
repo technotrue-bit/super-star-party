@@ -285,7 +285,20 @@ function boot(): void {
   });
   // Load the screens a player is likely to open next while they look at this
   // one, so a tap never waits on the network or on parsing a big chunk.
-  bus.on("screen:change", ({ to }) => prefetchNextScreens(to));
+  bus.on("screen:change", ({ to }) => {
+    prefetchNextScreens(to);
+    // Pick a Hero leads to the board menu: fetch and decode its board pictures
+    // now, so the menu opens with every picture already in place.
+    if (to === "select") {
+      window.setTimeout(() => {
+        whenIdle(() => {
+          void Promise.all([import("./board/registry"), import("./board/boardPictures")]).then(([reg, pics]) => {
+            for (const id of reg.boardIds()) void pics.loadBoardPicture(id);
+          });
+        }, 2000);
+      }, 900);
+    }
+  });
 
   // Main loop with frame-pacing jitter smoother, tab-return spike guard & smooth DRS sync.
   let last = performance.now();
