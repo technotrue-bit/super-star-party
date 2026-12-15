@@ -3,7 +3,7 @@
  * here; the board loads after it.
  *
  * The four heroes stand in a row on a stage in front of a big marquee screen
- * that shows the board's overview picture (boardSnapshot.ts). PLAY! sends
+ * that shows the board's overview picture (boardPictures.ts). PLAY! sends
  * them, one after another, hopping into the screen: each shrinks into the
  * picture with a ripple and a flash. Once the last one is in, the camera
  * pushes into the screen and the board screen takes over.
@@ -24,7 +24,7 @@ import { setOnlineMatch } from "../net/mode";
 import { roster, MATCH_SEATS, characterColor } from "@ssp/shared/characters/roster";
 import { createCharacter, type Character } from "@ssp/shared/characters/characterFactory";
 import { BOARDS, activeBoardId } from "../board/registry";
-import { boardSnapshot } from "../board/boardSnapshot";
+import { loadBoardPicture, loadedBoardPicture } from "../board/boardPictures";
 import { readPersistedRules } from "../minigames/packRules";
 import { partySetup } from "../game/partySetup";
 import { readTurnsRule } from "../minigames/packRules";
@@ -38,7 +38,16 @@ import { applyStageLighting } from "../render/lightingDirector";
 const STYLE_ID = "ssp-lineup-styles";
 const FOV = 40;
 const CAM_ELEV = 0.17;
-/** Picture aspect (boardSnapshot is 16:10). */
+/** A board picture as a texture for the marquee screen. */
+function pictureTexture(img: HTMLImageElement): THREE.Texture {
+  const tex = new THREE.Texture(img);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Picture aspect (board pictures are 16:10). */
 const PIC_ASPECT = 1.6;
 /** Seconds between one hero's jump and the next. */
 const JUMP_STAGGER = 0.34;
@@ -166,17 +175,24 @@ const lineupImpl: LineupState & Screen = {
 
     this._startMatch();
 
-    // The picture first: the shot hides everything else in the scene while it renders.
+    // The board's ready-made picture (the board menu has usually loaded it
+    // already); if it is still on its way, the screen shows it on arrival.
     const boardId = activeBoardId();
-    const pic = boardSnapshot(boardId);
     this._existing = new Set(world.scene?.children ?? []);
-    if (pic) {
-      const tex = new THREE.CanvasTexture(pic);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      this._texture = tex;
-    }
+    const pic = loadedBoardPicture(boardId);
+    if (pic) this._texture = pictureTexture(pic);
     this._buildStage();
+    if (!pic) {
+      const display = this._display;
+      void loadBoardPicture(boardId).then((img) => {
+        if (!img || !display || this._display !== display || this._texture) return;
+        const tex = pictureTexture(img);
+        this._texture = tex;
+        display.map = tex;
+        display.color.set(0xffffff);
+        display.needsUpdate = true;
+      });
+    }
 
     // ---- DOM ----
     const root = document.createElement("div");

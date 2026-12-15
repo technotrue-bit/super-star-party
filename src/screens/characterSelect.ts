@@ -65,6 +65,15 @@ const SWAP_SETTLE_SEC = 0.2;
 const CHEER_FIT_SEC = 0.9;
 const CHEER_FIT_STEP = 1 / 60;
 /** Wait this long after the screen opens before building the other heroes in idle moments. */
+/** Timing mark for the menu smoothness probe (no-op where unsupported). */
+function selectMark(name: string, start: number): void {
+  try {
+    performance.measure(name, { start, end: performance.now() });
+  } catch {
+    /* older browsers */
+  }
+}
+
 const HERO_BUILD_DELAY_MS = 600;
 /** Each hero's fitted rest box (holder space), kept for the session: the cheer fit is the costly part of a build. */
 const restBoxCache = new Map<string, THREE.Box3>();
@@ -566,6 +575,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
   id: "select",
 
   enter() {
+    const tEnter = performance.now();
     injectSelectStyles();
     ui.clearScreen();
     this._active = true;
@@ -593,7 +603,9 @@ const characterSelectImpl: SelectScreenState & Screen = {
     }
 
     // Rich 3D Starlight Pavilion stage behind the character.
+    const tStage = performance.now();
     const stage3d = createCharacterSelectStage(surfaceState.lightingMood, world.renderer);
+    selectMark("ssp:sel-stage", tStage);
     world.scene?.add(stage3d.group);
     this._stage3d = stage3d;
 
@@ -613,7 +625,9 @@ const characterSelectImpl: SelectScreenState & Screen = {
     this._chars = new Array(roster.length);
     this._holders = new Array(roster.length);
     this._restBox = new Array(roster.length);
+    const tHero = performance.now();
     this._ensureHero(this._selected ?? 0);
+    selectMark("ssp:sel-first-hero", tHero);
     this._buildRestLater();
 
     // ---- DOM overlay ----
@@ -893,6 +907,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     requestAnimationFrame(() => this._fitCamera());
 
     setSelectBoundsReader(() => this._bounds());
+    selectMark("ssp:sel-enter", tEnter);
   },
 
   _ensureHero(i: number) {

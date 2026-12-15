@@ -1,0 +1,35 @@
+name: board-pictures
+
+# Records the board menu's ready-made board pictures from this branch and
+# keeps them as an artifact, so a change to how a board looks can bring fresh
+# pictures into public/boards/ (tools/capture-board-pictures.mjs).
+on:
+  pull_request:
+    paths:
+      - "src/board/**"
+      - "src/render/**"
+      - "packages/**"
+      - "tools/capture-board-pictures.mjs"
+      - ".github/workflows/board-pictures.yml"
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.0"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start the game
+        run: |
+          RUNNER_TRACKING_ID="" nohup npm run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 < /dev/null &
+          disown
+      - name: Capture the board pictures
+        run: node tools/capture-board-pictures.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-pictures
+          path: public/boards/
