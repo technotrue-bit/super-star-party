@@ -1,0 +1,99 @@
+name: menu smoothness
+
+# Measures how smooth the menus are on a phone-speed CPU, from the title to the
+# board, on this branch and on the branch it merges into, and prints both side
+# by side (tools/probe-menu-smoothness.mjs). It reports; it does not gate.
+
+on:
+  pull_request:
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build this branch
+        run: npx vite build --outDir "$RUNNER_TEMP/dist-head" --emptyOutDir
+
+      - name: Build the base branch
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
+          cd "$RUNNER_TEMP/base"
+          npm ci
+          npx vite build --outDir "$RUNNER_TEMP/dist-base" --emptyOutDir
+
+      - name: Serve both builds
+        run: |
+          RUNNER_TRACKING_ID="" nohup npx vite preview --outDir "$RUNNER_TEMP/dist-head" --host 127.0.0.1 --port 5181 --strictPort > "$RUNNER_TEMP/head.log" 2>&1 < /dev/null &
+          RUNNER_TRACKING_ID="" nohup npx vite preview --outDir "$RUNNER_TEMP/dist-base" --host 127.0.0.1 --port 5182 --strictPort > "$RUNNER_TEMP/base.log" 2>&1 < /dev/null &
+          disown -a
+          for port in 5181 5182; do
+            ok=0
+            for _ in $(seq 1 60); do
+              if curl -fsS -o /dev/null "http://127.0.0.1:$port/"; then ok=1; break; fi
+              sleep 1
+            done
+            if [ "$ok" != 1 ]; then
+              echo "Nothing listened on $port."
+              cat "$RUNNER_TEMP/head.log" "$RUNNER_TEMP/base.log"
+              exit 1
+            fi
+          done
+
+      - name: Measure (not drawing frames, game work only)
+        run: |
+          status=0
+          SSP_URL=http://127.0.0.1:5182 SSP_LABEL=base SSP_DRAW=0 SSP_JSON="$RUNNER_TEMP/base-nodraw.json" node tools/probe-menu-smoothness.mjs || status=1
+          SSP_URL=http://127.0.0.1:5181 SSP_LABEL=this-branch SSP_DRAW=0 SSP_JSON="$RUNNER_TEMP/head-nodraw.json" node tools/probe-menu-smoothness.mjs || status=1
+          exit $status
+
+      - name: Measure (drawing frames, software graphics)
+        if: always()
+        run: |
+          status=0
+          SSP_URL=http://127.0.0.1:5182 SSP_LABEL=base SSP_JSON="$RUNNER_TEMP/base-draw.json" node tools/probe-menu-smoothness.mjs || status=1
+          SSP_URL=http://127.0.0.1:5181 SSP_LABEL=this-branch SSP_JSON="$RUNNER_TEMP/head-draw.json" node tools/probe-menu-smoothness.mjs || status=1
+          exit $status
+
+      - name: Summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const dir = process.env.RUNNER_TEMP;
+            const read = (f) => { try { return JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8")); } catch { return null; } };
+            let md = "";
+            for (const mode of ["nodraw", "draw"]) {
+              const base = read(`base-${mode}.json`);
+              const head = read(`head-${mode}.json`);
+              if (!base && !head) continue;
+              md += `### ${mode === "draw" ? "Drawing frames (software graphics)" : "Game work only (frames not drawn)"}\n\n`;
+              md += "| step | wait ms (base → branch) | longest freeze ms | frozen ms | longest frame gap ms |\n|---|---|---|---|---|\n";
+              const rows = (head ?? base).rows;
+              rows.forEach((r, i) => {
+                const b = base?.rows?.[i] ?? {};
+                const h = head?.rows?.[i] ?? {};
+                const pair = (k) => `${b[k] ?? "-"} → ${h[k] ?? "-"}`;
+                md += `| ${r.step} | ${pair("wait")} | ${pair("worst")} | ${pair("frozen")} | ${pair("gap")} |\n`;
+              });
+              md += "\n";
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md || "No numbers.\n");
+            console.log(md);
+          '
