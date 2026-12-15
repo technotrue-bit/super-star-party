@@ -22,13 +22,13 @@ import { subscribeGraphics, surfaceState, tickSharedSurfaceTime } from "./render
 import { applyStageLighting, bindWorldLighting } from "./render/lightingDirector";
 import { applyTextureFilteringState, setRendererMaxAnisotropy } from "./render/pbrTextures";
 import { ensureStudioEnvironment } from "./render/stylizedPbr";
-import { warmPortraits } from "@ssp/shared/characters/portrait";
 import { gameFeel } from "./game/gameFeel";
 import { frameGameDt } from "./core/frameDt";
 import { spatialAudio } from "./audio/spatialAudio";
 import { applySceneLodAndCulling, perfEngine } from "./render/performanceEngine";
 import { qualityMonitor } from "./core/productionStudio";
 import { applyA11yDom } from "./ui/accessibilityAndLocale";
+import { preloadHeroPortraits } from "./ui/avatar";
 
 import "./analytics";
 import { markGameReady } from "./ready";
@@ -274,12 +274,12 @@ function boot(): void {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         markGameReady("super-star-party");
-        // Defer GPU-heavy PMREM IBL generation, hero portrait ReadPixels warmup, and next-menu prefetch
+        // Defer GPU-heavy PMREM IBL generation and next-menu prefetch
         // until AFTER the first screen is interactive on screen!
         window.setTimeout(() => {
           void ensureStudioEnvironment(renderer, scene);
         }, 180);
-        warmPortraits(renderer, 1400);
+        window.setTimeout(preloadHeroPortraits, 600);
       }),
     );
   });
