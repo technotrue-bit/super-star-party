@@ -1,8 +1,10 @@
 name: board-pictures
 
 # Records the board menu's ready-made board pictures from this branch and
-# keeps them as an artifact, so a change to how a board looks can bring fresh
-# pictures into public/boards/ (tools/capture-board-pictures.mjs).
+# keeps them as an artifact (tools/capture-board-pictures.mjs). When a board
+# has no picture yet in public/boards/ (a new board), the job commits the
+# missing pictures to the pull request's branch. Pictures that already exist
+# are never replaced here; refresh them by running the tool on purpose.
 on:
   pull_request:
     paths:
@@ -12,12 +14,22 @@ on:
       - "tools/capture-board-pictures.mjs"
       - ".github/workflows/board-pictures.yml"
 
+permissions:
+  contents: write
+
 jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - name: Note which boards have no picture yet
+        id: missing
+        run: |
+          ls public/boards/*.webp 2>/dev/null | sort > "$RUNNER_TEMP/had.txt" || true
+          echo "had=$(wc -l < "$RUNNER_TEMP/had.txt")" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: "20.19.0"
@@ -33,3 +45,16 @@ jobs:
         with:
           name: board-pictures
           path: public/boards/
+      - name: Commit pictures for boards that had none
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          ls public/boards/*.webp | sort > "$RUNNER_TEMP/now.txt"
+          new=$(comm -13 "$RUNNER_TEMP/had.txt" "$RUNNER_TEMP/now.txt")
+          git checkout -- $(cat "$RUNNER_TEMP/had.txt") 2>/dev/null || true
+          if [ -z "$new" ]; then echo "Every board already had a picture."; exit 0; fi
+          echo "$new"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $new public/boards/README.txt
+          git commit -m "Add board pictures for boards that had none"
+          git push
