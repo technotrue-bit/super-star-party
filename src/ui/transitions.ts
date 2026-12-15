@@ -149,8 +149,12 @@ function injectTransitionStyles(): void {
 export interface PlayWipeOptions {
   /** Force a specific wipe; defaults to the next in the fixed rotation. */
   kind?: WipeKind;
-  /** Called when the screen is fully covered — swap screens here. */
-  onCover: () => void;
+  /**
+   * Called when the screen is fully covered — swap screens here. When it
+   * returns a promise, the wipe stays closed until it settles (at most
+   * COVER_HOLD_MAX_MS), so warm-up work for the new screen happens out of sight.
+   */
+  onCover: () => void | Promise<unknown>;
   /** Called when the overlay is removed and input is fully restored. */
   onDone?: () => void;
 }
@@ -158,6 +162,8 @@ export interface PlayWipeOptions {
 const PHASE_MS = 220;
 const PHASE_BUFFER = 40; // small buffer so the visual covers fully before swap
 const SAFETY_MULTIPLIER = 4; // hard cleanup if something stalls
+/** Longest the wipe stays closed for the new screen's warm-up before it opens anyway. */
+export const COVER_HOLD_MAX_MS = 900;
 
 /**
  * Play a full-screen MP7-style wipe. Mounts an overlay, sweeps it in,
@@ -195,23 +201,47 @@ export function playWipe(opts: PlayWipeOptions): void {
     }
   };
   // Hard safety: if anything stalls, guarantee cleanup.
-  const safetyTimer = window.setTimeout(cleanup, (PHASE_MS + PHASE_BUFFER) * SAFETY_MULTIPLIER);
+  let safetyTimer = window.setTimeout(cleanup, (PHASE_MS + PHASE_BUFFER) * SAFETY_MULTIPLIER);
 
   // Phase 1 — cover.
   overlay.classList.add("ssp-wipe--covering");
 
-  window.setTimeout(() => {
-    try {
-      opts.onCover();
-    } catch (err) {
-      console.warn("[wipe] onCover threw — cleaning up", err);
-    }
-
+  const uncover = (): void => {
+    if (cleanedUp) return;
     // Phase 2 — uncover.
     overlay.classList.remove("ssp-wipe--covering");
 
     window.setTimeout(() => {
       cleanup();
     }, PHASE_MS + PHASE_BUFFER);
+  };
+
+  window.setTimeout(() => {
+    let hold: void | Promise<unknown> = undefined;
+    try {
+      hold = opts.onCover();
+    } catch (err) {
+      console.warn("[wipe] onCover threw — cleaning up", err);
+    }
+    if (!hold || typeof (hold as Promise<unknown>).then !== "function") {
+      uncover();
+      return;
+    }
+    // Keep the curtain closed while the new screen warms up (shader compile,
+    // first frame), then open it. The safety timer moves out to cover the hold.
+    window.clearTimeout(safetyTimer);
+    safetyTimer = window.setTimeout(cleanup, COVER_HOLD_MAX_MS + (PHASE_MS + PHASE_BUFFER) * SAFETY_MULTIPLIER);
+    let opened = false;
+    const open = (): void => {
+      if (opened) return;
+      opened = true;
+      window.clearTimeout(holdTimer);
+      uncover();
+    };
+    const holdTimer = window.setTimeout(open, COVER_HOLD_MAX_MS);
+    (hold as Promise<unknown>).then(open, (err: unknown) => {
+      console.warn("[wipe] cover warm-up failed", err);
+      open();
+    });
   }, PHASE_MS + PHASE_BUFFER);
 }

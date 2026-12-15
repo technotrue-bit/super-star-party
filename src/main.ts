@@ -51,6 +51,64 @@ function dismissBootSplash(): void {
   window.setTimeout(() => splash.remove(), 260);
 }
 
+/**
+ * Screens a player is likely to open next from each screen. Their chunks load
+ * in idle time after the screen opens (see prefetchNextScreens).
+ */
+const NEXT_SCREENS: Readonly<Record<string, readonly string[]>> = {
+  title: ["mode", "friends"],
+  mode: ["select", "toybox", "club"],
+  select: ["boards", "minigames"],
+  boards: ["lineup", "board"],
+  lineup: ["board"],
+  friends: ["board"],
+  minigames: ["mgready", "minigame"],
+  mgready: ["minigame"],
+  board: ["minigame", "finale"],
+  minigame: ["board", "minigames"],
+  finale: ["board", "club"],
+};
+
+function whenIdle(fn: () => void, timeout: number): void {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(fn, { timeout });
+  else window.setTimeout(fn, Math.min(timeout, 600));
+}
+
+/** Prefetch the likely next screens of `id`, one at a time, after the screen has settled. */
+function prefetchNextScreens(id: string): void {
+  const next = NEXT_SCREENS[id];
+  if (!next?.length) return;
+  window.setTimeout(() => {
+    let i = 0;
+    const step = (): void => {
+      if (i >= next.length || screens.current !== id) return;
+      const target = next[i++];
+      void screens.prefetch(target).then(() => whenIdle(step, 1500));
+    };
+    whenIdle(step, 1500);
+  }, 700);
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/**
+ * Under the closed wipe: compile every material the new screen added (in
+ * parallel where the browser can), then let the main loop draw it twice so
+ * textures are uploaded too. Skipped when frames are not drawn (?draw=0 probes).
+ */
+async function warmUnderCover(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+  if (!world.drawFrames || screens.currentCoversCanvas) return;
+  try {
+    await renderer.compileAsync(scene, camera);
+  } catch (err) {
+    console.warn("[SSP] shader warm-up skipped:", err);
+  }
+  await nextFrame();
+  await nextFrame();
+}
+
 function boot(): void {
   installScreenLock();
   const container = document.getElementById("app")!;
@@ -145,6 +203,10 @@ function boot(): void {
   }
   screens.setDeferredLoader(() => Promise.all(screenEntries.map(([id]) => screens.prefetch(id))));
 
+  // A screen that has just entered under the closed wipe: compile its shaders
+  // and draw it once before the wipe opens, so the reveal does not stutter.
+  screens.setCoverWarmup(() => warmUnderCover(renderer, scene, camera));
+
   installProgressionListener();
   const enterBootScreen = () => {
     // A debug hook (__SSP__.goto / openMinigame, from a test) can navigate before
@@ -220,12 +282,12 @@ function boot(): void {
           void ensureStudioEnvironment(renderer, scene);
         }, 180);
         warmPortraits(renderer, 1400);
-        if (to === "title") {
-          window.setTimeout(() => void screens.prefetch("mode"), 900);
-        }
       }),
     );
   });
+  // Load the screens a player is likely to open next while they look at this
+  // one, so a tap never waits on the network or on parsing a big chunk.
+  bus.on("screen:change", ({ to }) => prefetchNextScreens(to));
 
   // Main loop with frame-pacing jitter smoother, tab-return spike guard & smooth DRS sync.
   let last = performance.now();
@@ -275,7 +337,9 @@ function boot(): void {
     frameCounter += 1;
     if ((frameCounter & 1) === 0) spatialAudio.syncListener(camera);
 
-    if (world.drawFrames) {
+    // An opaque menu page covers the canvas: drawing the scene under it only
+    // costs the phone frames (and battery) that the menu needs.
+    if (world.drawFrames && !screens.coversCanvas) {
       screens.render();
       renderPostFx(rawDt);
     } else {

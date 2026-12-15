@@ -488,7 +488,8 @@ function tweenHudCoinsStep(): void {
         let settle = 15; // ≈250 ms at 60 fps
         const go = (): void => {
           settle--;
-          if (settle > 0) {
+          // The wipe can stay closed a little longer while the board warms up.
+          if (settle > 0 || screens.isWiping) {
             requestAnimationFrame(go);
           } else {
             startCoinTween(coinEl, _hudCoinFrom, _hudCoinTo);

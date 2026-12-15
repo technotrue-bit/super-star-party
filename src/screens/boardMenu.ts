@@ -12,7 +12,7 @@ import { palette } from "@ssp/shared/palette";
 import { ui } from "../ui/kit";
 import { audio } from "../audio/audioEngine";
 import { BOARDS, boardIds, type BoardId, type BoardRule } from "../board/registry";
-import { boardSnapshot, hasBoardSnapshot } from "../board/boardSnapshot";
+import { boardSnapshot, hasBoardSnapshot, prepareBoardSnapshot } from "../board/boardSnapshot";
 import { readPersistedRules, setBoardRule } from "../minigames/packRules";
 import { boardRuleBlurb, boardRuleLabel, mountTurnsStepper } from "../ui/boardPicker";
 import { screens, type Screen } from "./screenManager";
@@ -89,15 +89,23 @@ interface BoardMenuState {
   _sel?: number;
   _timers?: number[];
   _onKey?: (e: KeyboardEvent) => void;
-  _paint(pop: boolean): void;
+  _paint(pop: boolean, draw?: boolean): void;
+  /** Last time the player touched or keyed the menu (performance.now()). */
+  _lastInput?: number;
   _step(dir: number): void;
   _choose(i: number): void;
   _next(): void;
   _back(): void;
 }
 
-function snapshotEl(id: BoardId): HTMLElement | null {
-  const c = boardSnapshot(id);
+/** Board pictures start drawing this long after the menu opens. */
+const PICTURES_START_MS = 900;
+/** A picture is drawn only once the player has not touched the menu for this long. */
+const QUIET_MS = 700;
+
+/** A copy of the board's picture; with `draw` false, only one that is already made. */
+function snapshotEl(id: BoardId, draw = false): HTMLElement | null {
+  const c = draw || hasBoardSnapshot(id) ? boardSnapshot(id) : null;
   if (!c) return null;
   // A copy, so the cached canvas can sit in several places (the random wall).
   const pic = document.createElement("canvas");
@@ -112,6 +120,8 @@ function snapshotEl(id: BoardId): HTMLElement | null {
 
 const boardMenuImpl: BoardMenuState & Screen = {
   id: "boards",
+  // An opaque page over the whole canvas: the 3D scene is not drawn under it.
+  coversCanvas: true,
 
   enter() {
     injectStyles();
@@ -213,18 +223,35 @@ const boardMenuImpl: BoardMenuState & Screen = {
     this._buttons = [back, arrowL, arrowR, next];
 
     // The picture on show is drawn now (the wipe still covers the screen);
-    // the rest are drawn one at a time after it opens, so the arrows are instant.
-    this._paint(false);
+    // the rest are made one at a time after it opens (saved copies from an
+    // earlier visit load straight away), each only while the player is not
+    // touching the menu, so the arrows stay instant.
+    this._paint(false, true);
+    this._lastInput = 0;
+    const markInput = (): void => {
+      this._lastInput = performance.now();
+    };
+    root.addEventListener("pointerdown", markInput, { capture: true });
+    root.addEventListener("keydown", markInput, { capture: true });
     const ids = boardIds();
-    ids.forEach((id, i) => {
-      this._timers!.push(
-        window.setTimeout(() => {
-          if (!this._root || hasBoardSnapshot(id)) return;
-          boardSnapshot(id);
-          if (this._rules?.[this._sel ?? 0] === "random") this._paint(false);
-        }, 900 + i * 350)
-      );
-    });
+    const prepareNext = (): void => {
+      if (!this._root) return;
+      const id = ids.find((b) => !hasBoardSnapshot(b));
+      if (!id) return;
+      const quietFor = performance.now() - (this._lastInput ?? 0);
+      if (quietFor < QUIET_MS) {
+        this._timers?.push(window.setTimeout(prepareNext, QUIET_MS - quietFor + 50));
+        return;
+      }
+      void prepareBoardSnapshot(id).then((pic) => {
+        if (!this._root) return;
+        const shown = this._rules?.[this._sel ?? 0];
+        if (shown === "random" || shown === id) this._paint(false);
+        // A failed picture is not retried here: the frame keeps the board's name.
+        if (pic) this._timers?.push(window.setTimeout(prepareNext, 120));
+      });
+    };
+    this._timers!.push(window.setTimeout(prepareNext, PICTURES_START_MS));
 
     this._onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
@@ -244,7 +271,7 @@ const boardMenuImpl: BoardMenuState & Screen = {
     window.addEventListener("keydown", this._onKey);
   },
 
-  _paint(pop) {
+  _paint(pop, draw = false) {
     const frame = this._frame;
     const rules = this._rules;
     if (!frame || !rules) return;
@@ -264,9 +291,13 @@ const boardMenuImpl: BoardMenuState & Screen = {
       q.textContent = "?";
       frame.append(wall, q);
     } else {
-      const pic = snapshotEl(rule);
+      const pic = snapshotEl(rule, draw);
       if (pic) frame.appendChild(pic);
       else {
+        // Not made yet: show the name now and the picture once it is ready.
+        void prepareBoardSnapshot(rule).then((made) => {
+          if (made && this._root && this._rules?.[this._sel ?? 0] === rule) this._paint(false);
+        });
         const wait = document.createElement("div");
         wait.className = "ssp-bm__wait";
         wait.textContent = BOARDS[rule].name;

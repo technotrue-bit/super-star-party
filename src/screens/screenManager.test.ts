@@ -202,4 +202,35 @@ describe("screen manager", () => {
     expect(screens.current).toBe("fast");
     expect(slow.calls).toEqual([]);
   });
+  it("runs the cover warm-up for each screen entered under a wipe, not for the boot screen", () => {
+    const title = fakeScreen("title");
+    const select = fakeScreen("select");
+    screens.register(title.screen);
+    screens.register(select.screen);
+    const warmed: string[] = [];
+    screens.setCoverWarmup((id) => {
+      warmed.push(id);
+      return Promise.resolve();
+    });
+    screens.goto("title");
+    expect(warmed).toEqual([]);
+    screens.goto("select");
+    expect(warmed).toEqual(["select"]);
+  });
+
+  it("reports an opaque menu page so the scene under it is not drawn", () => {
+    const title = fakeScreen("title");
+    const menu = fakeScreen("mode");
+    menu.screen.coversCanvas = true;
+    screens.register(title.screen);
+    screens.register(menu.screen);
+    expect(screens.coversCanvas).toBe(false);
+    screens.goto("title");
+    expect(screens.coversCanvas).toBe(false);
+    screens.goto("mode");
+    expect(screens.coversCanvas).toBe(true);
+    expect(screens.currentCoversCanvas).toBe(true);
+    screens.goto("title");
+    expect(screens.coversCanvas).toBe(false);
+  });
 });

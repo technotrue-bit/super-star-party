@@ -14,7 +14,16 @@ export interface Screen {
   exit(): void;
   update(dt: number): void;
   render(): void;
+  /**
+   * True when the screen is an opaque page over the whole canvas (a plain
+   * menu). The 3D scene is not drawn under it, which keeps menus smooth on
+   * phones. Leave unset for any screen that shows the 3D scene.
+   */
+  coversCanvas?: boolean;
 }
+
+/** Work to do for a screen that has just entered under a closed wipe; the wipe opens when it settles. */
+export type CoverWarmup = (id: string) => Promise<unknown> | void;
 
 class ScreenManager {
   private registry = new Map<string, Screen>();
@@ -39,6 +48,9 @@ class ScreenManager {
   private _deferredLoader: (() => Promise<unknown>) | null = null;
   private _deferredRun: Promise<unknown> | null = null;
   private _deferredSettled = false;
+
+  /** Warm-up run under the closed wipe after a screen enters (see setCoverWarmup). */
+  private _coverWarmup: CoverWarmup | null = null;
 
   /** Per-screen on-demand lazy loaders keyed by screen id. */
   private _lazyLoaders = new Map<string, () => Promise<unknown>>();
@@ -84,6 +96,15 @@ class ScreenManager {
       });
     }
     return this._deferredRun;
+  }
+
+  /**
+   * Work to run right after a screen enters while the wipe still covers it
+   * (main.ts compiles the new scene's shaders and draws a frame). The wipe
+   * opens once the returned promise settles, or after a short cap.
+   */
+  setCoverWarmup(fn: CoverWarmup | null): void {
+    this._coverWarmup = fn;
   }
 
   register(screen: Screen): void {
@@ -194,6 +215,7 @@ class ScreenManager {
         self._current = incoming;
         incoming.enter();
         bus.emit("screen:change", { from: fromId, to: id });
+        return self._coverWarmup?.(id);
       },
       onDone() {
         self._wiping = false;
@@ -222,6 +244,16 @@ class ScreenManager {
     return peekWipeKind();
   }
 
+  /** True when the screen on show is an opaque menu over the whole canvas and no wipe is running. */
+  get coversCanvas(): boolean {
+    return !this._wiping && this.currentCoversCanvas;
+  }
+
+  /** True when the screen on show (or just entered under a wipe) is an opaque menu page. */
+  get currentCoversCanvas(): boolean {
+    return this._phase !== "booting" && this._current?.coversCanvas === true;
+  }
+
   /** True while a wipe is actively covering/uncovering. */
   get isWiping(): boolean {
     return this._wiping;
@@ -238,6 +270,7 @@ class ScreenManager {
     this._awaiting = null;
     this._bootFallback = null;
     this._deferredLoader = null;
+    this._coverWarmup = null;
     this._deferredRun = null;
     this._deferredSettled = false;
     this._lazyLoaders.clear();
