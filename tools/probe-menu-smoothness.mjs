@@ -33,6 +33,7 @@ const ctx = await browser.newContext({
 });
 const page = await ctx.newPage();
 const errors = [];
+let markTotals = {};
 page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
 
 // Long tasks and frame gaps, recorded from the first script on.
@@ -134,6 +135,22 @@ try {
   );
   console.log(`  ${"whole path".padEnd(28)} worst ${String(total.worst).padStart(5)}  frozen ${String(total.frozen).padStart(6)}`);
   rows.push({ step: "whole path", wait: null, worst: total.worst, frozen: total.frozen, gap: null });
+  // What the game's own timing marks say the expensive parts cost.
+  const marks = await page.evaluate(() => {
+    const out = {};
+    for (const m of performance.getEntriesByType("measure")) {
+      if (!m.name.startsWith("ssp:")) continue;
+      const k = (out[m.name] ??= { count: 0, total: 0, max: 0 });
+      k.count += 1;
+      k.total += m.duration;
+      k.max = Math.max(k.max, m.duration);
+    }
+    return out;
+  });
+  for (const [name, m] of Object.entries(marks)) {
+    console.log(`  ${name.padEnd(28)} x${m.count}  total ${Math.round(m.total)}  max ${Math.round(m.max)}`);
+  }
+  markTotals = marks;
   const st = await state();
   if (st.screen !== "board") {
     failed = true;
@@ -149,5 +166,5 @@ if (errors.length) {
   failed = true;
   console.log(`FAIL page errors: ${errors.join(" | ")}`);
 }
-if (process.env.SSP_JSON) fs.writeFileSync(process.env.SSP_JSON, JSON.stringify({ label: LABEL, cpu: CPU, draw: DRAW, rows }, null, 2));
+if (process.env.SSP_JSON) fs.writeFileSync(process.env.SSP_JSON, JSON.stringify({ label: LABEL, cpu: CPU, draw: DRAW, rows, marks: markTotals }, null, 2));
 process.exit(failed ? 1 : 0);

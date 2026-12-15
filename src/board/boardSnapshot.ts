@@ -137,8 +137,10 @@ function shoot(id: BoardId): THREE.WebGLRenderTarget | null {
   let board: ReturnType<typeof buildBoardScene> | null = null;
   let rt: THREE.WebGLRenderTarget | null = null;
   try {
+    const tBuild = performance.now();
     board = buildBoardScene(def);
     board.update(0);
+    const tShot = performance.now();
     const cam = new THREE.PerspectiveCamera(FOV, w / h, 0.1, 4000);
     const pose = titleOrbitPose(def, YAW_T, w / h, FOV);
     cam.position.copy(pose.pos);
@@ -151,6 +153,8 @@ function shoot(id: BoardId): THREE.WebGLRenderTarget | null {
     renderer.setRenderTarget(rt);
     renderer.clear();
     renderer.render(scene, cam);
+    mark("ssp:board-build", tBuild, tShot);
+    mark("ssp:board-shot", tShot, performance.now());
     return rt;
   } catch (e) {
     console.warn(`[SSP] board picture for ${id} failed:`, e);
@@ -160,6 +164,15 @@ function shoot(id: BoardId): THREE.WebGLRenderTarget | null {
     renderer.setRenderTarget(prevTarget);
     board?.dispose();
     for (const obj of hidden) obj.visible = true;
+  }
+}
+
+/** Timing marks for the menu smoothness probe (no-ops where unsupported). */
+function mark(name: string, start: number, end: number): void {
+  try {
+    performance.measure(name, { start, end });
+  } catch {
+    /* older browsers */
   }
 }
 

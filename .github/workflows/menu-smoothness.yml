@@ -93,6 +93,10 @@ jobs:
                 md += `| ${r.step} | ${pair("wait")} | ${pair("worst")} | ${pair("frozen")} | ${pair("gap")} |\n`;
               });
               md += "\n";
+              const marks = Object.entries(head?.marks ?? {});
+              if (marks.length) {
+                md += "Branch timing marks: " + marks.map(([n, m]) => `${n} x${m.count} total ${Math.round(m.total)} max ${Math.round(m.max)}`).join("; ") + "\n\n";
+              }
             }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md || "No numbers.\n");
             console.log(md);

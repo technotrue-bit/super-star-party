@@ -16,6 +16,7 @@
  * Zero gameplay RNG draws (all UI shuffles use Math.random()).
  */
 import * as THREE from "three";
+import { warmShaders } from "../render/warmShaders";
 import { world } from "../main";
 import { palette, hex } from "@ssp/shared/palette";
 import { startMatch } from "../core/game";
@@ -901,6 +902,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
     if (!this._active || !chars || !holders || !boxes) return undefined;
     const have = chars[i];
     if (have) return have;
+    const tBuild = performance.now();
     const charKind = roster[i];
     if (!charKind) return undefined;
     const ch = createCharacter(charKind.key);
@@ -947,6 +949,11 @@ const characterSelectImpl: SelectScreenState & Screen = {
     chars[i] = ch;
     holders[i] = holder;
     boxes[i] = rest;
+    try {
+      performance.measure("ssp:hero-build", { start: tBuild, end: performance.now() });
+    } catch {
+      /* older browsers */
+    }
     return ch;
   },
 
@@ -961,7 +968,7 @@ const characterSelectImpl: SelectScreenState & Screen = {
       // Compile the new hero's materials now, off screen, so its first swap does not stutter.
       const holder = this._holders?.[next];
       if (holder && world.renderer && world.camera && world.scene) {
-        void world.renderer.compileAsync(holder, world.camera, world.scene).catch(() => undefined);
+        void warmShaders(world.renderer, holder, world.camera, world.scene);
       }
       whenIdle(run);
     };

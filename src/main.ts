@@ -94,17 +94,15 @@ function nextFrame(): Promise<void> {
 }
 
 /**
- * Under the closed wipe: compile every material the new screen added (in
- * parallel where the browser can), then let the main loop draw it twice so
- * textures are uploaded too. Skipped when frames are not drawn (?draw=0 probes).
+ * Under the closed wipe: let the main loop draw the new screen twice before
+ * the wipe opens, so its shaders compile and its textures upload while the
+ * screen is covered, not as it is revealed. Only the first draw of what is on
+ * screen is warmed (compiling the whole scene, hidden parts too, cost more
+ * than it saved). Skipped when frames are not drawn (?draw=0 probes) and under
+ * an opaque menu, where nothing is drawn.
  */
-async function warmUnderCover(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<void> {
+async function warmUnderCover(): Promise<void> {
   if (!world.drawFrames || screens.currentCoversCanvas) return;
-  try {
-    await renderer.compileAsync(scene, camera);
-  } catch (err) {
-    console.warn("[SSP] shader warm-up skipped:", err);
-  }
   await nextFrame();
   await nextFrame();
 }
@@ -205,7 +203,7 @@ function boot(): void {
 
   // A screen that has just entered under the closed wipe: compile its shaders
   // and draw it once before the wipe opens, so the reveal does not stutter.
-  screens.setCoverWarmup(() => warmUnderCover(renderer, scene, camera));
+  screens.setCoverWarmup(() => warmUnderCover());
 
   installProgressionListener();
   const enterBootScreen = () => {
