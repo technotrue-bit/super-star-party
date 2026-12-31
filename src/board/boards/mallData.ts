@@ -83,9 +83,9 @@ const SHOP_ACCENTS = [
 ];
 
 const FLOOR1_ROOM_NAMES = [
-  "Pop Drop Sweets", "Fizzy Plushies", "Bubble Boutique", "Pixel Arcade",
+  "Gumball Grove", "Fizzy Plushies", "Bubble Boutique", "Pixel Arcade",
   "Vinyl Groove", "Sugar Swirl Bakery", "Gummy Bears & Co.", "Comic Corner",
-  "Lollipop Loft", "Robo Toy Box", "Neon Sneakers", "Pinball Palace",
+  "Lollipop Loft", "Robo Toy Box", "Sneaker Peak", "Pinball Palace",
   "Beat Drop Records", "Donut Dazzle", "Cuddle Cloud", "Storybook Nook",
   "Taffy Twist", "RC Speedway", "Starlight Shades", "Claw Craze",
   "Synth Station", "Cupcake Carousel", "Squishy Barn", "Puzzle Parlor",

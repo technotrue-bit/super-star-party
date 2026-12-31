@@ -4,24 +4,21 @@
  * Builds the 2-level shopping mall diorama:
  * - Floor 1 polished pastel terrazzo atrium & central open Food Court with
  *   tables, chairs, colorful umbrellas, and food counter stalls.
- * - 32 lively product-filled rooms on Floor 1 + 32 lively product-filled rooms
- *   on Floor 2 (64 rooms total), heavily instanced so all 64 rooms share just
- *   a handful of draw calls (shell walls, colorful awnings, display shelves,
- *   and bright product racks/goods!).
+ * - 32 open storefronts on Floor 1 + 32 on Floor 2 (64 rooms), merged into two
+ *   draw calls: coloured open shells with goods, and one named-sign atlas.
  * - Floor 2 Glass Balcony walkway ringing the open Food Court with transparent
  *   tinted glass railings (`depthWrite: false`) so players looking up from Floor 1
  *   can see Floor 2 lanes & balcony, and looking down from Floor 2 shows the Food Court.
  * - Animated Escalators (moving step treads), Glass Elevators (moving cabs
  *   programmable by the turn loop when a player rides!), and Grand Staircases.
  *
- * Presentation only — cosmetic seed (`fxMulberry32`), never touches match rng.
+ * Presentation only — shop jitter uses the cosmetic seed, never the match rng.
  */
 import * as THREE from "three";
 import { palette } from "@ssp/shared/palette";
 import type { BoardDef } from "../boardData";
 import type { BoardTextures } from "../boardTextures";
 import { toonMat, type Prop } from "../boardScenery";
-import { fxMulberry32 } from "../lively/fxRng";
 import {
   MALL_ELEVATORS,
   MALL_ESCALATORS,
@@ -29,6 +26,7 @@ import {
   MALL_FLOOR2_Y,
   MALL_ROOMS,
 } from "../boards/mallData";
+import { buildMallShops } from "./mallShops";
 
 export interface MallSceneHandle {
   root: THREE.Group;
@@ -74,7 +72,6 @@ function tileTexture(baseA: string, baseB: string, grout: string): THREE.CanvasT
 }
 
 export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHandle {
-  const fx = fxMulberry32(0xb0bb1e);
   const root = new THREE.Group();
   root.name = "mall:diorama";
   const props: Prop[] = [];
@@ -176,121 +173,11 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
   colMesh.instanceMatrix.needsUpdate = true;
   root.add(colMesh);
 
-  // ---- 3) 64 Lively Product-Filled Rooms (32 Floor 1 + 32 Floor 2, heavily instanced!) ----
-  const roomCount = MALL_ROOMS.length; // 64
+  // ---- 3) 64 open, named shops (merged shells + one sign atlas) ----
+  const shops = buildMallShops(kit, MALL_ROOMS);
+  root.add(shops.group);
+  textures.push(...shops.textures);
   const c = new THREE.Color();
-
-  // Room back/side shells (open front facing the walkway so products inside are visible!)
-  const shellGeo = new THREE.BoxGeometry(1, 1, 1);
-  const roomBodies = new THREE.InstancedMesh(shellGeo, toonMat(kit, palette.white), roomCount);
-  roomBodies.name = "mall:rooms-shell";
-  roomBodies.receiveShadow = true;
-
-  // Colorful striped awnings over every storefront
-  const awningGeo = new THREE.BoxGeometry(1.04, 0.32, 0.65);
-  const roomAwnings = new THREE.InstancedMesh(awningGeo, toonMat(kit, palette.white), roomCount);
-  roomAwnings.name = "mall:rooms-awnings";
-
-  // Glowing storefront signboards
-  const signGeo = new THREE.BoxGeometry(0.74, 0.36, 0.14);
-  const roomSigns = new THREE.InstancedMesh(signGeo, new THREE.MeshBasicMaterial({ color: palette.white }), roomCount);
-  roomSigns.name = "mall:rooms-signs";
-
-  // Interior display counters / shelves (2 per room = 128 instanced shelves)
-  const shelfGeo = new THREE.BoxGeometry(0.45, 0.55, 0.35);
-  const roomShelves = new THREE.InstancedMesh(shelfGeo, toonMat(kit, palette.cream), roomCount * 2);
-  roomShelves.name = "mall:rooms-shelves";
-
-  // Colorful lively products sitting on shelves & display racks (5 per room = 320 instanced products!)
-  const prodGeo = new THREE.BoxGeometry(0.24, 0.26, 0.24);
-  const roomProducts = new THREE.InstancedMesh(prodGeo, toonMat(kit, palette.white), roomCount * 5);
-  roomProducts.name = "mall:rooms-products";
-
-  const productPalette = [
-    palette.candy,
-    palette.sun,
-    palette.bubble,
-    palette.mint,
-    palette.berry,
-    "#FF9E64",
-    "#70D6FF",
-    "#FF70A6",
-  ];
-
-  const wallTintF1 = "#FFF7FB";
-  const wallTintF2 = "#F7FAFF";
-
-  let shelfIdx = 0;
-  let prodIdx = 0;
-  const localPos = new THREE.Vector3();
-  const rotMat = new THREE.Matrix4();
-
-  MALL_ROOMS.forEach((rm, i) => {
-    const baseY = rm.floor === 1 ? MALL_FLOOR1_Y : MALL_FLOOR2_Y;
-    const h = rm.floor === 1 ? 2.65 : 2.85;
-
-    // Back wall + alcove body
-    dummy.position.set(rm.x, baseY + h / 2, rm.z);
-    dummy.rotation.set(0, rm.yaw, 0);
-    dummy.scale.set(rm.w * 0.92, h, rm.d * 0.62);
-    dummy.updateMatrix();
-    roomBodies.setMatrixAt(i, dummy.matrix);
-    roomBodies.setColorAt(i, c.set(rm.floor === 1 ? wallTintF1 : wallTintF2));
-
-    // Awning projecting slightly toward the walkway (+local Z after yaw)
-    rotMat.makeRotationY(rm.yaw);
-    localPos.set(0, h - 0.12, rm.d * 0.36).applyMatrix4(rotMat);
-    dummy.position.set(rm.x + localPos.x, baseY + localPos.y, rm.z + localPos.z);
-    dummy.rotation.set(0.22, rm.yaw, 0);
-    dummy.scale.set(rm.w * 0.94, 1, 1);
-    dummy.updateMatrix();
-    roomAwnings.setMatrixAt(i, dummy.matrix);
-    roomAwnings.setColorAt(i, c.set(rm.accent));
-
-    // Signboard above the awning
-    localPos.set(0, h + 0.18, rm.d * 0.32).applyMatrix4(rotMat);
-    dummy.position.set(rm.x + localPos.x, baseY + localPos.y, rm.z + localPos.z);
-    dummy.rotation.set(0, rm.yaw, 0);
-    dummy.scale.set(rm.w * 0.72, 1, 1);
-    dummy.updateMatrix();
-    roomSigns.setMatrixAt(i, dummy.matrix);
-    roomSigns.setColorAt(i, c.set(rm.accent).lerp(new THREE.Color("#FFFFFF"), 0.25));
-
-    // 2 display tables/shelves inside the storefront opening
-    for (const side of [-1, 1]) {
-      localPos.set(side * rm.w * 0.24, 0.32, rm.d * 0.42).applyMatrix4(rotMat);
-      dummy.position.set(rm.x + localPos.x, baseY + localPos.y, rm.z + localPos.z);
-      dummy.rotation.set(0, rm.yaw, 0);
-      dummy.scale.set(rm.w * 0.34, 1, 1);
-      dummy.updateMatrix();
-      roomShelves.setMatrixAt(shelfIdx++, dummy.matrix);
-    }
-
-    // 5 colorful products stacked across the shelves & racks
-    for (let p = 0; p < 5; p++) {
-      const lx = ((p - 2) / 2.2) * rm.w * 0.35;
-      const ly = 0.72 + (p % 2) * 0.22;
-      const lz = rm.d * 0.42 + (fx() - 0.5) * 0.12;
-      localPos.set(lx, ly, lz).applyMatrix4(rotMat);
-      dummy.position.set(rm.x + localPos.x, baseY + localPos.y, rm.z + localPos.z);
-      dummy.rotation.set(0, rm.yaw + (fx() - 0.5) * 0.4, 0);
-      const s = 0.85 + fx() * 0.5;
-      dummy.scale.set(s, s * (0.9 + (p % 3) * 0.25), s);
-      dummy.updateMatrix();
-      roomProducts.setMatrixAt(prodIdx, dummy.matrix);
-      roomProducts.setColorAt(
-        prodIdx,
-        c.set(productPalette[(i * 3 + p) % productPalette.length]),
-      );
-      prodIdx++;
-    }
-  });
-
-  for (const im of [roomBodies, roomAwnings, roomSigns, roomShelves, roomProducts]) {
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    root.add(im);
-  }
 
   // ---- 4) Central Floor 1 Food Court (scenery + play mixed together!) ----
   const fcGroup = new THREE.Group();
