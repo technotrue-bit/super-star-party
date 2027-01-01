@@ -8,7 +8,7 @@
  * layers). Once it has been through, a full draw has nothing left to wait for.
  */
 import * as THREE from "three";
-import type { Steps } from "../core/slices";
+import { type Steps, breath } from "../core/slices";
 
 /** Things drawn for the first time in one go, when they all share shaders already built. */
 const A_DRAW = 12;
@@ -36,10 +36,6 @@ export function lookKey(o: THREE.Object3D): string | null {
   ].join("|");
 }
 
-/**
- * A moment for the page, and for the graphics chip to get through what it was sent. (Not an animation frame: Safari
- * gives a game in someone else's page only 30 of those a second till it's touched.)
- */
 const moment = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
 /** The longest to wait for the shaders: one still missing by then is waited for when it's drawn. */
@@ -91,7 +87,9 @@ export function* firstLookSteps({ scene, draw, warm, over }: FirstLook): Steps<v
       for (const o of some) o.layers.mask = masks.get(o)!;
       draw();
       for (const o of some) o.layers.mask = 0;
-      yield moment(0);
+      // For the page, and for the graphics chip to get through what it was sent. (Not an animation frame: Safari gives a
+      // game in someone else's page only 30 of those a second till it's touched.)
+      yield breath();
     }
   } finally {
     for (const [o, mask] of masks) o.layers.mask = mask;

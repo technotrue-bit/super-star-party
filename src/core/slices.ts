@@ -34,9 +34,29 @@ interface Clock {
   seen(): boolean;
 }
 
+/** What the page's turns come by, kept for as long as the game runs. */
+let post: MessageChannel | undefined;
+const waiting: Array<() => void> = [];
+/**
+ * A turn by message, not by timer: on a simulated iPhone a timer of nothing in a game inside another site's page took
+ * about 20 ms to come back and a message about 3, which over a whole start came to more than the work itself.
+ */
+function pageTurn(): Promise<void> {
+  if (typeof MessageChannel === "undefined") return new Promise((ok) => setTimeout(ok, 0));
+  if (!post) {
+    post = new MessageChannel();
+    post.port1.onmessage = () => waiting.shift()?.();
+  }
+  const { port2 } = post;
+  return new Promise((ok) => {
+    waiting.push(ok);
+    port2.postMessage(null);
+  });
+}
+
 const page: Clock = {
   now: () => performance.now(),
-  turn: () => new Promise((ok) => setTimeout(ok, 0)),
+  turn: pageTurn,
   seen: () => typeof document === "undefined" || document.visibilityState !== "hidden",
 };
 
@@ -58,3 +78,6 @@ export async function inSlices<T>(steps: Steps<T>, ms = SLICE_MS, clock: Clock =
     }
   }
 }
+
+/** A turn for the page between two pieces of work that can't be split. */
+export const breath = (): Promise<void> => (page.seen() ? page.turn() : Promise.resolve());
