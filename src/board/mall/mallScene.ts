@@ -33,6 +33,7 @@ import {
   applyWorldPlane,
   collectBalconyGlass,
   createMallGlassMat,
+  createMallGlassSheen,
   mergeMallGlass,
 } from "./mallBalcony";
 
@@ -100,7 +101,9 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
   // Level 2: glass inner balcony over the Food Court, opaque outer deck, finished soffit.
   const f2Mat = toonMat(kit, "#FFFFFF", { map: f2Tex });
   addMallFloor2(root, kit, f2Mat);
-  const glassMat = createMallGlassMat();
+  const glassSheen = createMallGlassSheen();
+  textures.push(glassSheen);
+  const glassMat = createMallGlassMat(glassSheen);
   const glassGeos = collectBalconyGlass();
 
   // Support pillars at atrium corners (instanced, 8 columns)

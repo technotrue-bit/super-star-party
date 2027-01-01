@@ -22,21 +22,47 @@ export const MALL_DECK_HZ = 26.5;
 
 const SOFFIT = "#F7EDE4";
 const SOFFIT_BEAM = "#E8D4C4";
-const LIP = "#FF85B3";
+const LIP = "#FF70B8";
 const LIGHT = "#FFF4C2";
-const FRAME = "#F4FBFF";
+const FRAME = "#FFFFFF";
+const MULLION = "#FFF8FC";
+const MULLION_STEP = 3.85;
 
 const tmpColor = new THREE.Color();
 
-export function createMallGlassMat(): THREE.MeshPhongMaterial {
-  return new THREE.MeshPhongMaterial({
-    color: "#B5ECFF",
-    specular: "#FFFFFF",
-    emissive: "#3E88AA",
-    emissiveIntensity: 0.28,
+/** Soft sheen baked into the one glass material so it reads on phones without extra draws. */
+export function createMallGlassSheen(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 64, 64);
+  g.addColorStop(0, "#ffffff");
+  g.addColorStop(0.12, "#ffe6f4");
+  g.addColorStop(0.28, "#7af0ff");
+  g.addColorStop(0.55, "#5ce1e6");
+  g.addColorStop(0.78, "#ff9ec8");
+  g.addColorStop(1, "#6ee8ff");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.fillRect(0, 10, 64, 7);
+  ctx.fillRect(0, 40, 64, 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createMallGlassMat(map?: THREE.Texture): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color: "#7AF0FF",
+    map: map ?? null,
     transparent: true,
-    opacity: 0.32,
-    shininess: 120,
+    opacity: 0.44,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -219,26 +245,39 @@ export function addMallFloor2(root: THREE.Group, kit: BoardTextures, f2Mat: THRE
   soffit.box(0.22, 0.2, hz * 2, -ox, soffitY, 0, SOFFIT_BEAM);
   soffit.box(0.22, 0.2, hz * 2, ox, soffitY, 0, SOFFIT_BEAM);
 
-  // Atrium lip (visible glass edge) + a pale highlight cap.
+  // Atrium lip + bright cap so the glass edge reads at iPhone XS width.
   const lipY = MALL_FLOOR2_Y - 0.08;
-  soffit.box(hx * 2 + 0.2, 0.28, 0.16, 0, lipY, -hz, LIP);
-  soffit.box(hx * 2 + 0.2, 0.28, 0.16, 0, lipY, hz, LIP);
-  soffit.box(0.16, 0.28, 12.8, -hx, lipY, -8.1, LIP);
-  soffit.box(0.16, 0.28, 12.8, -hx, lipY, 8.1, LIP);
-  soffit.box(0.16, 0.28, 12.8, hx, lipY, -8.1, LIP);
-  soffit.box(0.16, 0.28, 12.8, hx, lipY, 8.1, LIP);
-  soffit.box(hx * 2, 0.04, 0.1, 0, MALL_FLOOR2_Y + 0.06, -hz, FRAME);
-  soffit.box(hx * 2, 0.04, 0.1, 0, MALL_FLOOR2_Y + 0.06, hz, FRAME);
+  soffit.box(hx * 2 + 0.35, 0.32, 0.3, 0, lipY, -hz, LIP);
+  soffit.box(hx * 2 + 0.35, 0.32, 0.3, 0, lipY, hz, LIP);
+  soffit.box(0.3, 0.32, 12.8, -hx, lipY, -8.1, LIP);
+  soffit.box(0.3, 0.32, 12.8, -hx, lipY, 8.1, LIP);
+  soffit.box(0.3, 0.32, 12.8, hx, lipY, -8.1, LIP);
+  soffit.box(0.3, 0.32, 12.8, hx, lipY, 8.1, LIP);
+  soffit.box(hx * 2, 0.07, 0.16, 0, MALL_FLOOR2_Y + 0.08, -hz, FRAME);
+  soffit.box(hx * 2, 0.07, 0.16, 0, MALL_FLOOR2_Y + 0.08, hz, FRAME);
+  soffit.box(0.16, 0.07, 12.8, -hx, MALL_FLOOR2_Y + 0.08, -8.1, FRAME);
+  soffit.box(0.16, 0.07, 12.8, -hx, MALL_FLOOR2_Y + 0.08, 8.1, FRAME);
+  soffit.box(0.16, 0.07, 12.8, hx, MALL_FLOOR2_Y + 0.08, -8.1, FRAME);
+  soffit.box(0.16, 0.07, 12.8, hx, MALL_FLOOR2_Y + 0.08, 8.1, FRAME);
 
-  // Rail top bars (opaque, merged with the soffit so they are not extra draws).
+  // Rail top + bottom bars (opaque frame around the glass panes).
   const railH = 1.05;
   const barY = MALL_FLOOR2_Y + railH - 0.05;
-  soffit.box(38.9, 0.1, 0.14, 0, barY, -14.55, palette.white);
-  soffit.box(38.9, 0.1, 0.14, 0, barY, 14.55, palette.white);
-  soffit.box(0.14, 0.1, 12.7, -19.55, barY, -8.2, palette.white);
-  soffit.box(0.14, 0.1, 12.7, -19.55, barY, 8.2, palette.white);
-  soffit.box(0.14, 0.1, 12.7, 19.55, barY, -8.2, palette.white);
-  soffit.box(0.14, 0.1, 12.7, 19.55, barY, 8.2, palette.white);
+  const botY = MALL_FLOOR2_Y + 0.06;
+  soffit.box(38.9, 0.11, 0.16, 0, barY, -14.55, FRAME);
+  soffit.box(38.9, 0.11, 0.16, 0, barY, 14.55, FRAME);
+  soffit.box(0.16, 0.11, 12.7, -19.55, barY, -8.2, FRAME);
+  soffit.box(0.16, 0.11, 12.7, -19.55, barY, 8.2, FRAME);
+  soffit.box(0.16, 0.11, 12.7, 19.55, barY, -8.2, FRAME);
+  soffit.box(0.16, 0.11, 12.7, 19.55, barY, 8.2, FRAME);
+  soffit.box(38.9, 0.08, 0.14, 0, botY, -14.55, LIP);
+  soffit.box(38.9, 0.08, 0.14, 0, botY, 14.55, LIP);
+  soffit.box(0.14, 0.08, 12.7, -19.55, botY, -8.2, LIP);
+  soffit.box(0.14, 0.08, 12.7, -19.55, botY, 8.2, LIP);
+  soffit.box(0.14, 0.08, 12.7, 19.55, botY, -8.2, LIP);
+  soffit.box(0.14, 0.08, 12.7, 19.55, botY, 8.2, LIP);
+
+  addGlassMullions(soffit, hx, hz);
 
   // A few light panels along each wing underside (not a grid — keep tris down).
   const panelY = soffitY - 0.02;
@@ -258,6 +297,31 @@ export function addMallFloor2(root: THREE.Group, kit: BoardTextures, f2Mat: THRE
     side: THREE.DoubleSide,
   });
   root.add(soffit.build(soffitMat, "mall:floor2-soffit"));
+}
+
+/** Thin opaque posts and walkway bars every few meters — phone-readable glass panes. */
+function addGlassMullions(soffit: SoffitParts, hx: number, hz: number): void {
+  const g = MALL_GLASS_STRIP;
+  const postH = 1.0;
+  const postY = MALL_FLOOR2_Y + postH / 2;
+  const barY = MALL_FLOOR2_Y + 0.07;
+  const xs: number[] = [];
+  for (let x = -hx + MULLION_STEP; x < hx - 0.4; x += MULLION_STEP) xs.push(x);
+  for (const x of xs) {
+    soffit.box(0.1, postH, 0.1, x, postY, -hz - 0.12, MULLION);
+    soffit.box(0.1, postH, 0.1, x, postY, hz + 0.12, MULLION);
+    soffit.box(0.1, 0.1, g, x, barY, -(hz + g / 2), MULLION);
+    soffit.box(0.1, 0.1, g, x, barY, hz + g / 2, MULLION);
+  }
+  const zs: number[] = [];
+  for (let z = -hz + MULLION_STEP; z < -MALL_STAIR_GAP; z += MULLION_STEP) zs.push(z);
+  for (let z = MALL_STAIR_GAP + 0.2; z < hz - 0.4; z += MULLION_STEP) zs.push(z);
+  for (const z of zs) {
+    soffit.box(0.1, postH, 0.1, -hx - 0.12, postY, z, MULLION);
+    soffit.box(0.1, postH, 0.1, hx + 0.12, postY, z, MULLION);
+    soffit.box(g, 0.1, 0.1, -(hx + g / 2), barY, z, MULLION);
+    soffit.box(g, 0.1, 0.1, hx + g / 2, barY, z, MULLION);
+  }
 }
 
 export function applyWorldPlane(w: number, h: number, matrix: THREE.Matrix4, yaw = 0): THREE.BufferGeometry {

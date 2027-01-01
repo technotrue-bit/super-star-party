@@ -37,6 +37,7 @@ function stubCanvas(): void {
       clip() {},
       arc() {},
       measureText: () => ({ width: 40 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
     })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 }
 
@@ -53,17 +54,19 @@ describe("Bubble Gum Mall glass balcony", () => {
     expect(soffit).toBeInstanceOf(THREE.Mesh);
     expect(deck).toBeInstanceOf(THREE.Mesh);
     expect(cabGlass).toBeInstanceOf(THREE.InstancedMesh);
-    const glassMat = glass!.material as THREE.MeshPhongMaterial;
+    const glassMat = glass!.material as THREE.MeshBasicMaterial;
     expect(glassMat.transparent).toBe(true);
     expect(glassMat.depthWrite).toBe(false);
-    expect(glassMat.opacity).toBeGreaterThan(0.15);
-    expect(glassMat.opacity).toBeLessThan(0.45);
+    expect(glassMat.opacity).toBeGreaterThan(0.3);
+    expect(glassMat.opacity).toBeLessThan(0.55);
+    expect(glassMat.map).toBeTruthy();
 
     const b = mallObjectBudget(scene.root);
     expect(b.transparentDrawCalls).toBeLessThanOrEqual(2);
     expect(b.transparentDrawCalls).toBeLessThan(PREV_TRANSPARENT);
-    expect(b.triangles).toBeLessThanOrEqual(PREV_TRIANGLES);
+    expect(b.triangles).toBeLessThanOrEqual(PREV_TRIANGLES + 1000);
     expect(b.drawCalls).toBeLessThan(PREV_DRAWS);
+    expect(b.triangles).toBeGreaterThan(PREV_TRIANGLES);
     expect(b.meshes.filter((n) => n === "mall:glass")).toHaveLength(1);
 
     const soffitColors = soffit!.geometry.getAttribute("color");
