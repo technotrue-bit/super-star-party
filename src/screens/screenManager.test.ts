@@ -234,3 +234,46 @@ describe("screen manager", () => {
     expect(screens.coversCanvas).toBe(false);
   });
 });
+
+describe("a boot screen built ahead", () => {
+  const boot = () => {
+    screens.resetForTest();
+    const did: string[] = [];
+    const make = (id: string, steps = 0): Screen => ({
+      id,
+      enter: () => void did.push(`${id} enter`),
+      exit: () => void did.push(`${id} exit`),
+      update: () => undefined,
+      render: () => undefined,
+      ...(steps
+        ? {
+            *prepare() {
+              for (let i = 1; i <= steps; i++) {
+                did.push(`${id} ${i}`);
+                yield;
+              }
+            },
+            unprepare: () => void did.push(`${id} thrown away`),
+          }
+        : {}),
+    });
+    screens.register(make("title", 3));
+    screens.register(make("board"));
+    return did;
+  };
+
+  it("is built before it's entered", async () => {
+    const did = boot();
+    await screens.prepareBoot("title");
+    screens.bootTo("title");
+    expect(did).toEqual(["title 1", "title 2", "title 3", "title enter"]);
+  });
+
+  it("is finished and thrown away when another screen is entered first", () => {
+    const did = boot();
+    void screens.prepareBoot("title");
+    screens.goto("board");
+    screens.bootTo("title");
+    expect(did).toEqual(["title 1", "title 2", "title 3", "title thrown away", "board enter"]);
+  });
+});

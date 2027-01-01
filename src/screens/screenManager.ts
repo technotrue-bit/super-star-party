@@ -5,6 +5,7 @@
  */
 import { bus } from "../core/events";
 import { playWipe, peekWipeKind, type WipeKind } from "../ui/transitions";
+import { drain, inSlices, type Steps } from "../core/slices";
 
 export type BootPhase = "booting" | "ready" | "playing";
 
@@ -20,6 +21,13 @@ export interface Screen {
    * phones. Leave unset for any screen that shows the 3D scene.
    */
   coversCanvas?: boolean;
+  /**
+   * Steps (see core/slices.ts) that build the slow part of this screen ahead of enter(), which then finds it done.
+   * Only the screen the game opens on is prepared, so opening never holds up the page the game sits in.
+   */
+  prepare?(): Steps<void>;
+  /** Throws away what prepare() built: another screen was entered instead. */
+  unprepare?(): void;
 }
 
 /** Work to do for a screen that has just entered under a closed wipe; the wipe opens when it settles. */
@@ -55,6 +63,9 @@ class ScreenManager {
   /** Per-screen on-demand lazy loaders keyed by screen id. */
   private _lazyLoaders = new Map<string, () => Promise<unknown>>();
   private _lazyInFlight = new Map<string, Promise<unknown>>();
+
+  /** The boot screen being built ahead of its enter() (see prepareBoot). */
+  private _ahead: { screen: Screen; steps: Steps<void> } | null = null;
 
   /** Register an on-demand loader for a single screen id (avoids loading all 15 screens at boot). */
   registerLazy(id: string, loader: () => Promise<unknown>): void {
@@ -151,6 +162,24 @@ class ScreenManager {
     this.goto(id);
   }
 
+  /** Builds the slow part of the boot screen in small pieces, before bootTo() enters it. */
+  async prepareBoot(id: string): Promise<void> {
+    const screen = this.registry.get(id);
+    if (this._phase !== "booting" || this._awaiting !== null || !screen?.prepare) return;
+    const steps = screen.prepare();
+    this._ahead = { screen, steps };
+    await inSlices(steps);
+  }
+
+  /** The first screen is about to be entered: whatever was being prepared is finished, and thrown away if it's for another. */
+  private _settleAhead(next: Screen): void {
+    const ahead = this._ahead;
+    if (!ahead) return;
+    this._ahead = null;
+    drain(ahead.steps);
+    if (ahead.screen !== next) ahead.screen.unprepare?.();
+  }
+
   /** A waiting goto() finished loading: enter it, or the boot screen if it never registered. */
   private _settleAwait(id: string): void {
     this._awaiting = null;
@@ -185,6 +214,7 @@ class ScreenManager {
 
     // Boot render: skip the wipe, just enter immediately.
     if (this._phase === "booting") {
+      this._settleAhead(next);
       this._current = next;
       next.enter();
       this._phase = "ready";
@@ -271,6 +301,7 @@ class ScreenManager {
     this._bootFallback = null;
     this._deferredLoader = null;
     this._coverWarmup = null;
+    this._ahead = null;
     this._deferredRun = null;
     this._deferredSettled = false;
     this._lazyLoaders.clear();

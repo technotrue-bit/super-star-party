@@ -17,6 +17,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { palette } from "@ssp/shared/palette";
 import { settings } from "../config/settings";
 import type { BoardTextures } from "./boardTextures";
+import type { Steps } from "../core/slices";
 import type { Prop } from "./boardScenery";
 
 const I = settings.board.island;
@@ -456,15 +457,19 @@ export interface Island extends Prop {
 }
 
 /** Build the whole diorama. Add `root` to the board group. */
-export function buildIsland(kit: BoardTextures, heightAt: HeightFn = () => 0): Island {
+export function* islandSteps(kit: BoardTextures, heightAt: HeightFn = () => 0): Steps<Island> {
   const shape = islandShape();
   const root = new THREE.Group();
   root.name = "island";
 
+  yield;
   root.add(buildTop(shape, kit, heightAt));
+  yield;
   root.add(buildCliff(shape, kit));
+  yield;
 
   const rip = rippleTexture();
+  yield;
   rip.repeat.set(I.seaRadius / 6, I.seaRadius / 6);
   const seaGeo = new THREE.CircleGeometry(I.seaRadius, 64);
   seaGeo.rotateX(-Math.PI / 2);
@@ -475,9 +480,12 @@ export function buildIsland(kit: BoardTextures, heightAt: HeightFn = () => 0): I
   root.add(sea);
 
   root.add(buildShallows(shape, kit));
+  yield;
   const foam = buildFoam(shape);
   root.add(foam.mesh);
+  yield;
   root.add(buildIslets(kit, shape));
+  yield;
 
   const sky = buildSkyDome();
   root.add(sky.mesh);

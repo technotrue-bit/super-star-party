@@ -20,7 +20,8 @@ import { audio } from "../audio/audioEngine";
 import { settings } from "../config/settings";
 import { world } from "../main";
 import { screens } from "./screenManager";
-import { buildBoardScene, type BoardScene } from "../board/boardScene";
+import { boardSceneSteps, type BoardScene } from "../board/boardScene";
+import { drain, type Steps } from "../core/slices";
 import { fizzyFairground } from "../board/boardData";
 import { titleOrbitNear, titleOrbitPose, type OrbitPose } from "../board/titleOrbit";
 import { getMusicGain, setMusicGain, getSfxGain, setSfxGain } from "../ui/sound";
@@ -320,6 +321,8 @@ interface TitleState {
   _stage?: HTMLDivElement;
   _settingsOpen?: boolean;
   _existing?: Set<Object3D>;
+  /** The backdrop: built ahead of enter() when the game opens here, by enter() otherwise. */
+  _backdrop: () => Steps<void>;
   _applyHighlight: () => void;
   _placeCamera: () => void;
   _goPlay: () => void;
@@ -337,6 +340,22 @@ interface TitleState {
 const titleImpl: TitleState & Screen = {
   id: "title",
 
+  *_backdrop() {
+    // Snapshot existing scene children so exit() only sweeps what we add.
+    this._existing = new Set(world.scene?.children ?? []);
+    applyStageLighting("board", surfaceState.lightingMood, world.scene, world.renderer);
+    this._board = yield* boardSceneSteps(fizzyFairground, { fastBackdrop: true });
+  },
+
+  prepare() {
+    return this._backdrop();
+  },
+
+  unprepare() {
+    this._board?.dispose();
+    this._board = undefined;
+  },
+
   enter() {
     // Back at the title: neither mode is chosen yet.
     setFreeplay(false);
@@ -349,12 +368,8 @@ const titleImpl: TitleState & Screen = {
     this._settingsOpen = false;
     this._buttons = [];
 
-    // Snapshot existing scene children so exit() only sweeps what we add.
-    this._existing = new Set(world.scene?.children ?? []);
-
     // ---- backdrop: the first board, seen from a graceful scenic orbit ----
-    applyStageLighting("board", surfaceState.lightingMood, world.scene, world.renderer);
-    this._board = buildBoardScene(fizzyFairground, { fastBackdrop: true });
+    if (!this._board) drain(this._backdrop());
     const cam = world.camera!;
     cam.fov = 45;
     this._savedNear = cam.near;
