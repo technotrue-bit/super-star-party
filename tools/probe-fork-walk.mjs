@@ -254,8 +254,12 @@ async function grantAndClick(page, tg, items, key) {
   if (seat >= 0) await clickItem(page, key);
   return seat;
 }
-/** Drive the human walk: click `pick` (STAY/BRANCH) at each lane popup; returns the popup count seen. */
-async function driveWalk(page, seat, picks, shotName, ms = 30000) {
+/**
+ * Drive the human walk: click `pick` (STAY/BRANCH) at each lane popup; returns the popup count seen. A roll and its walk
+ * take about 25 frames: at the one frame a second a busy runner gives (see WAIT) that ran past 30 s, and the case failed
+ * with its token still walking.
+ */
+async function driveWalk(page, seat, picks, shotName, ms = 90000) {
   const until = Date.now() + ms;
   let sawMoving = false;
   let n = 0;

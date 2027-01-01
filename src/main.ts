@@ -17,7 +17,9 @@ import { bus } from "./core/events";
 import { audio, unlock } from "./audio/audioEngine";
 import { fitAppToViewport, onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import { installScreenLock } from "@ssp/shared/screenLock";
-import { installPostFx, renderPostFx, resetCameraHistory, resizePostFx, resolveEffectsQuality } from "./render/postFx";
+import { installPostFx, postFxSettled, renderPostFx, resetCameraHistory, resizePostFx, resolveEffectsQuality, warmForPostFx } from "./render/postFx";
+import { firstLookSteps } from "./render/firstLook";
+import { inSlices } from "./core/slices";
 import { subscribeGraphics, surfaceState, tickSharedSurfaceTime } from "./render/graphicsState";
 import { applyStageLighting, bindWorldLighting } from "./render/lightingDirector";
 import { applyTextureFilteringState, setRendererMaxAnisotropy } from "./render/pbrTextures";
@@ -122,6 +124,8 @@ function boot(): void {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.94;
+  // Asking a shader for its errors waits for the graphics chip, and the page with it. Only worth it while building the game.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   container.appendChild(renderer.domElement);
   renderer.domElement.addEventListener("webglcontextlost", () => {
     qualityMonitor.recordCrash("webgl-lost", "WebGL2 rendering context lost");
@@ -225,6 +229,8 @@ function boot(): void {
     : screens.prefetch(screen);
 
   void bootLoad
+    // The title's fairground is built in small pieces, so the page the game sits in keeps answering meanwhile.
+    .then(() => screens.prepareBoot(screen))
     .then(() => {
       enterBootScreen();
     })
@@ -237,7 +243,22 @@ function boot(): void {
     });
 
   // Safety failsafe so the splash screen can never linger even on slow devices
-  window.setTimeout(dismissBootSplash, 6000);
+  window.setTimeout(dismissBootSplash, 12000);
+
+  /** The first screen is being drawn for the first time, under the splash: the main loop leaves the scene alone (see firstLook.ts). */
+  let opening = true;
+  const openFirstScreen = async (id: string): Promise<void> => {
+    try {
+      if (id === "title" && drawOn()) {
+        await postFxSettled();
+        await inSlices(firstLookSteps({ scene, draw: renderPostFx, warm: warmForPostFx, over: () => screens.current !== id }));
+      }
+    } catch (err) {
+      // The plain first draw does the job, only slower.
+      console.warn("[SSP] first look skipped:", err);
+    }
+    opening = false;
+  };
 
   // Resize to the visible phone viewport (Safari toolbar), not the layout viewport.
   const fit = () => {
@@ -267,20 +288,27 @@ function boot(): void {
   bus.on("screen:change", ({ to }) => {
     sspLog(`[SSP] screen -> ${to}`);
     resetCameraHistory();
-    dismissBootSplash();
-    // The first screen has been entered: two frames later it is drawn and usable.
-    if (readySent) return;
+    if (readySent) {
+      // Left before its first picture was through: draw the new screen as usual.
+      opening = false;
+      dismissBootSplash();
+      return;
+    }
     readySent = true;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        markGameReady("super-star-party");
-        // Defer GPU-heavy PMREM IBL generation and next-menu prefetch
-        // until AFTER the first screen is interactive on screen!
-        window.setTimeout(() => {
-          void ensureStudioEnvironment(renderer, scene);
-        }, 180);
-        window.setTimeout(preloadHeroPortraits, 600);
-      }),
+    void openFirstScreen(to).then(() =>
+      // Two frames later it is drawn and usable.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          dismissBootSplash();
+          markGameReady("super-star-party");
+          // Defer GPU-heavy PMREM IBL generation and next-menu prefetch
+          // until AFTER the first screen is interactive on screen!
+          window.setTimeout(() => {
+            void ensureStudioEnvironment(renderer, scene);
+          }, 180);
+          window.setTimeout(preloadHeroPortraits, 600);
+        }),
+      ),
     );
   });
   // Load the screens a player is likely to open next while they look at this
@@ -350,7 +378,7 @@ function boot(): void {
 
     // An opaque menu page covers the canvas: drawing the scene under it only
     // costs the phone frames (and battery) that the menu needs.
-    if (world.drawFrames && !screens.coversCanvas) {
+    if (world.drawFrames && !screens.coversCanvas && !opening) {
       screens.render();
       renderPostFx(rawDt);
     } else {

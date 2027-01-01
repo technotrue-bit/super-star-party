@@ -8,7 +8,7 @@
  * The renderer's pixel ratio is left alone. Resize uses the size main.ts
  * already applied, and the composer reads the drawing-buffer size from that.
  */
-import { Vector2, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
+import { Vector2, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
 import {
   EFFECTS_QUALITY_STORAGE_KEY,
   defaultEffectsQuality,
@@ -27,6 +27,7 @@ import {
 import { cameraState, surfaceState } from "./graphicsState";
 import { getActiveLightingStage, resolveEffectiveLighting } from "./lightingDirector";
 import { ACESFilmicToneMapping, NeutralToneMapping, NoToneMapping } from "three";
+import { warmShaders } from "./warmShaders";
 
 type LazyModule = typeof import("./postFxLazy");
 
@@ -40,6 +41,8 @@ let session: PostFxSession | null = null;
 let cameraPipeline: CinematicCameraPipeline | null = null;
 let loading: Promise<LazyModule> | null = null;
 let generation = 0;
+/** Settles once the effects asked for last are in place, or have failed to load. */
+let settled: Promise<void> = Promise.resolve();
 let warnedLoadFailure = false;
 const sizeScratch = new Vector2();
 
@@ -81,6 +84,26 @@ export function getEffectsQuality(): EffectsQuality {
   return quality;
 }
 
+/** Settles once the effects asked for last are in place (or can't be had), so the first picture isn't drawn two ways. */
+export function postFxSettled(): Promise<void> {
+  return settled;
+}
+
+/**
+ * Builds the shaders `o` needs to be drawn in the scene, without holding the page up; settles when they're there.
+ * A shader also depends on what it draws to, which is the effects' own picture when they're on.
+ */
+export function warmForPostFx(o: Object3D): Promise<void> {
+  if (!renderer || !scene || !camera) return Promise.resolve();
+  const was = renderer.getRenderTarget();
+  if (session && isActive(quality)) renderer.setRenderTarget(session.target());
+  try {
+    return warmShaders(renderer, o, camera, scene);
+  } finally {
+    renderer.setRenderTarget(was);
+  }
+}
+
 /** Composer pass count, or null while effects are off or still loading. */
 export function effectsPassCount(): number | null {
   if (!isActive(quality) || !session) return null;
@@ -104,7 +127,7 @@ export function setEffectsQuality(next: string, persist = false): EffectsQuality
     return quality;
   }
   const active = next;
-  loadLazy()
+  settled = loadLazy()
     .then((mod) => {
       if (token !== generation || quality !== active || !renderer || !scene || !camera) return;
       if (!session) {

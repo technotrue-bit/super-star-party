@@ -17,6 +17,7 @@ import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";
 import type { IslandShape } from "./boardIsland";
 import { fxMulberry32 } from "./lively/fxRng";
+import type { Steps } from "../core/slices";
 
 const F = settings.board.foliage;
 
@@ -60,7 +61,7 @@ export interface Foliage {
   update(t: number, playerPositions?: readonly THREE.Vector3[]): void;
 }
 
-export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandShape, keepOut: KeepOut[]): Foliage {
+export function* foliageSteps(def: BoardDef, kit: BoardTextures, island: IslandShape, keepOut: KeepOut[]): Steps<Foliage> {
   const fx = fxMulberry32(0xf0e1a6e);
   const segs = laneSegments(def);
   const root = new THREE.Group();
@@ -138,6 +139,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     return m;
   };
 
+  yield;
   // Trunks for every tree.
   const trunkGeo = new THREE.CylinderGeometry(0.13, 0.2, 1, 7).translate(0, 0.5, 0);
   const trunks = inst(trunkGeo, toon(palette.bark), trees.length, "foliage:trunks", true);
@@ -149,6 +151,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     trunks.setMatrixAt(i, dummy.matrix);
   });
 
+  yield;
   // Round canopies (puff + candy share one mesh; fuller 3-lobe clusters per tree!).
   const puffs = trees.filter((t) => t.kind !== "cone");
   const puffGeo = new THREE.IcosahedronGeometry(1, 2);
@@ -187,6 +190,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     }
   });
 
+  yield;
   // Tiered cone trees: three fuller stacked tiers per tree.
   const cones = trees.filter((t) => t.kind === "cone");
   const coneGeo = new THREE.ConeGeometry(1, 1.35, 9);
@@ -211,6 +215,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     }
   });
 
+  yield;
   // ---- bushes ---------------------------------------------------------------------
   const bushes: { x: number; z: number; r: number; tint: number }[] = [];
   for (let k = 0; k < F.bushes * 10 && bushes.length < F.bushes; k++) {
@@ -239,6 +244,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     bushMesh.setColorAt(i, col.set(bushTints[Math.floor(b.tint * bushTints.length) % bushTints.length]));
   });
 
+  yield;
   // ---- flowers: denser thick patches of candy-coloured blooms with bright centers ----
   const flowers: { x: number; z: number; c: string; s: number }[] = [];
   const bloom = [palette.candy, palette.white, palette.heroTusk, palette.tentRed, palette.sun, palette.bubble];
@@ -270,6 +276,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
       flowers.push({ x, z, c: bloom[k % bloom.length], s: 0.18 });
     }
   }
+  yield;
   // Thick plump five-lobed blossom (extruded slightly so flowers feel lush & dimensional)
   const petal = new THREE.Shape();
   for (let i = 0; i <= 40; i++) {
@@ -295,6 +302,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     flowerCenters.setMatrixAt(i, dummy.matrix);
   });
 
+  yield;
   // ---- thick flowy meadow grass (1 InstancedMesh draw call, GPU wind + player-bend!) ----
   const grassSpots: { x: number; z: number; s: number; rot: number; tint: number }[] = [];
   const GRASS_TARGET = 520;
@@ -305,6 +313,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     if (blocked(x, z, 1.08, 0.55, 0.12)) continue;
     grassSpots.push({ x, z, s: 0.65 + fx() * 0.55, rot: fx() * Math.PI * 2, tint: fx() });
   }
+  yield;
   // 3 crossed tapered grass blades merged into a single compact tuft (9 tris per tuft)
   const tuftPos: number[] = [];
   const tuftNorm: number[] = [];
@@ -395,6 +404,7 @@ export function buildFoliage(def: BoardDef, kit: BoardTextures, island: IslandSh
     grassMesh.setColorAt(i, col.set(grassTints[Math.floor(g.tint * grassTints.length) % grassTints.length]));
   });
 
+  yield;
   // ---- rocks along the coast ----------------------------------------------------------
   const rocks: { x: number; z: number; r: number; a: number }[] = [];
   for (let k = 0; k < F.rocks * 12 && rocks.length < F.rocks; k++) {

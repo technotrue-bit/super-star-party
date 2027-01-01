@@ -28,6 +28,7 @@ import { settings } from "../config/settings";
 import { palette } from "@ssp/shared/palette";
 import { groundHeight, type BoardDef } from "./boardData";
 import type { BoardTextures } from "./boardTextures";
+import { drain, type Steps } from "../core/slices";
 
 type Pt = { x: number; z: number };
 type Polyline = Pt[];
@@ -396,7 +397,7 @@ function themeColors(theme: BoardDef["theme"]): {
   };
 }
 
-function shade(
+function* shade(
   F: Layer,
   W: number,
   H: number,
@@ -404,7 +405,7 @@ function shade(
   trim: number,
   edge: number,
   theme: BoardDef["theme"],
-): Uint8Array {
+): Steps<Uint8Array> {
   const W2 = F.W;
   const H2 = F.H;
   const fd = F.d2;
@@ -487,6 +488,7 @@ function shade(
   };
 
   for (let m = 0; m + 1 < H2; m++) {
+    if ((m & 15) === 15) yield;
     const lo = Math.min(F.lo[m], F.lo[m + 1]);
     const hi = Math.min(W2 - 2, Math.max(F.hi[m], F.hi[m + 1]));
     const ra = m * W2;
@@ -523,7 +525,7 @@ function shade(
   return data;
 }
 
-function bakeLanes(def: BoardDef): LaneBake {
+function* bakeLanes(def: BoardDef): Steps<LaneBake> {
   const B = settings.board;
   const space = (i: number): THREE.Vector3 => {
     const s = def.spaces[((i % def.spaces.length) + def.spaces.length) % def.spaces.length];
@@ -639,17 +641,28 @@ function bakeLanes(def: BoardDef): LaneBake {
   for (const loop of loops) {
     const line = simplify(loop, SIMPLIFY_TOL);
     stampLine(field, line, outer);
-    for (const r of roots) stampLine(field, line, reach, r.x, r.z, r1);
+    yield;
+    for (const r of roots) {
+      stampLine(field, line, reach, r.x, r.z, r1);
+      yield;
+    }
   }
   for (const o of open) {
     const line = simplify(o.line, SIMPLIFY_TOL);
     stampLine(tmp, line, outer);
     for (const r of o.roots) stampLine(tmp, line, reach, r.x, r.z, r1);
+    yield;
     foldOpen(field, tmp, o.roots, k0, r0, r1);
+    yield;
   }
 
-  const data = shade(field, W, H, h, B.laneTrim, edge, def.theme);
+  const data = yield* shade(field, W, H, h, B.laneTrim, edge, def.theme);
   return { data, W, H, minX, maxX, minZ, maxZ };
+}
+
+/** Draws the board's lane picture ahead of buildBoardLanes, which then finds it done (see slices.ts). */
+export function* laneSteps(def: BoardDef): Steps<void> {
+  if (!bakes.has(def.id)) bakes.set(def.id, yield* bakeLanes(def));
 }
 
 /** Builds the lane decal mesh (one mesh, one draw call). */
@@ -658,7 +671,7 @@ export function buildBoardLanes(def: BoardDef, kit: BoardTextures): THREE.Object
   let bake = bakes.get(def.id);
   if (!bake) {
     const t0 = performance.now();
-    bake = bakeLanes(def);
+    bake = drain(bakeLanes(def));
     bakes.set(def.id, bake);
     // Dev-only probe hook: how long the (uncached) bake took.
     if (import.meta.env.DEV) (globalThis as { __laneBakeMs?: number }).__laneBakeMs = performance.now() - t0;

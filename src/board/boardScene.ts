@@ -17,11 +17,12 @@ import { sspLog } from "../core/log";
 import { settings, livelyEnabled } from "../config/settings";
 import { palette } from "@ssp/shared/palette";
 import { ease } from "../core/rng";
+import { drain, type Steps } from "../core/slices";
 import type { SpaceType } from "../core/game";
 import { groundHeight, type BoardDef } from "./boardData";
 import { activeBoard } from "./registry";
 import { buildKit, DISK_STYLE, type BoardTextures } from "./boardTextures";
-import { buildBoardLanes } from "./boardLanes";
+import { buildBoardLanes, laneSteps } from "./boardLanes";
 import { DOWNTOWN_WATER, downtownWorld } from "./boards/downtownData";
 import {
   buildTent,
@@ -49,8 +50,8 @@ import { createLandFx, type LandFx, type LandReaction } from "./lively/landFx";
 import { createCrowd, type Crowd } from "./lively/crowd";
 import { createNight, type Night } from "./lively/night";
 import { attachStaticBoundsIn, releaseStaticBoundsIn } from "../render/meshBvh";
-import { buildIsland, type Island } from "./boardIsland";
-import { buildFoliage, type Foliage, type KeepOut } from "./boardFoliage";
+import { islandSteps, type Island } from "./boardIsland";
+import { foliageSteps, type Foliage, type KeepOut } from "./boardFoliage";
 import { buildBigTop, buildHelterSkelter, buildPier, buildFunhouseGate, LANDMARK_RADIUS, type GateProp } from "./boardLandmarks";
 import { buildCruiseShip, type CruiseShip } from "./cruise/cruiseShip";
 import { buildMallScene, type MallSceneHandle } from "./mall/mallScene";
@@ -214,6 +215,14 @@ export function buildBoardScene(
   def: BoardDef = activeBoard(),
   opts?: { fastBackdrop?: boolean },
 ): BoardScene {
+  return drain(boardSceneSteps(def, opts));
+}
+
+/** The board a piece at a time (see slices.ts), for when the game opens. Run it to its end: half a board can't be disposed of. */
+export function* boardSceneSteps(
+  def: BoardDef = activeBoard(),
+  opts?: { fastBackdrop?: boolean },
+): Steps<BoardScene> {
   builtDef = def;
   let stageAt = performance.now();
   // Timing marks per build stage, read by the menu smoothness probe.
@@ -234,6 +243,7 @@ export function buildBoardScene(
   group.name = `board:${def.id}`;
   const kit: BoardTextures = buildKit();
   stage("kit");
+  yield;
   const props: Prop[] = [];
   const spaceGroups: THREE.Group[] = [];
   const rings: RingState[] = [];
@@ -251,7 +261,7 @@ export function buildBoardScene(
   let mallScene: MallSceneHandle | null = null;
   let foliage: Foliage | null = null;
   if (carnival) {
-    island = buildIsland(kit, (x, z) => groundHeight(def, x, z));
+    island = yield* islandSteps(kit, (x, z) => groundHeight(def, x, z));
     decor.add(island.root);
   } else if (cruise) {
     ship = buildCruiseShip(def, kit);
@@ -275,6 +285,7 @@ export function buildBoardScene(
   // Board-specific Opening Ceremony circular hub around startIndex (every board!)
   decor.add(buildOpeningHub(def, kit));
   stage("hub");
+  yield;
 
   // ---- sandy path loop + shortcut -------------------------------------------------
   const pos2 = (i: number): THREE.Vector2 => {
@@ -349,6 +360,7 @@ export function buildBoardScene(
 
     group.add(g);
     spaceGroups.push(g);
+    if (i % 4 === 3) yield;
   }
 
   // Printed rim under every disk, party-board style: a cream band, then an ink
@@ -385,6 +397,7 @@ export function buildBoardScene(
     }
   }
 
+  yield;
   // One Grand Prize Balloon for the whole board. Hidden until a screen
   // parks it on match.starBalloonPos. Pop/reinflate is presentation only.
   const prize = buildGrandPrizeBalloon(kit);
@@ -432,6 +445,7 @@ export function buildBoardScene(
     wander.root.scale.setScalar(1);
   };
 
+  yield;
   // ---- scenery ----------------------------------------------------------------------
   const bounds = boardBounds();
   const cx = (bounds.minX + bounds.maxX) / 2;
@@ -462,10 +476,12 @@ export function buildBoardScene(
   }
   for (const [tx, tz, ca, cb, ph] of tentSpots) {
     props.push(buildTent(kit, tx, tz, ca, cb, ph));
+    yield;
   }
   if (carnival) {
     // ferris wheel at the bottom-right corner
     props.push(buildFerrisWheel(kit, cx + halfW + 3.6, cy - halfH - 4.2));
+    yield;
     // star fountain plaza in the middle
     const fountain = buildFountain(kit, 1.3);
     fountain.root.position.y = groundHeight(def, 0, 0);
@@ -478,6 +494,7 @@ export function buildBoardScene(
       }
     }
   }
+  yield;
   // Landmarks on the open grass either side of the loop, plus the pier.
   const keepOut: KeepOut[] = [];
   let gate: GateProp | null = null;
@@ -485,7 +502,9 @@ export function buildBoardScene(
   if (carnival && island) {
     const L = settings.board.landmarks;
     const bigTop = buildBigTop(kit, L.bigTop.x, L.bigTop.z, Math.atan2(-(cy - L.bigTop.z), cx - L.bigTop.x));
+    yield;
     const helter = buildHelterSkelter(kit, L.helter.x, L.helter.z);
+    yield;
     const pier = buildPier(kit, island.shape, L.pierAngle);
     for (const p of [bigTop, helter, pier]) {
       decor.add(p.root);
@@ -516,6 +535,7 @@ export function buildBoardScene(
       }
     }
   }
+  yield;
   // lamp posts near three spaced-out spots around the loop
   const lampTops = new Map<number, THREE.Vector3>();
   const lamps: { glow: THREE.Mesh; halo: THREE.Mesh }[] = [];
@@ -545,10 +565,12 @@ export function buildBoardScene(
     for (const [a, b] of [[west, mid], [mid, east]] as const) {
       keepOut.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 - 2.4, r: 2.4 });
     }
-    foliage = buildFoliage(def, kit, island.shape, keepOut);
+    yield;
+    foliage = yield* foliageSteps(def, kit, island.shape, keepOut);
     decor.add(foliage.root);
   }
 
+  yield;
   // Attach every free-standing prop to the board. (Space-local props like the
   // star props are already parented to their space group and are skipped.)
   for (const p of props) {
@@ -607,11 +629,13 @@ export function buildBoardScene(
   // Rigid static props only. Under the cutoff this builds no tree and does
   // not load three-mesh-bvh. A dense glTF prop added here would.
   void attachStaticBoundsIn(group);
+  yield* laneSteps(def);
   // Lanes go in AFTER the static-bounds pass: the merged lane geometry is over
   // the BVH triangle cutoff and would otherwise load three-mesh-bvh on every board.
   for (const m of buildBoardLanes(def, kit)) group.add(m);
   group.add(decor);
   stage("lanes");
+  yield;
 
   // ---- lively board: ambient loops + landing reactions (cosmetic) -------------------
   // Added after the static-bounds pass: these all move. `?lively=0` skips it all.
@@ -653,6 +677,7 @@ export function buildBoardScene(
       props.push(p);
     }
     group.add(lively);
+    yield;
     landFx = createLandFx({
       root: lively,
       spaceCount: n,
@@ -664,6 +689,7 @@ export function buildBoardScene(
       },
       rimColor: (type) => DISK_RIM[type as SpaceType] ?? palette.sun,
     });
+    yield;
     // Crowd bleachers in the two gaps of the south tent row, pulled toward
     // the loop so the tent canopies don't cover them, facing the board.
     // Own group, so slice 1's lively budget stays its own.
@@ -690,6 +716,7 @@ export function buildBoardScene(
         gradientMap: kit.grad,
       });
     }
+    yield;
     // Day -> dusk -> night: lamps, string lights, LAST 5 fireworks. Own group,
     // so the slice 1 and 2 budgets stay their own.
     if (world.scene) {

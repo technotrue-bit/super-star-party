@@ -13,7 +13,7 @@ import {
   VignetteEffect,
   type Effect,
 } from "postprocessing";
-import { UnsignedByteType, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
+import { UnsignedByteType, type PerspectiveCamera, type Scene, type WebGLRenderTarget, type WebGLRenderer } from "three";
 import { settings, type EffectsQuality } from "../config/settings";
 
 export type ActiveEffectsQuality = Exclude<EffectsQuality, "off">;
@@ -25,6 +25,8 @@ export interface PostFxSession {
   dispose(): void;
   /** Composer passes. Always the RenderPass plus one EffectPass. */
   passCount(): number;
+  /** What the scene is drawn to, before the effects. */
+  target(): WebGLRenderTarget;
 }
 
 function makeEffects(quality: ActiveEffectsQuality): Effect[] {
@@ -81,6 +83,9 @@ export function createPostFx(
     },
     passCount() {
       return composer.passes.length;
+    },
+    target() {
+      return composer.inputBuffer;
     },
   };
 }
