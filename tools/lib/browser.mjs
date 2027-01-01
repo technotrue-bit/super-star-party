@@ -2,7 +2,7 @@
 // Resolve this file with fileURLToPath so Windows does not get "/C:/..." paths
 // (d3c0082). Callers that spawn sibling scripts should use toolsDir, not
 // new URL(import.meta.url).pathname.
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,17 @@ export async function launch(options = {}) {
   if (!opts.executablePath && envPath) opts.executablePath = envPath;
   if (opts.args === undefined) opts.args = DEFAULT_ARGS;
   return chromium.launch(opts);
+}
+
+/**
+ * Launch WebKit (Safari engine). Same option shape as launch().
+ * Used by the iPhone layout probe; Flag Pop can import this too.
+ */
+export async function launchWebkit(options = {}) {
+  const opts = { ...options };
+  const envPath = process.env.WEBKIT_PATH || process.env.SSP_WEBKIT;
+  if (!opts.executablePath && envPath) opts.executablePath = envPath;
+  return webkit.launch(opts);
 }
 
 export async function waitForServer(url, ms = 60000) {

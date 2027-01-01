@@ -18,6 +18,7 @@ on:
 #   probe-registry   ~9 min  Board registry (carnival seed-7 + Downtown graph)
 #   probe-cruise    ~13 min  Cruise Ship graph, seed-7 replay to the finale,
 #                            autoplay fork coverage, match opening, fork walk
+#   iphone-layout    ~3 min  WebKit iPhone XS portrait + landscape tap layout
 #   check           <1 min   gate
 jobs:
   core:
@@ -282,9 +283,44 @@ jobs:
       - name: Fork walk-through and item-then-roll (Cruise Ship)
         run: SSP_FW_BOARDS=cruise node tools/probe-fork-walk.mjs --ci
 
+  iphone-layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install WebKit
+        run: npx playwright install --with-deps webkit
+
+      - name: Start the game
+        run: |
+          RUNNER_TRACKING_ID="" nohup npm run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 < /dev/null &
+          disown
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:5177/; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The game did not listen on port 5177."
+          cat "$RUNNER_TEMP/vite.log"
+          exit 1
+
+      - name: iPhone XS layout (WebKit, real taps)
+        run: node tools/probe-iphone-layout.mjs
+
   check:
     if: always()
-    needs: [core, twin-carnival, twin-downtown, probe-registry, probe-cruise]
+    needs: [core, twin-carnival, twin-downtown, probe-registry, probe-cruise, iphone-layout]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

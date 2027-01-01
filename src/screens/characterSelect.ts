@@ -169,6 +169,7 @@ function injectSelectStyles(): void {
       display:flex;flex-direction:column;gap:8px;
       width:100%;max-width:560px;flex:0 1 auto;min-height:0;
       max-height:58dvh;
+      overflow:hidden;
       pointer-events:auto;
       background:rgba(255,246,229,.96);
       border:4px solid ${palette.ink};
@@ -382,7 +383,7 @@ function injectSelectStyles(): void {
     .ssp-sel-start{
       width:100%;flex:none;pointer-events:auto;min-height:54px;
       font-size:21px;letter-spacing:.5px;position:relative;z-index:1;
-      white-space:nowrap;
+      white-space:nowrap;margin-top:auto;
     }
 
     /* ---- Responsive: Landscape & Desktop split layout ---- */
@@ -397,7 +398,7 @@ function injectSelectStyles(): void {
       }
       .ssp-sel-top{grid-area:top;max-width:none}
       .ssp-sel-hero{grid-area:hero;max-width:none;min-height:0;align-self:stretch}
-      .ssp-sel-side{grid-area:side;max-width:none;max-height:100%;min-height:0;align-self:stretch;padding:16px 18px 14px}
+      .ssp-sel-side{grid-area:side;max-width:none;max-height:100%;min-height:0;align-self:stretch;padding:16px 18px 14px;overflow:hidden}
       .ssp-sel-heroTile{min-height:66px;padding:7px 4px 6px}
       .ssp-sel-heroTile .ssp-avatar{width:34px;height:34px}
       .ssp-sel-start{min-height:58px;font-size:22px}
@@ -413,21 +414,41 @@ function injectSelectStyles(): void {
       }
       .ssp-sel-top{grid-area:top;max-width:none}
       .ssp-sel-hero{grid-area:hero;max-width:none;min-height:0;align-self:stretch}
-      .ssp-sel-side{grid-area:side;max-width:none;max-height:100%;min-height:0;padding:10px 12px}
+      .ssp-sel-side{grid-area:side;max-width:none;max-height:100%;min-height:0;padding:10px 12px;overflow:hidden}
       .ssp-sel-plate__bio{display:none}
     }
 
-    /* ---- Short mobile portrait screens ---- */
-    @media (max-height:700px) and (orientation:portrait){
+    /* ---- Short mobile portrait screens (iPhone XS is 812 tall) ---- */
+    @media (max-height:850px) and (orientation:portrait){
       .ssp-sel-stage{gap:6px;padding:calc(6px + env(safe-area-inset-top, 0px)) 10px calc(8px + env(safe-area-inset-bottom, 0px))}
-      .ssp-sel-hero{min-height:145px}
-      .ssp-sel-side{max-height:60dvh;padding:10px 11px;border-radius:18px;gap:6px}
+      .ssp-sel-hero{flex:0 1 150px;min-height:96px;max-height:24dvh}
+      .ssp-sel-side{flex:1 1 auto;max-height:none;padding:10px 11px;border-radius:18px;gap:6px;overflow:hidden}
       .ssp-sel-body{gap:8px}
       .ssp-sel-plate__name{font-size:22px}
-      .ssp-sel-plate__bio{display:none}
+      .ssp-sel-plate__bio,.ssp-sel-plate__fair{display:none}
+      .ssp-sel-sec__sub{display:none}
       .ssp-sel-heroTile{min-height:52px;padding:4px 2px}
       .ssp-sel-heroTile .ssp-avatar{width:26px;height:26px}
       .ssp-sel-start{min-height:48px;font-size:18px;padding-top:8px;padding-bottom:8px}
+      .ssp-sel-rules{display:none}
+    }
+
+    /* iPhone-sized landscape: keep the grid, rivals, and Next on screen together. */
+    @media (orientation:landscape) and (max-height:500px){
+      .ssp-sel-stage{padding:8px 12px 8px;row-gap:4px}
+      .ssp-sel-plate__bio,.ssp-sel-plate__fair,.ssp-sel-sec__sub,.ssp-sel-plate__tag,.ssp-sel-heroTile__name,.ssp-sel-plate__count{display:none}
+      .ssp-sel-plate{gap:0;padding-bottom:0;border-bottom:0}
+      .ssp-sel-plate__name{font-size:16px}
+      .ssp-sel-body{gap:4px}
+      .ssp-sel-sec__title{font-size:11px}
+      .ssp-sel-linkbtn{min-height:30px;padding:2px 8px;font-size:11px}
+      .ssp-sel-heroTile{min-height:34px;padding:2px 1px}
+      .ssp-sel-heroTile .ssp-avatar{width:20px;height:20px;font-size:11px}
+      .ssp-sel-card{min-height:36px;padding:3px 5px}
+      .ssp-sel-card .ssp-avatar{width:22px;height:22px;font-size:12px}
+      .ssp-sel-start{min-height:44px;font-size:17px;padding-top:6px;padding-bottom:6px}
+      .ssp-sel-side{padding:6px 8px;gap:4px}
+      .ssp-sel-rules{display:none}
     }
 
     @media (prefers-reduced-motion: reduce){

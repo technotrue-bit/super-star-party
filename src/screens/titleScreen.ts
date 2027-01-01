@@ -162,22 +162,38 @@ function injectTitleStyles(): void {
       .ssp-title-btn.ssp-btn--md { min-height: 44px; padding-top: 7px; padding-bottom: 7px; }
     }
     @media (orientation: landscape) and (max-height: 500px) {
-      .ssp-title-stage { flex-direction: row; justify-content: center; align-items: safe center; gap: clamp(16px, 5vw, 48px); }
-      .ssp-title-logo { margin: 0; font-size: clamp(30px, 6vw, 52px); max-width: 46vw; }
-      .ssp-title-menu { margin-top: 0; gap: 8px; }
+      .ssp-title-stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(240px, 42vw);
+        grid-template-rows: auto auto;
+        grid-template-areas: "logo menu" "notice menu";
+        align-items: center;
+        justify-items: center;
+        column-gap: clamp(12px, 4vw, 40px);
+        row-gap: 8px;
+      }
+      .ssp-title-logo { grid-area: logo; margin: 0; font-size: clamp(26px, 5.5vw, 48px); max-width: 100%; }
+      .ssp-title-menu { grid-area: menu; margin-top: 0; gap: 6px; align-self: center; }
       .ssp-title-btn { width: min(260px, 40vw); }
+      .ssp-title-btn.ssp-btn--lg { min-height: 48px; padding-top: 8px; padding-bottom: 8px; font-size: 20px; }
       .ssp-title-notice {
-        position: absolute; margin: 0;
-        left: 50%; transform: translateX(-50%);
-        bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-        max-width: 62vw; font-size: 10.5px;
+        grid-area: notice;
+        position: static;
+        transform: none;
+        left: auto; bottom: auto;
+        margin: 0;
+        max-width: 100%;
+        font-size: 10.5px;
       }
       .ssp-title-notice strong { display: inline; font-size: 11px; margin-right: 6px; }
+      .ssp-title-build { left: 10px; right: auto; }
     }
     .ssp-title-settings-overlay {
       position: fixed; inset: 0; z-index: 200;
       background: ${palette.overlay};
       display: flex; align-items: center; justify-content: center;
+      padding: 10px;
+      box-sizing: border-box;
       animation: sspTFadeIn .18s ease-out;
     }
     @keyframes sspTFadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -186,14 +202,26 @@ function injectTitleStyles(): void {
       border: 5px solid ${palette.ink};
       border-radius: 28px;
       box-shadow: 0 8px 0 ${palette.ink};
-      padding: clamp(20px, 4vw, 32px) clamp(24px, 5vw, 36px);
+      padding: clamp(16px, 4vw, 32px) clamp(20px, 5vw, 36px);
       width: min(400px, 92vw);
-      max-height: min(86vh, 720px);
-      overflow-y: auto;
+      max-height: min(92dvh, 720px);
+      overflow: hidden;
+      box-sizing: border-box;
       display: flex;
       flex-direction: column;
-      gap: clamp(14px, 3vw, 20px);
+      gap: clamp(12px, 3vw, 20px);
       animation: sspTPopIn .22s cubic-bezier(.34,1.56,.64,1);
+    }
+    .ssp-title-settings__scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(12px, 3vw, 20px);
     }
     @keyframes sspTPopIn {
       from { transform: scale(.8); opacity: 0; }
@@ -262,11 +290,32 @@ function injectTitleStyles(): void {
     .ssp-title-settings__close {
       align-self: center;
       margin-top: 4px;
-      position: sticky;
-      bottom: 0;
+      position: static;
+      flex: none;
       z-index: 2;
       background: ${palette.cream};
-      box-shadow: 0 -8px 0 ${palette.cream};
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .ssp-title-settings {
+        width: min(720px, 96vw);
+        height: min(96dvh, 360px);
+        max-height: min(96dvh, 360px);
+        padding: 12px 16px 10px;
+        gap: 8px;
+      }
+      .ssp-title-settings__scroll {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 10px 16px;
+        align-items: start;
+      }
+      .ssp-title-settings__title { grid-column: 1 / -1; font-size: 22px; }
+      .ssp-title-settings__sound {
+        display: flex; flex-direction: column; gap: 8px; min-width: 0;
+      }
+      .ssp-title-settings__packs { min-width: 0; }
+      .ssp-title-settings__slider { height: 20px; }
     }
     /* Credits: the text scrolls inside the panel, so CLOSE never leaves the screen. */
     .ssp-title-settings--credits {
@@ -622,15 +671,21 @@ const titleImpl: TitleState & Screen = {
 
     const panel = document.createElement("div");
     panel.className = "ssp-title-settings";
+    const scroll = document.createElement("div");
+    scroll.className = "ssp-title-settings__scroll";
+    const sound = document.createElement("div");
+    sound.className = "ssp-title-settings__sound";
+    const packs = document.createElement("div");
+    packs.className = "ssp-title-settings__packs";
 
     // Title
     const titleEl = document.createElement("div");
     titleEl.className = "ssp-title-settings__title";
     titleEl.textContent = "⚙ SETTINGS";
-    panel.appendChild(titleEl);
+    scroll.appendChild(titleEl);
 
     // Music volume
-    panel.appendChild(
+    sound.appendChild(
       this._sliderRow("🎵 MUSIC VOLUME", getMusicGain(), (v: number) => {
         localStorage.setItem(LS_MUSIC, String(v));
         setMusicGain(v);
@@ -638,7 +693,7 @@ const titleImpl: TitleState & Screen = {
     );
 
     // SFX volume
-    panel.appendChild(
+    sound.appendChild(
       this._sliderRow("🔊 SFX VOLUME", getSfxGain(), (v: number) => {
         localStorage.setItem(LS_SFX, String(v));
         setSfxGain(v);
@@ -677,9 +732,8 @@ const titleImpl: TitleState & Screen = {
       speedBtnEls.push(b);
       speedRow.appendChild(b);
     }
-    panel.appendChild(speedRow);
-
-    panel.appendChild(mountPackPicker().el);
+    sound.appendChild(speedRow);
+    packs.appendChild(mountPackPicker().el);
 
     // Credits
     const creditsBtn = ui.button({
@@ -690,9 +744,10 @@ const titleImpl: TitleState & Screen = {
     });
     creditsBtn.el.style.alignSelf = "center";
     creditsBtn.el.style.width = "160px";
-    panel.appendChild(creditsBtn.el);
+    packs.appendChild(creditsBtn.el);
+    scroll.append(sound, packs);
 
-    // Close button
+    // Close button stays outside the scroll so it never covers the pack row.
     const closeBtn = ui.button({
       label: "CLOSE",
       kind: "gold",
@@ -705,7 +760,7 @@ const titleImpl: TitleState & Screen = {
     });
     closeBtn.el.classList.add("ssp-title-settings__close");
     closeBtn.el.style.width = "160px";
-    panel.appendChild(closeBtn.el);
+    panel.append(scroll, closeBtn.el);
 
     overlay.appendChild(panel);
     document.body.appendChild(overlay);
