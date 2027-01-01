@@ -129,7 +129,8 @@ let before = st.positions;
 // passed without a real human roll; when the seed put the human first the
 // early click was dropped, the die hovered forever and the run failed.
 // Wait for the loop itself - the dice phase on the human (player 0) - then
-// click, and check that the human's own token moves.
+// click, and check that the human's own token moves. (With the human last, three
+// CPU turns come first: over a minute of them on a slow runner.)
 let rollReady = "timeout";
 try {
   const handle = await page.waitForFunction(() => {
@@ -143,7 +144,7 @@ try {
     if (style.display === "none" || style.pointerEvents === "none") return false;
     if (parseFloat(style.opacity) <= 0.5) return false;
     return "ready";
-  }, null, { timeout: 60000 });
+  }, null, { timeout: 180000 });
   rollReady = await handle.jsonValue();
 } catch {
   rollReady = "timeout";
