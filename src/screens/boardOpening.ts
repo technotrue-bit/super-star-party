@@ -29,6 +29,7 @@ import { onViewportChange, viewportSize } from "@ssp/shared/viewport";
 import type { BoardDef } from "../board/boardData";
 import type { BoardScene } from "../board/boardScene";
 import { boardGuide, type GuideStop } from "../board/boardGuide";
+import { mallLineupLift } from "../board/mall/mallCamera";
 import type { Character } from "@ssp/shared/characters/characterFactory";
 import { PLAYER_OFFSETS } from "../game/turnLoop";
 
@@ -137,7 +138,10 @@ export function createOpening(d: OpeningDeps): Opening {
     const dist = Math.max(9, halfRow / Math.tan(hHalf), halfTall / Math.tan(vHalf)) * 1.12;
     // The further back, the higher: a long pull-back looks down over whatever
     // stands between the camera and the row (the hill and its fountain).
-    linePos.copy(lineLook).addScaledVector(toCam, dist).add(new THREE.Vector3(0, 2.2 + dist * (dist > 12 ? 0.42 : 0.18), 0));
+    // Mall: the old ~y 5.9 shot put Floor 2's underside across the top of the
+    // frame on phones; lift above the glass balcony instead.
+    const lift = d.def.theme === "mall" ? mallLineupLift(dist) : 2.2 + dist * (dist > 12 ? 0.42 : 0.18);
+    linePos.copy(lineLook).addScaledVector(toCam, dist).add(new THREE.Vector3(0, lift, 0));
   };
   fitLinePose();
 

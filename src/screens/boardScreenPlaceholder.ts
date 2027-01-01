@@ -26,6 +26,7 @@ import { setAutoplay } from "../core/debug";
 import { isAutoplay } from "../core/debug";
 import { buildBoardScene, boardBounds, type BoardScene } from "../board/boardScene";
 import { activeBoard } from "../board/registry";
+import { MALL_FOLLOW_OFFSET, mallOverviewElev, mallOverviewLookY } from "../board/mall/mallCamera";
 import { liveNext, type BoardDef } from "../board/boardData";
 import { createBoardShowcaseIntro, type BoardShowcaseHandle } from "../board/boardShowcaseIntro";
 import { createOpening, type Opening } from "./boardOpening";
@@ -171,11 +172,15 @@ interface CamFit {
  *   readable, with the board center projecting near the screen center.
  */
 
+const FOLLOW_OFFSET = { y: 18, z: -12 } as const;
+
 /** The party camera's framing of a player standing at `at`: high, pulled back, looking down. */
 function followPose(at: THREE.Vector3): { pos: THREE.Vector3; look: THREE.Vector3 } {
+  const mall = activeBoard().theme === "mall";
+  const off = mall ? MALL_FOLLOW_OFFSET : FOLLOW_OFFSET;
   const pos = at.clone();
-  pos.y += 18; // high angle
-  pos.z -= 12; // pull back
+  pos.y += off.y;
+  pos.z += off.z;
   const look = at.clone();
   look.y += 2;
   return { pos, look };
@@ -241,10 +246,12 @@ function computeWholeBoardFit(
 ): CamFit {
   const def = activeBoard();
   const cam = settings.matchCamera;
-  const elev = portrait ? cam.elevPortrait : cam.elevLandscape;
+  const mall = def.theme === "mall";
+  const elev = mall ? mallOverviewElev(portrait) : portrait ? cam.elevPortrait : cam.elevLandscape;
   const cx = (b.minX + b.maxX) / 2 + def.cam.center[0];
   const cz = (b.minY + b.maxY) / 2 + def.cam.center[1];
-  const look = new THREE.Vector3(cx, 0, cz);
+  const lookY = mall ? mallOverviewLookY() : 0;
+  const look = new THREE.Vector3(cx, lookY, cz);
   const probe = new THREE.PerspectiveCamera(world.camera?.fov ?? 45, w / Math.max(1, h), 0.1, 1000);
   const corners = [
     new THREE.Vector3(b.minX, 0, b.minY),
@@ -281,7 +288,7 @@ function computeWholeBoardFit(
   // Shift the look so the board's band sits between the HUD bands, not at NDC 0.
   const shift = (yMid * m * Math.tan(((probe.fov / 2) * Math.PI) / 180)) / Math.max(0.2, Math.sin(elev));
   const base = new THREE.Vector3(cx, m * Math.sin(elev), cz + m * Math.cos(elev) + shift);
-  return { base, look: new THREE.Vector3(cx, 0, cz + shift) };
+  return { base, look: new THREE.Vector3(cx, lookY, cz + shift) };
 }
 
 
