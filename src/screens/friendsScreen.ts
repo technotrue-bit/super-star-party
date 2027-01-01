@@ -34,20 +34,48 @@ function injectStyles(): void {
     .ssp-friends {
       position: fixed; inset: 0; z-index: 70;
       display: flex; align-items: center; justify-content: center;
-      padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+      padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
       font-family: Fredoka, sans-serif;
       box-sizing: border-box;
     }
     .ssp-friends__card {
       width: min(440px, 94vw);
-      max-height: min(90vh, 760px);
-      overflow: auto;
+      max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      overflow: hidden;
+      box-sizing: border-box;
       background: ${palette.cream};
       border: 5px solid ${palette.ink};
       border-radius: 28px;
       box-shadow: 0 8px 0 ${palette.ink};
-      padding: 20px 18px 22px;
-      display: flex; flex-direction: column; gap: 12px;
+      padding: 16px 16px 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .ssp-friends__scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .ssp-friends__dock {
+      flex: none;
+      display: flex; flex-direction: column; gap: 8px;
+      padding-top: 4px;
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .ssp-friends { padding: 8px; }
+      .ssp-friends__card {
+        width: min(720px, 96vw);
+        max-height: calc(100dvh - 16px);
+        padding: 12px 14px;
+        gap: 8px;
+      }
+      .ssp-friends__title { font-size: 24px; }
+      .ssp-friends__code { font-size: 28px; letter-spacing: 6px; }
+      .ssp-friends__scroll { gap: 8px; }
+      .ssp-friends__btn-lg { min-height: 48px; font-size: 20px; padding-top: 8px; padding-bottom: 8px; }
     }
     .ssp-friends__title {
       margin: 0; text-align: center; color: ${palette.ink};
@@ -108,7 +136,11 @@ const friendsImpl = {
     if (!root) return;
     const view = partyView();
     const card = document.createElement("div");
-    card.className = "ssp-friends__card";
+    card.className = "ssp-friends__card ssp-on-light";
+    const scroll = document.createElement("div");
+    scroll.className = "ssp-friends__scroll";
+    const dock = document.createElement("div");
+    dock.className = "ssp-friends__dock";
 
     const title = document.createElement("h1");
     title.className = "ssp-friends__title";
@@ -123,7 +155,7 @@ const friendsImpl = {
       view.transport === "server"
         ? "Party server is on. Phones join with the code."
         : "Same-browser tabs share this room. No server.";
-    card.append(title, blurb, transport);
+    scroll.append(title, blurb, transport);
 
     if (!view.code) {
       const create = ui.button({
@@ -136,6 +168,7 @@ const friendsImpl = {
         },
       });
       create.el.dataset.party = "create";
+      create.el.classList.add("ssp-friends__btn-lg");
       const input = document.createElement("input");
       input.className = "ssp-friends__input";
       input.maxLength = 4;
@@ -157,18 +190,20 @@ const friendsImpl = {
         },
       });
       join.el.dataset.party = "join";
+      join.el.classList.add("ssp-friends__btn-lg");
       const back = ui.button({
         label: "BACK",
         kind: "ghost",
         size: "md",
         onClick: () => screens.goto("title"),
       });
-      card.append(create.el, input, join.el, back.el);
+      scroll.append(create.el, input, join.el);
+      dock.append(back.el);
     } else if (view.seats.length === 0) {
       const wait = document.createElement("p");
       wait.className = "ssp-friends__blurb";
       wait.textContent = `Joining ${view.code}…`;
-      card.append(wait);
+      scroll.append(wait);
     } else {
       const code = document.createElement("div");
       code.className = "ssp-friends__code";
@@ -178,7 +213,7 @@ const friendsImpl = {
       humans.className = "ssp-friends__blurb";
       humans.dataset.partyHumans = String(view.humans);
       humans.textContent = `${view.humans} human${view.humans === 1 ? "" : "s"} · CPUs fill the rest`;
-      card.append(code, humans);
+      scroll.append(code, humans);
 
       for (const seat of view.seats) {
         const row = document.createElement("div");
@@ -200,12 +235,12 @@ const friendsImpl = {
           cycle.el.dataset.partySeat = String(seat.index);
           row.appendChild(cycle.el);
         }
-        card.appendChild(row);
+        scroll.appendChild(row);
       }
 
       if (view.host) {
-        card.appendChild(mountTurnsStepper({ get: () => view.turns, set: setPlannedTurns }).el);
-        card.appendChild(mountBoardPicker({ compact: true, onChange: () => announceLobbyBoard() }).el);
+        scroll.appendChild(mountTurnsStepper({ get: () => view.turns, set: setPlannedTurns }).el);
+        scroll.appendChild(mountBoardPicker({ compact: true, onChange: () => announceLobbyBoard() }).el);
         const start = ui.button({
           label: "START MATCH",
           kind: "gold",
@@ -217,7 +252,8 @@ const friendsImpl = {
           },
         });
         start.el.dataset.party = "start";
-        card.appendChild(start.el);
+        start.el.classList.add("ssp-friends__btn-lg");
+        dock.appendChild(start.el);
       } else {
         const wait = document.createElement("p");
         wait.className = "ssp-friends__blurb";
@@ -226,7 +262,7 @@ const friendsImpl = {
         board.dataset.partyBoard = view.board ?? "";
         board.textContent = `Board: ${boardRuleLabel(view.board ?? DEFAULT_BOARD)}`;
         wait.textContent = "Waiting for the host to start.";
-        card.append(board, wait);
+        scroll.append(board, wait);
       }
     }
 
@@ -234,9 +270,10 @@ const friendsImpl = {
       const err = document.createElement("p");
       err.className = "ssp-friends__err";
       err.textContent = view.error;
-      card.appendChild(err);
+      scroll.appendChild(err);
     }
 
+    card.append(scroll, dock);
     root.replaceChildren(card);
   },
 

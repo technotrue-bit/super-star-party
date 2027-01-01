@@ -11,6 +11,7 @@ import fs from "node:fs";
 import { resolve } from "node:path";
 import { defaultBase, launchWebkit, waitForServer } from "./lib/browser.mjs";
 import {
+  assertNoOverlap,
   assertNotCoveredBy,
   assertTappable,
   assertUncovered,
@@ -36,14 +37,21 @@ async function shot(page, name) {
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
 }
 
+async function waitWipe(page) {
+  await page.waitForFunction(() => !document.querySelector(".ssp-wipe--covering"), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(200);
+}
+
 async function boot(page) {
-  await page.goto(`${BASE}/?audio=0&draw=0`, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.goto(`${BASE}/?audio=0&draw=0&minigame=push_of_war`, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForFunction(() => !!window.__SSP__, null, { timeout: 60000 });
+  await waitWipe(page);
 }
 
 async function gotoScreen(page, id) {
   await page.evaluate((s) => window.__SSP__.goto(s), id);
   await page.waitForFunction((s) => window.__SSP__?.state?.()?.screen === s, id, { timeout: 20000 });
+  await waitWipe(page);
 }
 
 async function checkTitleSettings(page, size) {
@@ -52,7 +60,10 @@ async function checkTitleSettings(page, size) {
   await shot(page, `${size}-title`);
   const btn = page.locator(".ssp-title-stage").getByRole("button", { name: /^SETTINGS$/i });
   try {
-    await assertTappable(page, btn, { text: "SETTINGS", within: ".ssp-title-menu" }, `${size} title SETTINGS`);
+    await btn.waitFor({ state: "visible", timeout: 15000 });
+    await assertUncovered(page, { text: "SETTINGS", within: ".ssp-title-menu" }, `${size} title SETTINGS`);
+    await assertNoOverlap(page, ".ssp-title-menu .ssp-title-btn:last-child", ".ssp-title-notice", `${size} SETTINGS vs notice`);
+    await tapControl(btn);
     log(true, `${size} title SETTINGS`);
   } catch (e) {
     log(false, `${size} title SETTINGS`, String(e.message || e).slice(0, 240));
@@ -65,6 +76,8 @@ async function checkSettingsClose(page, size) {
   const close = page.locator(".ssp-title-settings__close");
   try {
     await close.waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(250);
+    await shot(page, `${size}-settings`);
     await assertUncovered(page, ".ssp-title-settings__close", `${size} Settings CLOSE`);
     const packs = page.locator('.ssp-pack-btn[data-ssp-role="rotation"]');
     const n = await packs.count();
@@ -85,7 +98,6 @@ async function checkSettingsClose(page, size) {
   } catch (e) {
     log(false, `${size} Settings CLOSE + pack buttons`, String(e.message || e).slice(0, 240));
   }
-  await shot(page, `${size}-settings`);
 }
 
 async function checkPickHero(page, size) {
@@ -121,8 +133,10 @@ async function checkFriends(page, size) {
   try {
     const back = page.locator(".ssp-friends__card").getByRole("button", { name: /^BACK$/i });
     await assertTappable(page, back, { text: "BACK", within: ".ssp-friends__card" }, `${size} With Friends BACK`);
+    await page.waitForFunction(() => window.__SSP__?.state?.()?.screen === "title", null, { timeout: 10000 });
     await gotoScreen(page, "friends");
-    await page.waitForSelector('[data-party="create"]', { timeout: 8000 });
+    await page.waitForSelector('[data-party="create"]', { timeout: 15000 });
+    await waitWipe(page);
     await tapControl(page.locator('[data-party="create"]'));
     await page.waitForSelector('[data-party="start"]', { timeout: 10000 });
     await assertUncovered(page, '[data-party="start"]', `${size} START MATCH`);
@@ -168,8 +182,8 @@ for (const size of sizes) {
     await boot(page);
     await checkTitleSettings(page, size.id);
     await checkSettingsClose(page, size.id);
-    await checkPickHero(page, size.id);
     await checkFriends(page, size.id);
+    await checkPickHero(page, size.id);
     await checkMinigameIntro(page, size.id);
   } catch (e) {
     log(false, `${size.id} probe ran`, String(e).slice(0, 300));

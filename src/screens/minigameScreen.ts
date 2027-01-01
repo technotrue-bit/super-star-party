@@ -2132,16 +2132,71 @@ export async function showMinigamePreview(
           return `<div style="color:${palette.cream};opacity:0.85;font-size:14px;margin-bottom:12px;">1st ${b(coins)} · 2nd ${b(c2)} · 3rd ${b(c3)} coins <span style="opacity:0.8">(team wins: ${coins} each)</span></div>`;
         })()
       : `<div style="height:4px"></div>`;
+    if (!document.getElementById("ssp-mg-howto-styles")) {
+      const style = document.createElement("style");
+      style.id = "ssp-mg-howto-styles";
+      style.textContent = `
+        .ssp-mg-howto-card {
+          background: ${palette.ink};
+          border: 5px solid ${palette.cream};
+          border-radius: 20px;
+          padding: 18px 16px 14px;
+          width: min(92vw, 430px);
+          max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
+          overflow: hidden;
+          box-sizing: border-box;
+          text-align: center;
+          box-shadow: 0 8px 0 ${palette.ink};
+          display: flex;
+          flex-direction: column;
+          min-height: 0;
+        }
+        .ssp-mg-howto-body {
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow-x: hidden;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        #mg-start-btn {
+          flex: none;
+          margin-top: 10px;
+          background: ${palette.sunDeep};
+          color: ${palette.ink};
+          border: 4px solid ${palette.ink};
+          border-radius: 14px;
+          padding: 14px 20px;
+          min-height: 56px;
+          width: 100%;
+          font-size: 22px;
+          font-weight: 700;
+          cursor: pointer;
+          touch-action: manipulation;
+          font-family: inherit;
+        }
+        @media (orientation: landscape) and (max-height: 500px) {
+          .ssp-mg-howto-card {
+            width: min(96vw, 640px);
+            max-height: calc(100dvh - 16px);
+            padding: 12px 14px 10px;
+          }
+          #mg-start-btn { min-height: 48px; padding: 10px 16px; font-size: 20px; margin-top: 8px; }
+        }
+      `;
+      document.head.appendChild(style);
+    }
     root.innerHTML = `
-      <div style="background:${palette.ink};border:5px solid ${palette.cream};border-radius:20px;padding:18px 16px;width:min(92vw, 430px);max-height:calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);overflow-y:auto;box-sizing:border-box;text-align:center;box-shadow:0 8px 0 ${palette.ink};">
-        <div style="font-size:clamp(22px, 6.5vw, 36px);font-weight:700;color:${palette.sun};margin-bottom:2px;line-height:1.05;text-shadow:0 3px 0 ${palette.ink};">MINI GAME TIME!</div>
-        <div style="font-size:clamp(24px, 7vw, 36px);font-weight:700;color:${palette.cream};margin-bottom:6px;line-height:1.1;">${escapeHtml(name)}</div>
-        <div>${chips}</div>
-        <div id="mg-howto" data-mg-howto style="color:${palette.cream};font-size:16px;line-height:1.35;margin:4px 0 10px;">${escapeHtml(description)}</div>
-        ${controls}
-        ${win}
-        ${prize}
-        <button id="mg-start-btn" style="background:${palette.sunDeep};color:${palette.ink};border:4px solid ${palette.ink};border-radius:14px;padding:14px 20px;min-height:56px;width:100%;font-size:22px;font-weight:700;cursor:pointer;touch-action:manipulation;font-family:inherit;">START MINI GAME</button>
+      <div class="ssp-mg-howto-card">
+        <div class="ssp-mg-howto-body">
+          <div style="font-size:clamp(22px, 6.5vw, 36px);font-weight:700;color:${palette.sun};margin-bottom:2px;line-height:1.05;text-shadow:0 3px 0 ${palette.ink};">MINI GAME TIME!</div>
+          <div style="font-size:clamp(24px, 7vw, 36px);font-weight:700;color:${palette.cream};margin-bottom:6px;line-height:1.1;">${escapeHtml(name)}</div>
+          <div>${chips}</div>
+          <div id="mg-howto" data-mg-howto style="color:${palette.cream};font-size:16px;line-height:1.35;margin:4px 0 10px;">${escapeHtml(description)}</div>
+          ${controls}
+          ${win}
+          ${prize}
+        </div>
+        <button id="mg-start-btn">START MINI GAME</button>
       </div>
     `;
     document.body.appendChild(root);

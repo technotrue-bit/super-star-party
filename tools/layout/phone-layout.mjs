@@ -76,8 +76,25 @@ export async function inspectControl(page, sel) {
       r.bottom <= vh + pad;
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
-    const hit = document.elementFromPoint(cx, cy);
-    const uncovered = !!(hit && (el === hit || el.contains(hit)));
+    const inset = Math.min(10, Math.max(4, Math.min(r.width, r.height) * 0.2));
+    const samples = [
+      [cx, cy],
+      [r.left + inset, r.top + inset],
+      [r.right - inset, r.top + inset],
+      [r.left + inset, r.bottom - inset],
+      [r.right - inset, r.bottom - inset],
+    ];
+    let uncovered = true;
+    let hit = null;
+    for (const [x, y] of samples) {
+      const at = document.elementFromPoint(x, y);
+      if (!at || !(el === at || el.contains(at))) {
+        uncovered = false;
+        hit = at;
+        break;
+      }
+      hit = at;
+    }
     const hitLabel = hit
       ? (hit.getAttribute?.("aria-label") || hit.textContent || hit.className || hit.tagName || "")
           .toString()
@@ -138,18 +155,37 @@ export async function assertTappable(page, locator, sel, label) {
  */
 export async function assertNotCoveredBy(page, sel, coverSel, label) {
   const info = await page.evaluate(([target, cover]) => {
-    const el = document.querySelector(target);
+    const el = typeof target === "string" ? document.querySelector(target) : null;
     const blocker = document.querySelector(cover);
     if (!el) return { ok: false, reason: "missing-target" };
     if (!blocker) return { ok: true, reason: "no-blocker" };
     const r = el.getBoundingClientRect();
+    const b = blocker.getBoundingClientRect();
+    const overlap = r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1;
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
     const hit = document.elementFromPoint(cx, cy);
-    const covered = !!(hit && (blocker === hit || blocker.contains(hit)));
+    const hitCovered = !!(hit && (blocker === hit || blocker.contains(hit)));
     const inView = r.top >= -1 && r.left >= -1 && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1 && r.width >= 8 && r.height >= 8;
-    return { ok: !covered && inView, covered, inView, reason: !inView ? "clipped" : covered ? "covered" : "ok" };
+    const covered = overlap || hitCovered;
+    return { ok: !covered && inView, covered, overlap, hitCovered, inView, reason: !inView ? "clipped" : covered ? "covered" : "ok" };
   }, [sel, coverSel]);
+  if (!info.ok) throw new Error(`${label}: ${info.reason}`);
+  return info;
+}
+
+/** Bounding boxes of two elements must not intersect (1px slop). */
+export async function assertNoOverlap(page, selA, selB, label) {
+  const info = await page.evaluate(([a, b]) => {
+    const elA = document.querySelector(a);
+    const elB = document.querySelector(b);
+    if (!elA) return { ok: false, reason: "missing-a" };
+    if (!elB) return { ok: true, reason: "missing-b" };
+    const ra = elA.getBoundingClientRect();
+    const rb = elB.getBoundingClientRect();
+    const overlap = ra.left < rb.right - 1 && ra.right > rb.left + 1 && ra.top < rb.bottom - 1 && ra.bottom > rb.top + 1;
+    return { ok: !overlap, overlap, reason: overlap ? "overlap" : "ok" };
+  }, [selA, selB]);
   if (!info.ok) throw new Error(`${label}: ${info.reason}`);
   return info;
 }
