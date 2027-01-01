@@ -6,9 +6,10 @@
  *   tables, chairs, colorful umbrellas, and food counter stalls.
  * - 32 open storefronts on Floor 1 + 32 on Floor 2 (64 rooms), merged into two
  *   draw calls: coloured open shells with goods, and one named-sign atlas.
- * - Floor 2 Glass Balcony walkway ringing the open Food Court with transparent
- *   tinted glass railings (`depthWrite: false`) so players looking up from Floor 1
- *   can see Floor 2 lanes & balcony, and looking down from Floor 2 shows the Food Court.
+ * - Floor 2 glass balcony: a merged translucent walkway + rail over the Food
+ *   Court (one transparent draw), with a finished soffit on the remaining
+ *   underside. Looking up from Floor 1 shows the court through the glass;
+ *   looking down from Floor 2 shows the Food Court.
  * - Animated Escalators (moving step treads), Glass Elevators (moving cabs
  *   programmable by the turn loop when a player rides!), and Grand Staircases.
  *
@@ -27,6 +28,13 @@ import {
   MALL_ROOMS,
 } from "../boards/mallData";
 import { buildMallShops } from "./mallShops";
+import {
+  addMallFloor2,
+  applyWorldPlane,
+  collectBalconyGlass,
+  createMallGlassMat,
+  mergeMallGlass,
+} from "./mallBalcony";
 
 export interface MallSceneHandle {
   root: THREE.Group;
@@ -89,71 +97,11 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
   floor1.name = "mall:floor1";
   root.add(floor1);
 
-  // Level 2 floor slab built from 4 wide perimeter strips leaving a crisp central atrium cutout
-  // over the Food Court (|x| < 19.4, |z| < 14.4)!
+  // Level 2: glass inner balcony over the Food Court, opaque outer deck, finished soffit.
   const f2Mat = toonMat(kit, "#FFFFFF", { map: f2Tex });
-  const slabH = 0.35;
-  const f2Y = MALL_FLOOR2_Y - slabH / 2;
-  const addSlab = (w: number, d: number, x: number, z: number): void => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, slabH, d), f2Mat);
-    m.position.set(x, f2Y, z);
-    m.receiveShadow = true;
-    m.castShadow = false;
-    root.add(m);
-  };
-  // North & South Level 2 wings (full width 65, depth 12.1 each)
-  addSlab(65, 12.1, 0, -(14.4 + 12.1 / 2));
-  addSlab(65, 12.1, 0, 14.4 + 12.1 / 2);
-  // West & East Level 2 wings (width 13.1 each, spanning between north & south cutouts)
-  addSlab(13.1, 28.8, -(19.4 + 13.1 / 2), 0);
-  addSlab(13.1, 28.8, 19.4 + 13.1 / 2, 0);
-
-  // Pastel fascia trim around the atrium opening underside
-  const fasciaMat = toonMat(kit, "#FF85B3");
-  const addFascia = (w: number, h: number, d: number, x: number, y: number, z: number): void => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fasciaMat);
-    m.position.set(x, y, z);
-    root.add(m);
-  };
-  addFascia(39.0, 0.45, 0.35, 0, MALL_FLOOR2_Y - 0.22, -14.4);
-  addFascia(39.0, 0.45, 0.35, 0, MALL_FLOOR2_Y - 0.22, 14.4);
-  // Split West & East fascia cleanly around the Grand Staircases (|z| < 1.65)
-  addFascia(0.35, 0.45, 12.8, -19.4, MALL_FLOOR2_Y - 0.22, -8.1);
-  addFascia(0.35, 0.45, 12.8, -19.4, MALL_FLOOR2_Y - 0.22, 8.1);
-  addFascia(0.35, 0.45, 12.8, 19.4, MALL_FLOOR2_Y - 0.22, -8.1);
-  addFascia(0.35, 0.45, 12.8, 19.4, MALL_FLOOR2_Y - 0.22, 8.1);
-
-  // ---- 2) Level 2 Glass Balcony Railings (transparent tinted glass overlooking Food Court) ----
-  const glassMat = new THREE.MeshPhongMaterial({
-    color: "#A8E8FF",
-    transparent: true,
-    opacity: 0.36,
-    shininess: 90,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const railMat = toonMat(kit, palette.white);
-  const railH = 1.05;
-  const railY = MALL_FLOOR2_Y + railH / 2;
-
-  const addGlassRail = (len: number, x: number, z: number, rotY: number): void => {
-    const g = new THREE.Group();
-    g.position.set(x, railY, z);
-    g.rotation.y = rotY;
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(len, railH - 0.14, 0.08), glassMat);
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(len + 0.1, 0.1, 0.14), railMat);
-    topBar.position.y = railH / 2 - 0.05;
-    g.add(pane, topBar);
-    root.add(g);
-  };
-  // North & South railings along the atrium edge
-  addGlassRail(38.8, 0, -14.55, 0);
-  addGlassRail(38.8, 0, 14.55, 0);
-  // West & East railings split around the Grand Staircase openings (|z| < 1.8)
-  addGlassRail(12.6, -19.55, -8.2, Math.PI / 2);
-  addGlassRail(12.6, -19.55, 8.2, Math.PI / 2);
-  addGlassRail(12.6, 19.55, -8.2, Math.PI / 2);
-  addGlassRail(12.6, 19.55, 8.2, Math.PI / 2);
+  addMallFloor2(root, kit, f2Mat);
+  const glassMat = createMallGlassMat();
+  const glassGeos = collectBalconyGlass();
 
   // Support pillars at atrium corners (instanced, 8 columns)
   const colGeo = new THREE.CylinderGeometry(0.42, 0.48, MALL_FLOOR2_Y, 12);
@@ -328,13 +276,18 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
     g.add(deck);
 
     for (const s of [-0.78, 0.78]) {
-      const glassSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, len), glassMat);
-      glassSide.position.set(s, 0.5, 0);
-      glassSide.rotation.x = -pitch;
       const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, len + 0.1), toonMat(kit, palette.ink));
       handrail.position.set(s, 0.96, 0);
       handrail.rotation.x = -pitch;
-      g.add(glassSide, handrail);
+      g.add(handrail);
+
+      const side = new THREE.Object3D();
+      side.position.set(s, 0.5, 0);
+      side.rotation.x = -pitch;
+      g.add(side);
+      g.updateMatrixWorld(true);
+      glassGeos.push(applyWorldPlane(len, 0.9, side.matrixWorld, Math.PI / 2));
+      g.remove(side);
     }
     root.add(g);
 
@@ -360,8 +313,21 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
     });
   }
 
+  const glassMesh = mergeMallGlass(glassGeos, glassMat);
+  root.add(glassMesh);
+
   // ---- 7) Glass Elevators (NE Up & SW Down, 5-coin fee) ----
-  const elevatorCabs = new Map<"ne" | "sw", { cab: THREE.Group; overrideT: number | null; phase: number }>();
+  const elevatorCabs = new Map<
+    "ne" | "sw",
+    { cab: THREE.Group; overrideT: number | null; phase: number; x: number; z: number }
+  >();
+  const cabGlass = new THREE.InstancedMesh(new THREE.BoxGeometry(1.82, 1.85, 1.82), glassMat, 2);
+  cabGlass.name = "mall:elevator-glass";
+  cabGlass.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  cabGlass.frustumCulled = false;
+  cabGlass.castShadow = false;
+  root.add(cabGlass);
+  const cabIds: Array<"ne" | "sw"> = [];
 
   for (const el of MALL_ELEVATORS) {
     const shaft = new THREE.Group();
@@ -387,15 +353,34 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
     cabFloor.position.y = 0.08;
     const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 1.9), toonMat(kit, palette.candy));
     cabRoof.position.y = 2.05;
-    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.82, 1.85, 1.82), glassMat);
-    cabGlass.position.y = 1.06;
-    cab.add(cabFloor, cabRoof, cabGlass);
+    cab.add(cabFloor, cabRoof);
     cab.position.y = el.fromFloor === 1 ? MALL_FLOOR1_Y : MALL_FLOOR2_Y;
     shaft.add(cab);
 
     root.add(shaft);
-    elevatorCabs.set(el.id, { cab, overrideT: null, phase: el.id === "ne" ? 0 : Math.PI });
+    elevatorCabs.set(el.id, {
+      cab,
+      overrideT: null,
+      phase: el.id === "ne" ? 0 : Math.PI,
+      x: el.x,
+      z: el.z,
+    });
+    cabIds.push(el.id);
   }
+
+  const syncCabGlass = (): void => {
+    cabIds.forEach((id, i) => {
+      const entry = elevatorCabs.get(id);
+      if (!entry) return;
+      dummy.position.set(entry.x, entry.cab.position.y + 1.06, entry.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      cabGlass.setMatrixAt(i, dummy.matrix);
+    });
+    cabGlass.instanceMatrix.needsUpdate = true;
+  };
+  syncCabGlass();
 
   // ---- 8) Pastel Mall Backdrop Dome (bright sky skylight atmosphere) ----
   const skyGeo = new THREE.SphereGeometry(180, 20, 12);
@@ -434,6 +419,7 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
       } else {
         entry.overrideT = Math.max(0, Math.min(1, t01));
         entry.cab.position.y = MALL_FLOOR1_Y + (MALL_FLOOR2_Y - MALL_FLOOR1_Y) * entry.overrideT;
+        syncCabGlass();
       }
     },
     update(t: number, _dt: number): void {
@@ -444,6 +430,7 @@ export function buildMallScene(_def: BoardDef, kit: BoardTextures): MallSceneHan
         const wave = 0.5 + 0.5 * Math.sin(t * 0.35 + entry.phase);
         entry.cab.position.y = MALL_FLOOR1_Y + (MALL_FLOOR2_Y - MALL_FLOOR1_Y) * wave;
       }
+      syncCabGlass();
     },
     dispose(): void {
       for (const tex of textures) tex.dispose();
