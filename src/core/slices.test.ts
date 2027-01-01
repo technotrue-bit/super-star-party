@@ -29,6 +29,17 @@ describe("work in slices", () => {
     expect(turns).toEqual([9, 18, 27]);
   });
 
+  it("works a little longer at a time where the page takes long over its turns, so opening isn't mostly waiting", async () => {
+    const { clock, spend, turns } = fakeClock();
+    const turn = async () => void (await clock.turn(), spend(20));
+    let [longest, since] = [0, 0];
+    const work = () => (longest = Math.max(longest, spend(1) - since));
+    await inSlices(counting(200, work), 8, { ...clock, turn: async () => { await turn(); since = clock.now(); } });
+    // 200 ms of work: at 8 ms a slice it would stop 25 times.
+    expect(turns.length).toBeLessThanOrEqual(8);
+    expect(longest).toBeLessThanOrEqual(33);
+  });
+
   it("runs on in long slices while nobody is looking", async () => {
     const { clock, spend, turns } = fakeClock(false);
     await inSlices(counting(100, () => spend(3)), 8, clock);

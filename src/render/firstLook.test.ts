@@ -12,6 +12,9 @@ function scene() {
   s.add(group);
   for (let i = 0; i < 30; i++) group.add(new THREE.Mesh(box, new THREE.MeshToonMaterial()));
   for (let i = 0; i < 5; i++) group.add(new THREE.Mesh(box, new THREE.MeshBasicMaterial()));
+  for (const side of [THREE.BackSide, THREE.DoubleSide] as const) {
+    group.add(new THREE.Mesh(box, new THREE.MeshBasicMaterial({ side })), new THREE.Mesh(box, new THREE.MeshToonMaterial({ side })));
+  }
   const hidden = new THREE.Mesh(box, new THREE.MeshNormalMaterial());
   hidden.visible = false;
   group.add(hidden);
@@ -29,7 +32,7 @@ function seen(s: THREE.Scene): THREE.Object3D[] {
 }
 
 describe("the first picture, a bit at a time", () => {
-  it("draws every thing once, never two new kinds in one draw, with the lights kept", async () => {
+  it("draws every thing once, only a few new kinds in one draw, with the lights kept", async () => {
     const s = scene();
     const draws: THREE.Object3D[][] = [];
     const lights: number[] = [];
@@ -45,11 +48,11 @@ describe("the first picture, a bit at a time", () => {
         over: () => false,
       }),
     );
-    expect(warmed).toHaveLength(2);
+    expect(warmed).toHaveLength(6);
     const all = draws.flat();
-    expect(all).toHaveLength(35);
-    expect(new Set(all).size).toBe(35);
-    for (const d of draws) expect(d.filter((o) => warmed.includes(o)).length).toBeLessThanOrEqual(1);
+    expect(all).toHaveLength(39);
+    expect(new Set(all).size).toBe(39);
+    for (const d of draws) expect(d.filter((o) => warmed.includes(o)).length).toBeLessThanOrEqual(3);
     expect(Math.max(...draws.map((d) => d.length))).toBeLessThanOrEqual(12);
     expect(new Set(lights)).toEqual(new Set([1]));
   });
@@ -68,7 +71,7 @@ describe("the first picture, a bit at a time", () => {
         over: () => false,
       }),
     );
-    expect(atFirstDraw).toBe(2);
+    expect(atFirstDraw).toBe(6);
   });
 
   it("puts everything back, also when the screen goes away half way", async () => {

@@ -12,6 +12,11 @@ export type Steps<T> = Generator<Promise<unknown> | void, T, void>;
 
 /** How long one piece of work may run before the page gets a turn: half a frame, so the page can still draw 60 a second. */
 export const SLICE_MS = 8;
+/**
+ * And at most: where the page takes long over its turns (a phone that's busy), a piece grows to twice what the last turn
+ * took, up to this, so opening the game doesn't go mostly on waiting. A tap still gets its answer within two frames.
+ */
+const LONGEST_MS = 32;
 
 /** Runs the steps to the end at once. Steps run this way must not yield a promise: nothing here waits for it. */
 export function drain<T>(steps: Steps<T>): T {
@@ -38,15 +43,18 @@ const page: Clock = {
 /** Runs the steps a slice at a time, with a turn for the page between slices. A step that yields a promise waits for it. */
 export async function inSlices<T>(steps: Steps<T>, ms = SLICE_MS, clock: Clock = page): Promise<T> {
   let began = clock.now();
+  let slice = ms;
   for (;;) {
     const r = steps.next();
     if (r.done) return r.value;
     if (r.value) {
       await r.value;
       began = clock.now();
-    } else if (clock.now() - began >= (clock.seen() ? ms : 250)) {
+    } else if (clock.now() - began >= (clock.seen() ? slice : 250)) {
+      const stopped = clock.now();
       await clock.turn();
       began = clock.now();
+      slice = Math.min(Math.max(ms, 2 * (began - stopped)), LONGEST_MS);
     }
   }
 }

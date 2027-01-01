@@ -12,6 +12,8 @@ import type { Steps } from "../core/slices";
 
 /** Things drawn for the first time in one go, when they all share shaders already built. */
 const A_DRAW = 12;
+/** And of those, this many that need a shader nothing before them did. */
+const NEW_KINDS = 3;
 
 /** What decides which shaders a thing needs, near enough: two with the same key share theirs. */
 export function lookKey(o: THREE.Object3D): string | null {
@@ -81,12 +83,15 @@ export function* firstLookSteps({ scene, draw, warm, over }: FirstLook): Steps<v
   try {
     for (let i = 0; i < things.length && !over(); ) {
       const some: THREE.Object3D[] = [];
-      do some.push(things[i++].o);
-      while (i < things.length && !things[i].first && some.length < A_DRAW);
+      let kinds = 0;
+      do {
+        if (things[i].first) kinds++;
+        some.push(things[i++].o);
+      } while (i < things.length && some.length < A_DRAW && !(things[i].first && kinds === NEW_KINDS));
       for (const o of some) o.layers.mask = masks.get(o)!;
       draw();
       for (const o of some) o.layers.mask = 0;
-      yield moment(8);
+      yield moment(0);
     }
   } finally {
     for (const [o, mask] of masks) o.layers.mask = mask;
